@@ -24,13 +24,13 @@
     <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
 
 @php
-    $appTheme = '#006847';
+    $appTheme = auth()->check() ? auth()->user()->getThemeColor() : '#4472c4';
 @endphp
     <style>
         :root {
-            --primary: #006847;
-            --primary-dark: #005238;
-            --primary-light: #E6F7F0;
+            --primary: {{ $appTheme }};
+            --primary-dark: {{ $appTheme }};
+            --primary-light: {{ $appTheme }}1f;
             --bg-page: #F0F4F2;
             --surface: #FFFFFF;
             --text-main: #111827;
@@ -74,7 +74,7 @@
             width: 36px;
             height: 36px;
             border: 3px solid #E5E7EB;
-            border-top-color: #006847;
+            border-top-color: var(--primary);
             border-radius: 50%;
             animation: spin 0.8s linear infinite;
         }
@@ -99,7 +99,7 @@
 
         /* Top Header */
         .app-header {
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             padding: 16px 24px;
             border-bottom-left-radius: 24px;
@@ -130,7 +130,7 @@
             height: 38px;
             border-radius: 50%;
             background: #FFFFFF;
-            color: #006847;
+            color: var(--primary);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -268,7 +268,7 @@
         }
 
         .nav-tab-item.active {
-            color: #006847;
+            color: var(--primary);
             font-weight: 700;
         }
 
@@ -290,12 +290,12 @@
         }
         .monitoring-left .calendar-icon {
             font-size: 18px;
-            color: #006847;
+            color: var(--primary);
         }
         .btn-refresh {
             background: none;
             border: none;
-            color: #006847;
+            color: var(--primary);
             font-weight: 600;
             font-size: 13px;
             display: flex;
@@ -334,7 +334,7 @@
         }
         .stat-icon-wrapper.green-light {
             background: #E6F7F0;
-            color: #006847;
+            color: var(--primary);
         }
         .stat-icon-wrapper.yellow-light {
             background: #FEF3C7;
@@ -381,7 +381,7 @@
             box-shadow: 0 1px 3px rgba(0,0,0,0.02);
         }
         .pending-card:hover {
-            border-color: #006847;
+            border-color: var(--primary);
             transform: translateY(-1px);
         }
         .pending-left {
@@ -445,7 +445,7 @@
         .btn-link-pdf {
             background: none;
             border: none;
-            color: #006847;
+            color: var(--primary);
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
@@ -483,7 +483,7 @@
         }
         .segmented-tab-btn.active {
             background: #FFFFFF;
-            color: #006847;
+            color: var(--primary);
             font-weight: 700;
             box-shadow: 0 2px 6px rgba(0,0,0,0.06);
         }
@@ -516,7 +516,7 @@
             background: transparent;
         }
         .btn-add-emp {
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             border: none;
             border-radius: 12px;
@@ -558,13 +558,13 @@
         .emp-card-badge {
             font-size: 11px;
             font-weight: 700;
-            color: #006847;
+            color: var(--primary);
             margin-top: 4px;
         }
         .btn-edit-emp {
             background: #F0FDF4;
             border: 1px solid #BBF7D0;
-            color: #006847;
+            color: var(--primary);
             width: 36px;
             height: 36px;
             border-radius: 10px;
@@ -576,7 +576,7 @@
             transition: all 0.2s;
         }
         .btn-edit-emp:hover {
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
         }
 
@@ -603,7 +603,7 @@
         .btn-gps-current {
             width: 100%;
             background: #E6F7F0;
-            color: #006847;
+            color: var(--primary);
             border: 1px solid #BBF7D0;
             border-radius: 12px;
             padding: 13px;
@@ -628,7 +628,7 @@
         }
         .btn-save-studio {
             width: 100%;
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             border: none;
             border-radius: 14px;
@@ -1087,12 +1087,12 @@
             transition: border-color 0.2s;
         }
         .input-rp-wrap:focus-within {
-            border-color: #006847;
+            border-color: var(--primary);
             box-shadow: 0 0 0 3px rgba(0, 104, 71, 0.1);
         }
         .input-rp-prefix {
             background: #ECFDF5;
-            color: #006847;
+            color: var(--primary);
             font-size: 12px;
             font-weight: 800;
             padding: 0 14px;
@@ -1133,12 +1133,12 @@
             transition: all 0.2s;
         }
         .pill-btn:hover {
-            border-color: #006847;
-            color: #006847;
+            border-color: var(--primary);
+            color: var(--primary);
         }
         .pill-btn.active {
-            background: #006847;
-            border-color: #006847;
+            background: var(--primary);
+            border-color: var(--primary);
             color: #FFFFFF;
         }
 
@@ -1181,7 +1181,7 @@
             border-radius: 50%;
         }
         .switch-control input:checked + .switch-slider {
-            background-color: #006847;
+            background-color: var(--primary);
         }
         .switch-control input:checked + .switch-slider:before {
             transform: translateX(20px);
@@ -1227,8 +1227,8 @@
             transition: all 0.2s;
         }
         .payroll-emp-pill.active {
-            background: #006847;
-            border-color: #006847;
+            background: var(--primary);
+            border-color: var(--primary);
             color: #FFFFFF;
         }
 
@@ -1257,7 +1257,7 @@
         /* Action Buttons */
         .btn-action-primary {
             width: 100%;
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             border: none;
             border-radius: 14px;
@@ -1292,7 +1292,7 @@
 
         .btn-action-light-green {
             background: #E6F7F0;
-            color: #006847;
+            color: var(--primary);
             border: 1px solid #BBF7D0;
             border-radius: 12px;
             padding: 12px 18px;
@@ -1318,7 +1318,7 @@
             font-family: inherit;
         }
         .slip-doc-header {
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             padding: 16px 20px;
             display: flex;
@@ -1376,7 +1376,7 @@
             border-bottom: 1px solid #E5E7EB;
         }
         .slip-grand-total-banner {
-            background: #006847;
+            background: var(--primary);
             color: #FFFFFF;
             padding: 14px 20px;
             border-radius: 12px;
@@ -1996,6 +1996,25 @@
                                 <input type="number" class="form-control" id="studioRadiusInput" value="100" required>
                             </div>
 
+                            <div class="form-group" style="margin-bottom: 20px; padding: 14px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
+                                <label class="form-label" style="font-weight: 800; color: #1E293B; display: flex; align-items: center; justify-content: space-between;">
+                                    <span>🎨 Warna Tema Aplikasi Absensi</span>
+                                    <span id="currentHrisThemeBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--primary); color: #FFFFFF; font-weight: 700;">{{ $appTheme }}</span>
+                                </label>
+                                <p style="font-size: 12px; color: #64748B; margin: 4px 0 10px;">Pilih warna tema visual utama untuk aplikasi absensi &amp; HRIS ini (tersinkronisasi dengan web CloseMate AI).</p>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
+                                    <input type="color" id="hrisThemePicker" value="{{ $appTheme }}" style="width: 44px; height: 38px; border: none; border-radius: 8px; cursor: pointer; padding: 0; background: none;" oninput="onHrisThemeChange(this.value)">
+                                    <input type="text" id="hrisThemeInput" class="form-control" value="{{ $appTheme }}" placeholder="#4472c4" style="font-family: monospace; font-weight: 700; max-width: 130px;" onchange="onHrisThemeChange(this.value)">
+                                    <button type="button" onclick="saveHrisThemeColor()" style="background: var(--primary); color: #FFFFFF; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">Terapkan Warna</button>
+                                </div>
+                                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                                    <button type="button" onclick="onHrisThemeChange('#4472c4')" style="background: #4472c4; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Biru CloseMate (#4472c4)</button>
+                                    <button type="button" onclick="onHrisThemeChange('#006847')" style="background: #006847; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Hijau Emerald (#006847)</button>
+                                    <button type="button" onclick="onHrisThemeChange('#2563EB')" style="background: #2563EB; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Sapphire Blue</button>
+                                    <button type="button" onclick="onHrisThemeChange('#7C3AED')" style="background: #7C3AED; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Ungu Modern</button>
+                                </div>
+                            </div>
+
                             <button type="submit" class="btn-save-studio">Simpan Pengaturan Studio</button>
                         </form>
                     </div>
@@ -2031,7 +2050,7 @@
                         <span style="color: #D1D5DB;">|</span>
                         <span>Terlambat: <b id="payMetLate" style="color: #111827;">0x</b></span>
                         <span style="color: #D1D5DB;">|</span>
-                        <span>Lembur Approved: <b id="payMetOt" style="color: #006847;">0 menit</b></span>
+                        <span>Lembur Approved: <b id="payMetOt" style="color: var(--primary);">0 menit</b></span>
                     </div>
                 </div>
 
@@ -2114,8 +2133,8 @@
 
                         <!-- Summary Row -->
                         <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-top: 1px dashed #E5E7EB; border-bottom: 1px dashed #E5E7EB; margin-bottom: 16px;">
-                            <span style="font-size: 14px; font-weight: 800; color: #006847;">Total Gaji Bersih</span>
-                            <span style="font-size: 18px; font-weight: 800; color: #006847;" id="payCalculatedNetText">Rp 5.000.000</span>
+                            <span style="font-size: 14px; font-weight: 800; color: var(--primary);">Total Gaji Bersih</span>
+                            <span style="font-size: 18px; font-weight: 800; color: var(--primary);" id="payCalculatedNetText">Rp 5.000.000</span>
                         </div>
 
                         <!-- Main Action: Simpan & Terbitkan -->
@@ -2159,7 +2178,7 @@
                         <div class="slip-doc-body">
                             <!-- Data Identitas -->
                             <div style="margin-bottom: 16px; font-size: 12px; border-bottom: 1px solid #F3F4F6; padding-bottom: 12px;">
-                                <div style="font-weight: 800; color: #006847; text-transform: uppercase; margin-bottom: 8px; font-size: 11px;">DATA IDENTITAS &amp; KETERANGAN KARYAWAN</div>
+                                <div style="font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 8px; font-size: 11px;">DATA IDENTITAS &amp; KETERANGAN KARYAWAN</div>
                                 <div style="display: grid; grid-template-columns: 140px 1fr; row-gap: 4px;">
                                     <span style="color: #6B7280;">Nama Lengkap</span>
                                     <span style="font-weight: 700; color: #111827;" id="prevDocEmpName">: Administrator / Owner</span>
@@ -2177,7 +2196,7 @@
                             </div>
 
                             <!-- Table I: Penerimaan -->
-                            <div style="font-size: 11px; font-weight: 800; color: #006847; text-transform: uppercase; margin-bottom: 6px;">I. RINCIAN PENERIMAAN / PENDAPATAN (A)</div>
+                            <div style="font-size: 11px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 6px;">I. RINCIAN PENERIMAAN / PENDAPATAN (A)</div>
                             <table class="slip-table-section">
                                 <thead>
                                     <tr>
@@ -2215,8 +2234,8 @@
                                         <td style="text-align: right; font-weight: 700;" id="prevDocBonus">Rp 0</td>
                                     </tr>
                                     <tr class="subtotal-row">
-                                        <td style="color: #006847;">TOTAL PENERIMAAN KOTOR (SUBTOTAL A)</td>
-                                        <td style="text-align: right; color: #006847;" id="prevDocSubtotalA">Rp 5.000.000</td>
+                                        <td style="color: var(--primary);">TOTAL PENERIMAAN KOTOR (SUBTOTAL A)</td>
+                                        <td style="text-align: right; color: var(--primary);" id="prevDocSubtotalA">Rp 5.000.000</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -2402,7 +2421,7 @@
 <!-- ============================================== -->
 <div class="modal-overlay" id="modalAdminEmployee">
     <div class="modal-sheet" style="max-height: 90vh; overflow-y: auto; padding: 0;">
-        <div class="modal-header" style="background: #006847; color: #FFFFFF; padding: 18px 20px; border-radius: 20px 20px 0 0;">
+        <div class="modal-header" style="background: var(--primary); color: #FFFFFF; padding: 18px 20px; border-radius: 20px 20px 0 0;">
             <div class="modal-title" id="modalEmpFormTitle" style="color: #FFFFFF; font-size: 16px; font-weight: 800;">Tambah Karyawan Studio Baru</div>
             <button class="modal-close-btn" onclick="closeModal('modalAdminEmployee')" style="color: #FFFFFF; background: rgba(255,255,255,0.2);"><ion-icon name="close"></ion-icon></button>
         </div>
@@ -3416,7 +3435,7 @@
             list.innerHTML = pending.map(item => `
                 <div class="card" style="margin-bottom: 12px; background: #FFFFFF; border-radius: 16px; padding: 16px; border: 1px solid #E5E7EB;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                        <b style="font-size: 14px; color: #006847;">${item.employee ? item.employee.name : 'Karyawan'}</b>
+                        <b style="font-size: 14px; color: var(--primary);">${item.employee ? item.employee.name : 'Karyawan'}</b>
                         <span class="badge badge-warning" style="background: #FEF3C7; color: #92400E; font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px;">PENDING</span>
                     </div>
                     <div style="font-size: 13px; color: #374151;">
@@ -3424,7 +3443,7 @@
                     </div>
                     <div style="font-size: 12px; color: #6B7280; margin-top: 6px;">Alasan: <i>"${item.reason || item.description || '-'}"</i></div>
                     <div style="display: flex; gap: 8px; margin-top: 14px;">
-                        <button onclick="processApproval('${type}', ${item.id}, 'approved')" style="flex: 1; background: #006847; color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
+                        <button onclick="processApproval('${type}', ${item.id}, 'approved')" style="flex: 1; background: var(--primary); color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
                             ✓ Setujui
                         </button>
                         <button onclick="processApproval('${type}', ${item.id}, 'rejected')" style="flex: 1; background: #DC2626; color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
@@ -3762,6 +3781,39 @@
         }
     }
 
+    function onHrisThemeChange(hex) {
+        if (!hex) return;
+        const picker = document.getElementById('hrisThemePicker');
+        const text = document.getElementById('hrisThemeInput');
+        const badge = document.getElementById('currentHrisThemeBadge');
+        if (picker) picker.value = hex;
+        if (text) text.value = hex;
+        if (badge) {
+            badge.innerText = hex;
+            badge.style.background = hex;
+        }
+        document.documentElement.style.setProperty('--primary', hex);
+        document.documentElement.style.setProperty('--primary-dark', hex);
+        document.documentElement.style.setProperty('--primary-light', hex + '1f');
+    }
+
+    async function saveHrisThemeColor() {
+        const hex = document.getElementById('hrisThemeInput').value || '#4472c4';
+        try {
+            const res = await fetch('/settings/theme-color', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                body: JSON.stringify({ theme_color: hex })
+            });
+            const json = await res.json();
+            if (json.success) {
+                alert('✅ Warna tema aplikasi absensi berhasil diubah dan disimpan!');
+            }
+        } catch(err) {
+            console.error(err);
+        }
+    }
+
     // ==========================================
     // 15. ADMIN PAYROLL & SLIP GAJI (Screenshots 9 & 10)
     // ==========================================
@@ -3989,7 +4041,7 @@
                     <title>Slip Gaji - HRIS Studio</title>
                     <style>
                         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #111827; }
-                        .slip-doc-header { background: #006847; color: #FFFFFF; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; }
+                        .slip-doc-header { background: var(--primary); color: #FFFFFF; padding: 18px 24px; display: flex; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; }
                         .slip-doc-title { font-size: 18px; font-weight: 800; margin: 0; }
                         .slip-doc-subtitle { font-size: 11px; margin: 2px 0 0; }
                         .slip-doc-body { padding: 20px; border: 1px solid #E5E7EB; border-top: none; }
@@ -3997,7 +4049,7 @@
                         .slip-table-section th { text-align: left; padding: 8px 12px; background: #F3F4F6; }
                         .slip-table-section td { padding: 8px 12px; border-bottom: 1px solid #F3F4F6; }
                         .subtotal-row td { background: #F9FAFB; font-weight: 800; }
-                        .slip-grand-total-banner { background: #006847; color: #FFFFFF; padding: 14px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin: 16px 0; }
+                        .slip-grand-total-banner { background: var(--primary); color: #FFFFFF; padding: 14px 20px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; margin: 16px 0; }
                     </style>
                 </head>
                 <body>
@@ -4064,7 +4116,7 @@
                             <div style="font-weight: 800; font-size: 14px; color: #111827;">
                                 ${emp.name} <span style="font-weight: 500; color: #6B7280; font-size: 12px;">(${emp.employee_code || 'EMP-001'})</span>
                             </div>
-                            <span class="badge" style="background: #ECFDF5; color: #006847; font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 12px; border: 1px solid #A7F3D0;">
+                            <span class="badge" style="background: #ECFDF5; color: var(--primary); font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 12px; border: 1px solid #A7F3D0;">
                                 ${emp.division || 'Studio'}
                             </span>
                         </div>
