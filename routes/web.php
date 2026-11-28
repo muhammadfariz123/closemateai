@@ -34,8 +34,8 @@ Route::match(['get', 'post'], '/api/public/wa/{secret}', [WebhookController::cla
 Route::get('/progress/{uuid}', [App\Http\Controllers\ProgressController::class, 'showPublic']);
 
 // Public Client Review (Rating Bintang Kru Lapangan ala Grab)
-Route::get('/review/{uuid}', [\App\Http\Controllers\ClientReviewController::class, 'showPublic']);
-Route::post('/review/{uuid}', [\App\Http\Controllers\ClientReviewController::class, 'submitReview']);
+Route::get('/review/{uuid?}', [\App\Http\Controllers\ClientReviewController::class, 'showPublic']);
+Route::post('/review/{uuid?}', [\App\Http\Controllers\ClientReviewController::class, 'submitReview']);
 
 // Public Client Booking Form
 Route::get('/book', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);

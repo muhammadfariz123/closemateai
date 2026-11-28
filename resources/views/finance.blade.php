@@ -707,7 +707,8 @@
                         </div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                             <button class="btn btn-primary" onclick="openClientReviewModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-plus"></i> Catat Ulasan Klien</button>
-                            <button class="btn btn-outline" onclick="copyClientReviewLink()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-link"></i> Link Form Review Publik</button>
+                            <a href="/review" target="_blank" class="btn btn-outline" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Form Review (Sisi Klien)</a>
+                            <button class="btn btn-outline" onclick="copyClientReviewLink()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-copy"></i> Salin Link Review Klien</button>
                             <a href="/api/reviews/export/csv" class="btn btn-outline" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;"><i class="fa-solid fa-download"></i> Unduh CSV Review</a>
                         </div>
                     </div>
@@ -2476,10 +2477,10 @@
         }
 
         function copyClientReviewLink() {
-            const url = window.location.origin + '/review/penapict';
+            const url = window.location.origin + '/review';
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(url).then(() => {
-                    showToast('Link Form Review Klien (Bintang 5) berhasil disalin!', 'success');
+                    showToast('Link Form Review Klien (Bintang 5) berhasil disalin: ' + url, 'success');
                 }).catch(() => {
                     prompt('Salin link form review klien:', url);
                 });

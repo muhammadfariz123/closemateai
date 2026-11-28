@@ -58,11 +58,37 @@
         <h2 class="studio-title">{{ $owner->business_name ?? 'Penapict Studio' }}</h2>
         <p class="sub-title">Bagaimana pengalaman sesi foto Anda bersama tim kami?</p>
 
-        <div class="event-badge">
-            <i class="fa-regular fa-calendar-check"></i> {{ $booking->package_name ?? 'Sesi Foto' }} • Klien: <b>{{ $booking->client_name }}</b>
-        </div>
+        @if(isset($booking) && $booking)
+            <div class="event-badge">
+                <i class="fa-regular fa-calendar-check"></i> {{ $booking->package_name ?? 'Sesi Foto' }} • Klien: <b>{{ $booking->client_name }}</b>
+            </div>
+            <div style="font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 12px;">Kru Lapangan: {{ $crewNames }}</div>
+            <input type="hidden" id="clientNameInput" value="{{ $booking->client_name }}">
+            <input type="hidden" id="fieldCrewInput" value="{{ $crewNames }}">
+        @else
+            <div style="text-align: left; margin: 16px 0 14px; background: #f8fafc; padding: 14px; border-radius: 16px; border: 1px solid #e2e8f0;">
+                <label style="font-size: 11px; font-weight: 800; color: #475569; display: block; margin-bottom: 4px; text-transform: uppercase;">1. Nama Anda (Klien):</label>
+                <input type="text" id="clientNameInput" class="comment-box" style="margin-bottom: 10px; height: 42px; background: #fff;" placeholder="Masukkan nama Anda (misal: Clara Oktaviani)" required>
 
-        <div style="font-size: 12px; font-weight: 700; color: #475569;">Kru Lapangan: {{ $crewNames }}</div>
+                <label style="font-size: 11px; font-weight: 800; color: #475569; display: block; margin-bottom: 4px; text-transform: uppercase;">2. Pilih Kru yang Melayani:</label>
+                <select id="fieldCrewSelect" class="comment-box" style="margin-bottom: 6px; height: 42px; background: #fff;" onchange="if(this.value==='custom'){ document.getElementById('fieldCrewCustomBox').style.display='block'; }else{ document.getElementById('fieldCrewCustomBox').style.display='none'; }">
+                    @if(isset($crews) && is_array($crews))
+                        @foreach($crews as $crew)
+                            <option value="{{ $crew }}">{{ $crew }}</option>
+                        @endforeach
+                    @else
+                        <option value="Dimas Wicaksono (Photographer)">Dimas Wicaksono (Photographer)</option>
+                        <option value="Rian Pratama (Videographer)">Rian Pratama (Videographer)</option>
+                        <option value="Dika & Arya">Dika & Arya</option>
+                        <option value="Faris & Bagus">Faris & Bagus</option>
+                    @endif
+                    <option value="custom">+ Tulis Nama Kru / Fotografer Sendiri...</option>
+                </select>
+                <div id="fieldCrewCustomBox" style="display: none; margin-top: 6px;">
+                    <input type="text" id="fieldCrewCustom" class="comment-box" style="background: #fff; height: 42px; margin-bottom: 0;" placeholder="Ketik nama fotografer / kru...">
+                </div>
+            </div>
+        @endif
 
         <!-- Bintang Utama Keseluruhan -->
         <div class="stars-container" id="mainStarsBox">
@@ -177,6 +203,30 @@
     }
 
     async function submitReview() {
+        let clientName = '';
+        const clientNameEl = document.getElementById('clientNameInput');
+        if (clientNameEl) {
+            clientName = clientNameEl.value.trim();
+        }
+        if (!clientName) {
+            alert('Silakan masukkan nama Anda terlebih dahulu.');
+            if (clientNameEl) clientNameEl.focus();
+            return;
+        }
+
+        let fieldCrew = '';
+        const fieldCrewInputEl = document.getElementById('fieldCrewInput');
+        if (fieldCrewInputEl) {
+            fieldCrew = fieldCrewInputEl.value;
+        } else {
+            const select = document.getElementById('fieldCrewSelect');
+            if (select && select.value === 'custom') {
+                fieldCrew = (document.getElementById('fieldCrewCustom').value || '').trim() || 'Tim Lapangan';
+            } else if (select) {
+                fieldCrew = select.value;
+            }
+        }
+
         const selectedTags = Array.from(document.querySelectorAll('.tag-pill.selected')).map(el => el.innerText.trim());
         const comment = document.getElementById('reviewComment').value;
         const btn = document.getElementById('btnSubmitReview');
@@ -185,20 +235,23 @@
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengirim...';
 
         try {
-            const res = await fetch('/review/{{ $booking->uuid ?? $booking->id }}', {
+            const postUrl = '{{ isset($booking) && $booking ? "/review/" . ($booking->uuid ?? $booking->id) : "/review" }}';
+            const res = await fetch(postUrl, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify({
+                    client_name: clientName,
+                    field_crew_names: fieldCrew,
+                    user_id: {{ $owner->id ?? 1 }},
                     rating_overall: ratingOverall,
                     rating_hospitality: ratingHospitality,
                     rating_punctuality: ratingPunctuality,
                     rating_field_crew: ratingCrewSkill,
                     positive_tags: selectedTags,
-                    review_comment: comment,
-                    field_crew_names: '{{ $crewNames }}'
+                    review_comment: comment
                 })
             });
 
