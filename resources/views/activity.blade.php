@@ -256,11 +256,16 @@
                 <div class="profile-wrapper">
                     <div class="user-profile">
                         <div class="avatar">
-                            P
+                            {{ auth()->check() ? substr(auth()->user()->name, 0, 1) : 'P' }}
                         </div>
                         <div class="user-info">
                             <h4>{{ auth()->check() ? auth()->user()->name : 'Vendor' }} <i class="fa-solid fa-chevron-down" style="font-size: 10px; color: #a1a5b7; margin-left: 4px;"></i></h4>
                         </div>
+                    </div>
+                    <div class="profile-dropdown">
+                        <div class="dropdown-header">{{ auth()->check() ? auth()->user()->name : 'Vendor' }}</div>
+                        <a href="/settings" class="dropdown-item"><i class="fa-regular fa-user"></i> Profile</a>
+                        <a href="/logout" class="dropdown-item text-danger"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
                     </div>
                 </div>
             </div>

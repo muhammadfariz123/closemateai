@@ -501,6 +501,11 @@
                             <p>Unlimited</p>
                         </div>
                     </div>
+                    <div class="profile-dropdown">
+                        <div class="dropdown-header">{{ $ownerName }}</div>
+                        <a href="/settings" class="dropdown-item"><i class="fa-regular fa-user"></i> Profile</a>
+                        <a href="/logout" class="dropdown-item text-danger"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
+                    </div>
                 </div>
             </div>
         </div>

@@ -30,6 +30,31 @@
             root.style.setProperty('--primary-focus-shadow', hex + '33');
             localStorage.setItem('app_theme_color', hex);
         };
+
+        // Universal Topbar Profile Dropdown Toggle
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('.profile-wrapper').forEach(function(wrapper) {
+                const dropdown = wrapper.querySelector('.profile-dropdown');
+                if (dropdown) {
+                    wrapper.addEventListener('click', function(e) {
+                        if (e.target.closest('.profile-dropdown a')) return;
+                        e.stopPropagation();
+                        // Close other open profile dropdowns
+                        document.querySelectorAll('.profile-dropdown.show').forEach(function(d) {
+                            if (d !== dropdown) d.classList.remove('show');
+                        });
+                        dropdown.classList.toggle('show');
+                    });
+                }
+            });
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('.profile-wrapper')) {
+                    document.querySelectorAll('.profile-dropdown.show').forEach(function(d) {
+                        d.classList.remove('show');
+                    });
+                }
+            });
+        });
     })();
 </script>
 <style>
@@ -211,6 +236,15 @@
     .user-profile:hover, .profile-wrapper:hover .user-profile {
         background-color: var(--primary-10) !important;
     }
+    .profile-wrapper { position: relative; cursor: pointer; }
+    .profile-dropdown { position: absolute; top: calc(100% + 10px); right: 0; background: #ffffff !important; border: 1px solid var(--border-color, #e4e6ef) !important; border-radius: 12px !important; box-shadow: 0 10px 25px rgba(0,0,0,0.1) !important; width: 220px !important; opacity: 0; visibility: hidden; transform: translateY(-10px); transition: all 0.2s ease; z-index: 9999 !important; padding: 8px 0; text-align: left; }
+    .profile-dropdown.show { opacity: 1 !important; visibility: visible !important; transform: translateY(0) !important; }
+    .dropdown-header { padding: 12px 20px; font-weight: 600; font-size: 14px; color: var(--text-dark, #181c32) !important; border-bottom: 1px solid var(--border-color, #f1f1f4) !important; margin-bottom: 6px; }
+    .dropdown-item { display: flex; align-items: center; gap: 12px; padding: 10px 20px; color: var(--text-dark, #181c32) !important; text-decoration: none; font-size: 14px; font-weight: 500; transition: 0.2s; cursor: pointer; }
+    .dropdown-item:hover { background-color: var(--sidebar-active-bg, rgba(68,114,196,0.1)) !important; color: var(--primary) !important; }
+    .dropdown-item i { width: 16px; text-align: center; font-size: 14px; }
+    .dropdown-item.text-danger { color: #f1416c !important; }
+    .dropdown-item.text-danger:hover { background-color: #fff5f8 !important; }
     .chat-item.active {
         background: var(--primary-light) !important;
         border-left: 3px solid var(--primary) !important;

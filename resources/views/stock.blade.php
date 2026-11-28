@@ -210,9 +210,14 @@
                             {{ strtoupper(substr($user->name ?: 'U', 0, 1)) }}
                         </div>
                         <div class="user-info">
-                            <h4>{{ $user->name }}</h4>
+                            <h4>{{ $user->name }} <i class="fa-solid fa-chevron-down" style="font-size: 10px; color: #a1a5b7; margin-left: 2px;"></i></h4>
                             <p>{{ $isProduction ? 'Divisi Produksi' : 'Owner' }}</p>
                         </div>
+                    </div>
+                    <div class="profile-dropdown">
+                        <div class="dropdown-header">{{ $user->name }}</div>
+                        <a href="/settings" class="dropdown-item"><i class="fa-regular fa-user"></i> Profile</a>
+                        <a href="/logout" class="dropdown-item text-danger"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
                     </div>
                 </div>
             </div>
