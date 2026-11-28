@@ -390,21 +390,6 @@
             document.body.classList.toggle('sidebar-collapsed');
         });
 
-        // Profile Dropdown Toggle
-        const profileBtn = document.getElementById('profile-btn');
-        const profileDropdown = document.getElementById('profile-dropdown');
-        
-        profileBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            profileDropdown.classList.toggle('show');
-        });
-        
-        document.addEventListener('click', () => {
-            if (profileDropdown.classList.contains('show')) {
-                profileDropdown.classList.remove('show');
-            }
-        });
-        
         // Fetch Realtime Dashboard Stats
         async function fetchDashboardStats() {
             try {

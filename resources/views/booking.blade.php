@@ -559,21 +559,6 @@
             document.body.classList.toggle('sidebar-collapsed');
         });
 
-        // Profile Dropdown Toggle
-        const profileBtn = document.getElementById('profile-btn');
-        const profileDropdown = document.getElementById('profile-dropdown');
-        
-        profileBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            profileDropdown.classList.toggle('show');
-        });
-        
-        document.addEventListener('click', () => {
-            if (profileDropdown.classList.contains('show')) {
-                profileDropdown.classList.remove('show');
-            }
-        });
-        
         // Toast Function
         function showToast(message, type = 'success') {
             const container = document.getElementById('toast-container');
