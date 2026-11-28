@@ -1001,6 +1001,15 @@ class HrisController extends Controller
             'late_penalty_per_hour' => floatval($request->input('late_penalty_per_hour', 20000)),
         ];
 
+        if ($request->filled('theme_color')) {
+            $data['theme_color'] = $request->input('theme_color');
+            $owner = \App\Models\User::find($ownerId);
+            if ($owner) {
+                $owner->theme_color = $request->input('theme_color');
+                $owner->save();
+            }
+        }
+
         if ($settings) {
             $settings->update($data);
         } else {

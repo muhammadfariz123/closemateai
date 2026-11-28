@@ -1,6 +1,37 @@
 @php
     $appThemeColor = auth()->check() ? auth()->user()->getThemeColor() : '#4472c4';
 @endphp
+<script>
+    (function() {
+        const initialTheme = localStorage.getItem('app_theme_color') || '{{ $appThemeColor }}';
+        if (initialTheme && initialTheme.startsWith('#')) {
+            const root = document.documentElement;
+            root.style.setProperty('--primary', initialTheme);
+            root.style.setProperty('--primary-color', initialTheme);
+            root.style.setProperty('--primary-hover', initialTheme);
+            root.style.setProperty('--sidebar-active-bg', initialTheme + '26');
+            root.style.setProperty('--sidebar-active-text', initialTheme);
+            root.style.setProperty('--primary-15', initialTheme + '26');
+            root.style.setProperty('--primary-10', initialTheme + '1a');
+            root.style.setProperty('--primary-light', initialTheme + '14');
+            root.style.setProperty('--primary-focus-shadow', initialTheme + '33');
+        }
+        window.applyGlobalTheme = function(hex) {
+            if (!hex || !hex.startsWith('#')) return;
+            const root = document.documentElement;
+            root.style.setProperty('--primary', hex);
+            root.style.setProperty('--primary-color', hex);
+            root.style.setProperty('--primary-hover', hex);
+            root.style.setProperty('--sidebar-active-bg', hex + '26');
+            root.style.setProperty('--sidebar-active-text', hex);
+            root.style.setProperty('--primary-15', hex + '26');
+            root.style.setProperty('--primary-10', hex + '1a');
+            root.style.setProperty('--primary-light', hex + '14');
+            root.style.setProperty('--primary-focus-shadow', hex + '33');
+            localStorage.setItem('app_theme_color', hex);
+        };
+    })();
+</script>
 <style>
     :root {
         --primary: {{ $appThemeColor }};
@@ -17,41 +48,102 @@
     /* Universal Theme Overrides - Buttons */
     .btn-primary, .btn.btn-primary, button.btn-primary, a.btn-primary,
     .btn-purple, button.btn-purple,
-    .btn-gradient-primary {
+    .btn-gradient-primary,
+    #btn-save-profile, #btn-save-notifications, #btn-save-theme-color {
         background-color: var(--primary) !important;
         border-color: var(--primary) !important;
         color: #ffffff !important;
     }
     .btn-primary:hover, .btn.btn-primary:hover, button.btn-primary:hover, a.btn-primary:hover,
-    .btn-purple:hover {
+    .btn-purple:hover,
+    #btn-save-profile:hover, #btn-save-notifications:hover, #btn-save-theme-color:hover {
         filter: brightness(0.92) !important;
+        background-color: var(--primary) !important;
         color: #ffffff !important;
     }
     .btn-primary:active, .btn.btn-primary:active {
         filter: brightness(0.85) !important;
     }
 
-    /* Sidebar Active & Highlights */
-    .nav-item.active {
+    /* Sidebar Header & Brand Icon */
+    .sidebar-logo-icon {
+        background: linear-gradient(135deg, var(--primary), var(--primary-hover, var(--primary))) !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px var(--primary-focus-shadow) !important;
+        border: 2px solid rgba(255, 255, 255, 0.15) !important;
+    }
+    .sidebar-logo-icon i {
+        color: #ffffff !important;
+    }
+    .sidebar-title p {
+        color: var(--primary) !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.3px !important;
+    }
+
+    /* Sidebar Navigation Items */
+    .nav-item {
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .nav-item:hover {
         background-color: var(--sidebar-active-bg) !important;
-        color: var(--sidebar-active-text) !important;
+        color: #ffffff !important;
+    }
+    .nav-item:hover i {
+        color: var(--primary) !important;
+        transform: scale(1.1) !important;
+    }
+    .nav-item.active {
+        background: linear-gradient(90deg, var(--sidebar-active-bg), rgba(255, 255, 255, 0.02)) !important;
+        color: #ffffff !important;
+        border-left: 4px solid var(--primary) !important;
         font-weight: 600 !important;
     }
     .nav-item.active i {
-        color: var(--sidebar-active-text) !important;
-    }
-    .sidebar-logo-icon {
-        background-color: var(--sidebar-active-bg) !important;
         color: var(--primary) !important;
     }
-    .nav-item:hover i {
-        color: var(--primary);
+
+    /* Sidebar & Nav Scrollbar */
+    .sidebar::-webkit-scrollbar, .nav-menu::-webkit-scrollbar {
+        width: 4px !important;
+    }
+    .sidebar::-webkit-scrollbar-thumb, .nav-menu::-webkit-scrollbar-thumb {
+        background: var(--primary) !important;
+        border-radius: 4px !important;
+        opacity: 0.6 !important;
+    }
+
+    /* Progress Steps & Onboarding */
+    .progress-line-active {
+        background: var(--primary) !important;
+    }
+    .step.active .step-icon {
+        border-color: var(--primary) !important;
+        color: var(--primary) !important;
+        background-color: var(--sidebar-active-bg) !important;
+        box-shadow: 0 0 0 3px var(--primary-focus-shadow) !important;
+    }
+    .step.completed .step-icon {
+        border-color: var(--primary) !important;
+        color: var(--primary) !important;
+    }
+
+    /* Toggle Switches & Checkboxes */
+    .switch input:checked + .slider,
+    input:checked + .slider,
+    .form-check-input:checked {
+        background-color: var(--primary) !important;
+        border-color: var(--primary) !important;
+    }
+    input[type="checkbox"]:checked, input[type="radio"]:checked {
+        accent-color: var(--primary) !important;
     }
 
     /* Topbar & Header icons */
     .header-icon {
         background-color: var(--sidebar-active-bg) !important;
         color: var(--primary) !important;
+        border: 1px solid var(--primary-15) !important;
     }
     .avatar, .topbar .avatar {
         background-color: var(--primary) !important;
@@ -70,7 +162,7 @@
     /* Active Tabs, Filters, Segmented Buttons */
     .filter-tab.active, .report-view-tab.active, .btn-group .btn.active,
     .badge-tab.active-purple, .tab-btn.active, .status-filter-pill.active,
-    .tab.active, .segment-btn.active {
+    .tab.active, .segment-btn.active, .segmented-tab-btn.active {
         background-color: var(--primary) !important;
         color: #ffffff !important;
         border-color: var(--primary) !important;
@@ -80,7 +172,7 @@
     }
 
     /* Underline style active tabs */
-    .tab-btn.tab-underline.active, .nav-tabs .nav-link.active {
+    .tab-btn.tab-underline.active, .nav-tabs .nav-link.active, .nav-item-tab.active {
         color: var(--primary) !important;
         border-bottom-color: var(--primary) !important;
     }
@@ -95,14 +187,16 @@
     }
 
     /* Badges, Tags, Tinted Boxes & Icons */
-    .badge-primary, .tag-purple, .badge.bg-primary, .badge-lunas {
+    .badge-primary, .tag-purple, .badge.bg-primary, .badge-lunas, .badge-active {
         background-color: var(--primary) !important;
         color: #ffffff !important;
     }
     .badge-light-primary, .badge-purple-light, .tag-primary, .faq-badge,
-    .icon-purple, .fu-icon, .handler-badge, .status-terkirim {
+    .icon-purple, .fu-icon, .handler-badge, .status-terkirim,
+    .badge-soft-primary {
         background-color: var(--sidebar-active-bg) !important;
         color: var(--primary) !important;
+        border: 1px solid var(--primary-15) !important;
     }
 
     /* Links & Accents */
@@ -111,9 +205,6 @@
     }
     .action-icons i:hover, .action-btn:hover {
         color: var(--primary) !important;
-    }
-    input[type="checkbox"]:checked, input[type="radio"]:checked {
-        accent-color: var(--primary) !important;
     }
 
     /* User Profile Hover & Header Accents */
@@ -176,5 +267,10 @@
         width: 100% !important;
         overflow-x: auto !important;
         -webkit-overflow-scrolling: touch !important;
+    }
+
+    ::selection {
+        background-color: var(--primary) !important;
+        color: #ffffff !important;
     }
 </style>

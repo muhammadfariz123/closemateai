@@ -815,15 +815,20 @@
 
             function applyLiveTheme(hex) {
                 if (!hex) return;
-                document.documentElement.style.setProperty('--primary', hex);
-                document.documentElement.style.setProperty('--primary-color', hex);
-                document.documentElement.style.setProperty('--primary-hover', hex);
-                document.documentElement.style.setProperty('--sidebar-active-bg', hex + '26');
-                document.documentElement.style.setProperty('--sidebar-active-text', hex);
-                document.documentElement.style.setProperty('--primary-15', hex + '26');
-                document.documentElement.style.setProperty('--primary-10', hex + '1a');
-                document.documentElement.style.setProperty('--primary-light', hex + '14');
-                document.documentElement.style.setProperty('--primary-focus-shadow', hex + '33');
+                if (window.applyGlobalTheme) {
+                    window.applyGlobalTheme(hex);
+                } else {
+                    document.documentElement.style.setProperty('--primary', hex);
+                    document.documentElement.style.setProperty('--primary-color', hex);
+                    document.documentElement.style.setProperty('--primary-hover', hex);
+                    document.documentElement.style.setProperty('--sidebar-active-bg', hex + '26');
+                    document.documentElement.style.setProperty('--sidebar-active-text', hex);
+                    document.documentElement.style.setProperty('--primary-15', hex + '26');
+                    document.documentElement.style.setProperty('--primary-10', hex + '1a');
+                    document.documentElement.style.setProperty('--primary-light', hex + '14');
+                    document.documentElement.style.setProperty('--primary-focus-shadow', hex + '33');
+                }
+                localStorage.setItem('app_theme_color', hex);
             }
 
             window.setPresetColor = function(hex) {
@@ -856,6 +861,7 @@
                     btn.html(orig).prop('disabled', false);
                     if (res.success) {
                         applyLiveTheme(color);
+                        localStorage.setItem('app_theme_color', color);
                         $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> Warna tema berhasil disimpan!');
                         $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3000).fadeOut();
                     }

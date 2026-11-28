@@ -24,8 +24,22 @@
     <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
 
 @php
-    $appTheme = auth()->check() ? auth()->user()->getThemeColor() : '#4472c4';
+    $effectiveUser = auth()->user() ? auth()->user()->getEffectiveOwner() : null;
+    $appTheme = ($settings && !empty($settings->theme_color)) ? $settings->theme_color : ($effectiveUser ? $effectiveUser->getThemeColor() : '#4472c4');
 @endphp
+    <script>
+        (function() {
+            const hrisTheme = localStorage.getItem('app_theme_color') || '{{ $appTheme }}';
+            if (hrisTheme && hrisTheme.startsWith('#')) {
+                const root = document.documentElement;
+                root.style.setProperty('--primary', hrisTheme);
+                root.style.setProperty('--primary-dark', hrisTheme);
+                root.style.setProperty('--primary-light', hrisTheme + '1f');
+                const meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', hrisTheme);
+            }
+        })();
+    </script>
     <style>
         :root {
             --primary: {{ $appTheme }};
@@ -2648,6 +2662,9 @@
             const data = await res.json();
             if (data.success) {
                 state.settings = data.settings || {};
+                if (state.settings.theme_color) {
+                    onHrisThemeChange(state.settings.theme_color);
+                }
                 state.employee = data.employee;
                 state.employees = data.employees || [];
                 state.todayAttendance = data.today_attendance;
@@ -3766,6 +3783,7 @@
             studio_lat: document.getElementById('studioLatInput').value,
             studio_lng: document.getElementById('studioLngInput').value,
             radius_meters: document.getElementById('studioRadiusInput').value,
+            theme_color: document.getElementById('hrisThemeInput') ? document.getElementById('hrisThemeInput').value : undefined,
             late_tolerance_minutes: 15
         };
 
@@ -3795,6 +3813,9 @@
         document.documentElement.style.setProperty('--primary', hex);
         document.documentElement.style.setProperty('--primary-dark', hex);
         document.documentElement.style.setProperty('--primary-light', hex + '1f');
+        localStorage.setItem('app_theme_color', hex);
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', hex);
     }
 
     async function saveHrisThemeColor() {
@@ -3807,6 +3828,7 @@
             });
             const json = await res.json();
             if (json.success) {
+                localStorage.setItem('app_theme_color', hex);
                 alert('✅ Warna tema aplikasi absensi berhasil diubah dan disimpan!');
             }
         } catch(err) {
