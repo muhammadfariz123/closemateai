@@ -651,6 +651,22 @@
                         </label>
                     </div>
                 </div>
+
+                <div class="form-group" style="margin-top: 14px;">
+                    <label class="form-label">
+                        <span>Dari Mana Mengetahui Penapict?</span>
+                        <span class="opt-badge">Membantu Evaluasi Kami</span>
+                    </label>
+                    <select class="form-control" id="inputLeadSource">
+                        <option value="Instagram Ads / Medsos" selected>Instagram (@penapict)</option>
+                        <option value="TikTok">TikTok</option>
+                        <option value="Website / Google Search">Website / Pencarian Google</option>
+                        <option value="Rekomendasi Teman / Klien Lama">Rekomendasi Teman / Keluarga</option>
+                        <option value="Pameran / Vendor Partner">Vendor Partner / Wedding Organizer</option>
+                        <option value="Chat WhatsApp Langsung">Chat WhatsApp Langsung</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
             </div>
 
             <!-- 7. PEMBAYARAN & DP -->
@@ -827,6 +843,7 @@
             vendor_wo: document.getElementById('vendorWo').value,
             special_request: document.getElementById('inputSpecialRequest').value,
             photo_sort_option: photoSortValue,
+            lead_source: document.getElementById('inputLeadSource') ? document.getElementById('inputLeadSource').value : 'Form Booking Website Penapict',
             dp_amount: parseFloat(document.getElementById('inputDpAmount').value || 0),
             transport_fee: parseFloat(document.getElementById('inputTransportFee').value || 0),
             total_dp: parseFloat(document.getElementById('inputTotalDp').value || 0)
