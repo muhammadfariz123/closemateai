@@ -980,37 +980,25 @@ class FinanceController extends Controller
 
     public function resetSampleData(Request $request)
     {
-        $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
-
-        $ownerIds = [$ownerId];
-        $firstOwner = \App\Models\User::where('role', 'owner')->first();
-        if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
-            $ownerIds[] = $firstOwner->id;
-        }
-        if ($owner && $owner->owner_id && !in_array($owner->owner_id, $ownerIds)) {
-            $ownerIds[] = $owner->owner_id;
-        }
-
-        Booking::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisAttendance::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisLeave::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisOvertime::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisAnnouncement::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\StudioPackage::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\StudioAddon::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\StudioOperationalSetting::whereIn('user_id', $ownerIds)->delete();
-        FinancialExpense::whereIn('user_id', $ownerIds)->delete();
-        FinancialMasterSalary::whereIn('user_id', $ownerIds)->delete();
-        FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\ClientReview::whereIn('user_id', $ownerIds)->delete();
-        \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->delete();
+        Booking::query()->delete();
+        \App\Models\HrisAttendance::query()->delete();
+        \App\Models\HrisLeave::query()->delete();
+        \App\Models\HrisOvertime::query()->delete();
+        \App\Models\HrisPayroll::query()->delete();
+        \App\Models\HrisAnnouncement::query()->delete();
+        \App\Models\HrisEmployee::query()->delete();
+        \App\Models\StudioPackage::query()->delete();
+        \App\Models\StudioAddon::query()->delete();
+        \App\Models\StudioOperationalSetting::query()->delete();
+        FinancialExpense::query()->delete();
+        FinancialMasterSalary::query()->delete();
+        FinancialMonthlyOperation::query()->delete();
+        \App\Models\ClientReview::query()->delete();
+        \App\Models\OfficeWorkEvaluation::query()->delete();
 
         return response()->json([
             'success' => true,
-            'message' => 'Seluruh data sampel berhasil dibersihkan! Sistem sekarang dalam kondisi murni (0) untuk pengujian Anda.',
+            'message' => 'Seluruh data sampel (booking, kru, absensi, pengeluaran, ulasan, evaluasi) berhasil dibersihkan total! Sistem sekarang 100% kosong murni (0).',
         ]);
     }
 

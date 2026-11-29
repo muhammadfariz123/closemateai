@@ -183,7 +183,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/finance/operations/settings', [\App\Http\Controllers\FinanceController::class, 'saveOperationalSettings']);
         Route::post('/api/finance/operations/settle-payment/{id}', [\App\Http\Controllers\FinanceController::class, 'settlePayment']);
         Route::post('/api/finance/operations/update-lead-source', [\App\Http\Controllers\FinanceController::class, 'updateLeadSource']);
-        Route::post('/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
+        Route::match(['get', 'post'], '/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
+        Route::match(['get', 'post'], '/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
 
         Route::get('/team', [\App\Http\Controllers\TeamController::class, 'index']);
         Route::get('/teams', [\App\Http\Controllers\TeamController::class, 'index']);
@@ -243,6 +244,9 @@ Route::get('/api/hris/admin/recap/data', [\App\Http\Controllers\HrisController::
 Route::get('/api/hris/announcements', [\App\Http\Controllers\HrisController::class, 'getAnnouncements']);
 Route::post('/api/hris/admin/announcements', [\App\Http\Controllers\HrisController::class, 'saveAnnouncement']);
 Route::delete('/api/hris/admin/announcements/{id}', [\App\Http\Controllers\HrisController::class, 'deleteAnnouncement']);
+
+// Direct Reset DB Route (Can be opened directly in browser or called via cURL)
+Route::match(['get', 'post'], '/api/finance/reset-sample-data-force', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
 
 // Debug Routes
 Route::get('/api/debug/logs', function() {
