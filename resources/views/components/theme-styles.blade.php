@@ -59,6 +59,44 @@
                 });
             }
         });
+
+        // Instant Page Prefetch & Seamless SPA-like Navigation
+        document.addEventListener('mouseover', function(e) {
+            const a = e.target.closest('a[href^="/"]');
+            if (a && !a.hasAttribute('target') && !a.getAttribute('href').startsWith('/logout') && !a.getAttribute('href').startsWith('/api')) {
+                const url = a.getAttribute('href');
+                if (!window._prefetchedUrls) window._prefetchedUrls = new Set();
+                if (!window._prefetchedUrls.has(url)) {
+                    window._prefetchedUrls.add(url);
+                    const link = document.createElement('link');
+                    link.rel = 'prefetch';
+                    link.href = url;
+                    document.head.appendChild(link);
+                }
+            }
+        }, { passive: true });
+
+        // Smooth Page Transition Indicator
+        document.addEventListener('click', function(e) {
+            const a = e.target.closest('.nav-menu a, .sidebar a');
+            if (a && !a.hasAttribute('target') && a.getAttribute('href') && a.getAttribute('href').startsWith('/')) {
+                // Update active indicator immediately
+                document.querySelectorAll('.nav-menu .nav-item').forEach(function(el) {
+                    el.classList.remove('active');
+                });
+                a.classList.add('active');
+
+                // Visual top loading bar
+                let bar = document.getElementById('spa-progress-bar');
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'spa-progress-bar';
+                    bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;background:var(--primary);width:0%;z-index:99999;transition:width 0.2s ease;box-shadow:0 0 10px var(--primary);';
+                    document.body.appendChild(bar);
+                }
+                bar.style.width = '70%';
+            }
+        });
     })();
 </script>
 <style>
