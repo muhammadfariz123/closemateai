@@ -1824,6 +1824,14 @@
                     </form>
                 </div>
 
+                <!-- Card Switch Employee Profile -->
+                <div class="card" id="cardProfileSwitchEmployee" style="display: none; margin-bottom: 14px;">
+                    <div class="card-title" style="margin-bottom: 8px;"><ion-icon name="swap-horizontal-outline" style="color: #3b82f6; font-size: 18px;"></ion-icon> Beralih Akun / Profil Karyawan</div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Pilih karyawan lain untuk melakukan pengujian absensi, mengajukan cuti/lembur, atau melihat slip gaji:</p>
+                    <select class="form-control" id="profileSwitchEmployeeSelect" onchange="onSwitchEmployeeSelect(this.value)">
+                    </select>
+                </div>
+
                 <button onclick="handleLogout()" style="width: 100%; background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; padding: 14px; border-radius: 16px; font-weight: 800; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <ion-icon name="log-out-outline" style="font-size: 20px;"></ion-icon> Keluar dari Aplikasi
                 </button>
@@ -2676,19 +2684,29 @@
 
                     const isManager = ['owner', 'admin', 'hr', 'supervisor'].includes((state.employee.role || '').toLowerCase());
                     if (isManager) {
-                        state.activeRoleView = 'admin';
-                        state.activeTab = 'dash';
+                        const currentRole = state.activeRoleView || 'admin';
+                        const currentTab = state.activeTab || 'dash';
+                        state.activeRoleView = currentRole;
                         renderAppHeader();
                         renderBottomNav();
-                        switchAdminTab('dash');
-                        loadAdminStats();
-                        loadAdminEmployeesList();
+                        if (currentRole === 'admin') {
+                            switchAdminTab(currentTab && ['dash', 'approval', 'karyawan', 'payroll', 'rekap', 'settings'].includes(currentTab) ? currentTab : 'dash');
+                            loadAdminStats();
+                            loadAdminEmployeesList();
+                        } else {
+                            switchEmployeeTab(currentTab && ['absen', 'cuti', 'lembur', 'slip', 'profil'].includes(currentTab) ? currentTab : 'absen');
+                            renderEmployeeAttendanceScreen();
+                            loadHistory();
+                            loadLeaves();
+                            loadOvertimes();
+                            loadEmployeeSlipDetails();
+                        }
                     } else {
                         state.activeRoleView = 'employee';
-                        state.activeTab = 'absen';
+                        const currentTab = state.activeTab || 'absen';
                         renderAppHeader();
                         renderBottomNav();
-                        switchEmployeeTab('absen');
+                        switchEmployeeTab(currentTab && ['absen', 'cuti', 'lembur', 'slip', 'profil'].includes(currentTab) ? currentTab : 'absen');
                         renderEmployeeAttendanceScreen();
                         loadHistory();
                         loadLeaves();
@@ -2843,6 +2861,50 @@
         if (document.getElementById('profileRoleBadge')) document.getElementById('profileRoleBadge').innerText = (emp.role || 'karyawan').toUpperCase();
         if (document.getElementById('profNameInput')) document.getElementById('profNameInput').value = emp.name;
         if (document.getElementById('profPhoneInput')) document.getElementById('profPhoneInput').value = emp.phone || '';
+
+        // Render Switch Employee Dropdown in Profile Tab
+        const switchBox = document.getElementById('cardProfileSwitchEmployee');
+        const switchSel = document.getElementById('profileSwitchEmployeeSelect');
+        if (switchBox && switchSel) {
+            if (state.employees && state.employees.length > 1) {
+                switchBox.style.display = 'block';
+                switchSel.innerHTML = state.employees.map(e => `
+                    <option value="${e.id}" ${e.id === emp.id ? 'selected' : ''}>
+                        ${e.name} (${e.division || 'Studio'} • ${e.employee_code || 'EMP'})
+                    </option>
+                `).join('');
+            } else {
+                switchBox.style.display = 'none';
+            }
+        }
+    }
+
+    async function onSwitchEmployeeSelect(empId) {
+        if (!empId) return;
+        try {
+            const res = await fetch('/api/hris/switch-employee', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({ employee_id: empId })
+            });
+            const json = await res.json();
+            if (json.success) {
+                state.employee = json.employee;
+                renderAppHeader();
+                renderEmployeeAttendanceScreen();
+                loadHistory();
+                loadLeaves();
+                loadOvertimes();
+                loadEmployeeSlipDetails();
+                alert(`✅ ${json.message}`);
+            }
+        } catch(e) {
+            console.error(e);
+        }
     }
 
     function toggleAppRoleView() {

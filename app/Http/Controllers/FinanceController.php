@@ -191,7 +191,12 @@ class FinanceController extends Controller
                 $mealRate = (float) ($emp->meal_rate ?: 50000);
                 $mealTransport = $countSessions * $mealRate;
                 $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
-                $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+                $sessionOvertime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+                $hrisApprovedOvertimePay = (float) \App\Models\HrisOvertime::where('user_id', $ownerId)
+                    ->where('employee_id', $emp->id)
+                    ->where('status', 'approved')
+                    ->sum('estimated_pay');
+                $overtime = max($sessionOvertime, $hrisApprovedOvertimePay);
                 $bonusRate = (float) ($emp->bonus_rate ?: 100000);
                 $bonus = $countSessions * $bonusRate;
                 $netSalary = $base + $mealTransport + $overtime + $bonus;
@@ -978,16 +983,30 @@ class FinanceController extends Controller
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
-        Booking::where('user_id', $ownerId)->delete();
-        \App\Models\HrisEmployee::where('user_id', $ownerId)->delete();
-        \App\Models\StudioPackage::where('user_id', $ownerId)->delete();
-        \App\Models\StudioAddon::where('user_id', $ownerId)->delete();
-        \App\Models\StudioOperationalSetting::where('user_id', $ownerId)->delete();
-        FinancialExpense::where('user_id', $ownerId)->delete();
-        FinancialMasterSalary::where('user_id', $ownerId)->delete();
-        FinancialMonthlyOperation::where('user_id', $ownerId)->delete();
-        \App\Models\ClientReview::where('user_id', $ownerId)->delete();
-        \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->delete();
+        $ownerIds = [$ownerId];
+        $firstOwner = \App\Models\User::where('role', 'owner')->first();
+        if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
+            $ownerIds[] = $firstOwner->id;
+        }
+        if ($owner && $owner->owner_id && !in_array($owner->owner_id, $ownerIds)) {
+            $ownerIds[] = $owner->owner_id;
+        }
+
+        Booking::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisAttendance::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisLeave::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisOvertime::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisAnnouncement::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\StudioPackage::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\StudioAddon::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\StudioOperationalSetting::whereIn('user_id', $ownerIds)->delete();
+        FinancialExpense::whereIn('user_id', $ownerIds)->delete();
+        FinancialMasterSalary::whereIn('user_id', $ownerIds)->delete();
+        FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\ClientReview::whereIn('user_id', $ownerIds)->delete();
+        \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->delete();
 
         return response()->json([
             'success' => true,
@@ -1045,7 +1064,12 @@ class FinanceController extends Controller
             $mealRate = (float) ($emp->meal_rate ?: 50000);
             $mealTransport = $countSessions * $mealRate;
             $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
-            $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+            $sessionOvertime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+            $hrisApprovedOvertimePay = (float) \App\Models\HrisOvertime::whereIn('user_id', $ownerIds)
+                ->where('employee_id', $emp->id)
+                ->where('status', 'approved')
+                ->sum('estimated_pay');
+            $overtime = max($sessionOvertime, $hrisApprovedOvertimePay);
             $bonusRate = (float) ($emp->bonus_rate ?: 100000);
             $bonus = $countSessions * $bonusRate;
             $netSalary = $base + $mealTransport + $overtime + $bonus;

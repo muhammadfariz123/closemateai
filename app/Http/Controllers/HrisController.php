@@ -22,7 +22,7 @@ class HrisController extends Controller
      */
     protected function getOwnerId(): int
     {
-        $userId = session('hris_user_id') ?: (Auth::id());
+        $userId = session('hris_user_id') ?: Auth::id();
         if ($userId) {
             $user = User::find($userId);
             if ($user) {
@@ -30,27 +30,21 @@ class HrisController extends Controller
             }
         }
 
-        // Check if warungkombas exists
-        $warung = User::where('email', 'warungkombas@gmail.com')->first();
-        if ($warung) {
-            return $warung->id;
-        }
-
-        $firstUser = User::first();
-        return $firstUser ? $firstUser->id : 1;
+        $owner = User::where('role', 'owner')->first() ?: User::where('email', 'warungkombas@gmail.com')->first() ?: User::first();
+        return $owner ? $owner->id : 1;
     }
 
     /**
-     * Ensure default settings, studio shifts, and employees exist
+     * Ensure default settings and owner employee exist without seeding dummy staff
      */
     protected function ensureDefaultData(int $ownerId)
     {
-        // 1. Settings (Studio Utama, Jakarta Pusat default coordinates)
+        // 1. Settings (Studio Utama default coordinates)
         $settings = HrisSetting::where('user_id', $ownerId)->first();
         if (!$settings) {
             $settings = HrisSetting::create([
                 'user_id' => $ownerId,
-                'studio_name' => 'Studio Utama',
+                'studio_name' => 'Studio Utama Penapict',
                 'studio_address' => 'Jl. Studio Fotografi No. 1 (Ubah titik GPS asli langsung dari menu Admin di HP)',
                 'studio_lat' => -7.672585,
                 'studio_lng' => 109.649065,
@@ -63,99 +57,32 @@ class HrisController extends Controller
             ]);
         }
 
-        // 2. Ensure default employees exist if empty
-        $count = HrisEmployee::where('user_id', $ownerId)->count();
-        if ($count === 0) {
-            $defaultStaff = [
-                [
-                    'code' => 'PHOTO-001',
-                    'name' => 'Dimas Wicaksono',
-                    'email' => 'dimas@studiofoto.com',
-                    'phone' => '081234567890',
-                    'division' => 'Fotografer',
-                    'position' => 'Senior Photographer',
-                    'role' => 'karyawan',
-                    'base_salary' => 4500000,
-                    'allowance' => 750000,
-                    'avatar' => 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-                ],
-                [
-                    'code' => 'VIDEO-001',
-                    'name' => 'Rian Pratama',
-                    'email' => 'rian@studiofoto.com',
-                    'phone' => '081234567891',
-                    'division' => 'Videografer',
-                    'position' => 'Lead Cinematographer',
-                    'role' => 'supervisor',
-                    'base_salary' => 5000000,
-                    'allowance' => 1000000,
-                    'avatar' => 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-                ],
-                [
-                    'code' => 'EDIT-001',
-                    'name' => 'Anisa Rahmawati',
-                    'email' => 'anisa@studiofoto.com',
-                    'phone' => '081234567892',
-                    'division' => 'Editor',
-                    'position' => 'Colorist & Album Designer',
-                    'role' => 'karyawan',
-                    'base_salary' => 3800000,
-                    'allowance' => 500000,
-                    'avatar' => 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-                ],
-                [
-                    'code' => 'PROD-001',
-                    'name' => 'Budi Santoso',
-                    'email' => 'budi@studiofoto.com',
-                    'phone' => '081234567893',
-                    'division' => 'Produksi',
-                    'position' => 'Staff Framing & Cetak',
-                    'role' => 'karyawan',
-                    'base_salary' => 3500000,
-                    'allowance' => 400000,
-                    'avatar' => 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-                ],
-                [
-                    'code' => 'MKT-001',
-                    'name' => 'Siti Maulida',
-                    'email' => 'siti@studiofoto.com',
-                    'phone' => '081234567894',
-                    'division' => 'Marketing',
-                    'position' => 'Client Relations & Event Hunter',
-                    'role' => 'karyawan',
-                    'base_salary' => 4000000,
-                    'allowance' => 800000,
-                    'avatar' => 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
-                ],
-                [
-                    'code' => 'EMP-001',
-                    'name' => 'Administrator / Owner',
-                    'email' => 'warungkombas@gmail.com',
-                    'phone' => '081234567899',
+        // 2. Link owner employee profile if logged in
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        if ($user && ($user->role === 'owner' || $user->id === $ownerId)) {
+            $ownerEmp = HrisEmployee::where('user_id', $ownerId)
+                ->where(function($q) use ($user) {
+                    $q->where('auth_user_id', $user->id)
+                      ->orWhere('email', $user->email);
+                })->first();
+
+            if (!$ownerEmp) {
+                HrisEmployee::create([
+                    'user_id' => $ownerId,
+                    'auth_user_id' => $user->id,
+                    'employee_code' => 'ADM-001',
+                    'name' => $user->name ?: 'Administrator / Owner',
+                    'email' => $user->email,
+                    'phone' => $user->phone ?: '081234567899',
                     'division' => 'HR & Admin',
                     'position' => 'Owner Studio',
                     'role' => 'owner',
                     'base_salary' => 6000000,
                     'allowance' => 1500000,
-                    'avatar' => 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-                ],
-            ];
-
-            foreach ($defaultStaff as $st) {
-                HrisEmployee::create([
-                    'user_id' => $ownerId,
-                    'employee_code' => $st['code'],
-                    'name' => $st['name'],
-                    'email' => $st['email'],
-                    'phone' => $st['phone'],
-                    'division' => $st['division'],
-                    'position' => $st['position'],
-                    'role' => $st['role'],
-                    'base_salary' => $st['base_salary'],
-                    'allowance' => $st['allowance'],
                     'leave_balance' => 12,
                     'status' => 'active',
-                    'avatar_url' => $st['avatar'],
+                    'avatar_url' => 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
                 ]);
             }
         }
@@ -399,7 +326,7 @@ class HrisController extends Controller
         if ($employee) {
             $todayAttendance = HrisAttendance::where('user_id', $ownerId)
                 ->where('employee_id', $employee->id)
-                ->where('date', $today)
+                ->whereDate('date', $today)
                 ->first();
         }
 
@@ -456,7 +383,7 @@ class HrisController extends Controller
         $today = Carbon::today()->toDateString();
         $existing = HrisAttendance::where('user_id', $ownerId)
             ->where('employee_id', $employee->id)
-            ->where('date', $today)
+            ->whereDate('date', $today)
             ->first();
 
         if ($existing && $existing->clock_in) {
@@ -504,23 +431,28 @@ class HrisController extends Controller
         $lateMinutes = 0;
         if ($now->greaterThan($lateThreshold)) {
             $status = 'terlambat';
-            $lateMinutes = $now->diffInMinutes($startTime);
+            $lateMinutes = round(abs($now->diffInMinutes($startTime)));
         }
 
-        $attendance = HrisAttendance::updateOrCreate(
-            ['user_id' => $ownerId, 'employee_id' => $employee->id, 'date' => $today],
-            [
-                'clock_in' => $now,
-                'clock_in_photo' => $photo,
-                'clock_in_lat' => $lat,
-                'clock_in_lng' => $lng,
-                'distance_meters' => $distance,
-                'status' => $status,
-                'late_minutes' => $lateMinutes,
-                'is_marketing_bypass' => $isMarketing && ($distance > $radiusAllowed),
-                'notes' => $isMarketing && ($distance > $radiusAllowed) ? 'Marketing · Bebas Jarak Lokasi' : null,
-            ]
-        );
+        if (!$existing) {
+            $attendance = new HrisAttendance([
+                'user_id' => $ownerId,
+                'employee_id' => $employee->id,
+                'date' => $today,
+            ]);
+        } else {
+            $attendance = $existing;
+        }
+        $attendance->clock_in = $now;
+        $attendance->clock_in_photo = $photo;
+        $attendance->clock_in_lat = $lat;
+        $attendance->clock_in_lng = $lng;
+        $attendance->distance_meters = $distance;
+        $attendance->status = $status;
+        $attendance->late_minutes = $lateMinutes;
+        $attendance->is_marketing_bypass = $isMarketing && ($distance > $radiusAllowed);
+        $attendance->notes = $isMarketing && ($distance > $radiusAllowed) ? 'Marketing · Bebas Jarak Lokasi' : null;
+        $attendance->save();
 
         return response()->json([
             'success' => true,
@@ -548,7 +480,7 @@ class HrisController extends Controller
         $today = Carbon::today()->toDateString();
         $attendance = HrisAttendance::where('user_id', $ownerId)
             ->where('employee_id', $employee->id)
-            ->where('date', $today)
+            ->whereDate('date', $today)
             ->first();
 
         // Exact validation message matching expo app:
@@ -708,7 +640,7 @@ class HrisController extends Controller
         if ($end->lessThanOrEqualTo($start)) {
             $end->addDay();
         }
-        $hours = round($end->diffInMinutes($start) / 60, 2);
+        $hours = round(abs($end->diffInMinutes($start)) / 60, 2);
 
         $settings = HrisSetting::where('user_id', $ownerId)->first();
         $rate = $settings ? $settings->overtime_rate_per_hour : 25000;
@@ -811,11 +743,11 @@ class HrisController extends Controller
         $today = Carbon::today()->toDateString();
 
         $totalEmployees = HrisEmployee::where('user_id', $ownerId)->where('status', 'active')->count();
-        $presentToday = HrisAttendance::where('user_id', $ownerId)->where('date', $today)->whereNotNull('clock_in')->count();
-        $lateToday = HrisAttendance::where('user_id', $ownerId)->where('date', $today)->where('status', 'terlambat')->count();
+        $presentToday = HrisAttendance::where('user_id', $ownerId)->whereDate('date', $today)->whereNotNull('clock_in')->count();
+        $lateToday = HrisAttendance::where('user_id', $ownerId)->whereDate('date', $today)->where('status', 'terlambat')->count();
         $leaveToday = HrisLeave::where('user_id', $ownerId)->where('status', 'approved')
-            ->where('start_date', '<=', $today)
-            ->where('end_date', '>=', $today)
+            ->whereDate('start_date', '<=', $today)
+            ->whereDate('end_date', '>=', $today)
             ->count();
         $absentToday = max(0, $totalEmployees - ($presentToday + $leaveToday));
 
@@ -823,7 +755,7 @@ class HrisController extends Controller
         $pendingOvertimes = HrisOvertime::where('user_id', $ownerId)->where('status', 'pending')->count();
 
         $todayAttendances = HrisAttendance::where('user_id', $ownerId)
-            ->where('date', $today)
+            ->whereDate('date', $today)
             ->with('employee')
             ->orderByDesc('clock_in')
             ->get();
@@ -944,6 +876,11 @@ class HrisController extends Controller
             'role' => $request->input('role', 'karyawan'),
             'base_salary' => floatval($request->input('base_salary', 4500000)),
             'allowance' => floatval($request->input('allowance', 500000)),
+            'meal_rate' => floatval($request->input('meal_rate', 50000)),
+            'overtime_rate' => floatval($request->input('overtime_rate', 75000)),
+            'bonus_rate' => floatval($request->input('bonus_rate', 100000)),
+            'bank_name' => $request->input('bank_name', 'BCA'),
+            'bank_account' => $request->input('bank_account'),
             'leave_balance' => intval($request->input('leave_balance', 12)),
             'status' => $request->input('status', 'active'),
             'avatar_url' => $request->input('avatar_url') ?: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
@@ -1254,5 +1191,84 @@ class HrisController extends Controller
         $payrolls = HrisPayroll::where('user_id', $ownerId)->where('period_month', $month)->get()->keyBy('employee_id');
 
         return view('hris.recap_print', compact('month', 'settings', 'employees', 'payrolls', 'division'));
+    }
+
+    /**
+     * API: Switch Active Employee Profile
+     */
+    public function switchEmployee(Request $request)
+    {
+        $ownerId = $this->getOwnerId();
+        $empId = $request->input('employee_id');
+        $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($empId);
+        session(['hris_active_emp_id' => $employee->id]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Berhasil beralih ke profil ' . $employee->name,
+            'employee' => $employee,
+            'role' => $employee->role,
+        ]);
+    }
+
+    /**
+     * API: Get Studio Announcements
+     */
+    public function getAnnouncements(Request $request)
+    {
+        $ownerId = $this->getOwnerId();
+        $announcements = HrisAnnouncement::where('user_id', $ownerId)
+            ->orderByDesc('is_pinned')
+            ->orderByDesc('created_at')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'announcements' => $announcements,
+        ]);
+    }
+
+    /**
+     * API: Save Announcement
+     */
+    public function saveAnnouncement(Request $request)
+    {
+        $ownerId = $this->getOwnerId();
+        $id = $request->input('id');
+        $data = [
+            'user_id' => $ownerId,
+            'title' => $request->input('title'),
+            'content' => $request->input('content'),
+            'category' => $request->input('category', 'Umum'),
+            'is_pinned' => $request->boolean('is_pinned', false),
+        ];
+
+        if ($id) {
+            $ann = HrisAnnouncement::where('user_id', $ownerId)->findOrFail($id);
+            $ann->update($data);
+        } else {
+            $ann = HrisAnnouncement::create($data);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengumuman studio berhasil disimpan ke database!',
+            'announcement' => $ann,
+        ]);
+    }
+
+    /**
+     * API: Delete Announcement
+     */
+    public function deleteAnnouncement(Request $request, $id)
+    {
+        $ownerId = $this->getOwnerId();
+        $ann = HrisAnnouncement::where('user_id', $ownerId)->findOrFail($id);
+        $ann->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengumuman berhasil dihapus dari database.',
+        ]);
     }
 }
