@@ -76,34 +76,19 @@
             }
         }, { passive: true });
 
-        // Sidebar Scroll Position Persistence (Supaya posisi scroll sidebar tidak reset ke atas saat pindah menu)
-        function saveSidebarScroll() {
-            const sidebar = document.querySelector('.sidebar') || document.querySelector('.nav-menu');
-            if (sidebar) {
-                sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
-            }
-        }
-
-        function restoreSidebarScroll() {
-            const savedPos = sessionStorage.getItem('sidebar_scroll_pos');
-            if (savedPos !== null) {
-                const sidebar = document.querySelector('.sidebar') || document.querySelector('.nav-menu');
-                if (sidebar) {
-                    sidebar.scrollTop = parseInt(savedPos, 10);
-                }
-            }
-        }
-
-        // Restore immediately and after DOM content loaded
-        restoreSidebarScroll();
-        window.addEventListener('DOMContentLoaded', restoreSidebarScroll);
-
-        // Smooth Page Transition Indicator & Save Scroll
+        // Smooth Page Transition Indicator & Save Sidebar Scroll
         document.addEventListener('click', function(e) {
             const a = e.target.closest('.nav-menu a, .sidebar a');
             if (a && !a.hasAttribute('target') && a.getAttribute('href') && a.getAttribute('href').startsWith('/')) {
-                // Save sidebar scroll position before page unloads
-                saveSidebarScroll();
+                // Save current sidebar & nav-menu scroll position before navigating
+                const sidebarEl = document.querySelector('.sidebar');
+                const navMenuEl = document.querySelector('.nav-menu');
+                if (navMenuEl) {
+                    sessionStorage.setItem('nav_menu_scroll_top', navMenuEl.scrollTop);
+                }
+                if (sidebarEl) {
+                    sessionStorage.setItem('sidebar_scroll_top', sidebarEl.scrollTop);
+                }
 
                 // Update active indicator immediately
                 document.querySelectorAll('.nav-menu .nav-item').forEach(function(el) {
@@ -123,8 +108,32 @@
             }
         });
 
-        // Also save scroll before user leaves page
-        window.addEventListener('beforeunload', saveSidebarScroll);
+        // Restore Sidebar Scroll Position on DOM Ready
+        function restoreSidebarScroll() {
+            const navTop = sessionStorage.getItem('nav_menu_scroll_top');
+            const sideTop = sessionStorage.getItem('sidebar_scroll_top');
+            const navMenuEl = document.querySelector('.nav-menu');
+            const sidebarEl = document.querySelector('.sidebar');
+
+            if (navMenuEl && navTop !== null) {
+                navMenuEl.scrollTop = parseInt(navTop, 10);
+            }
+            if (sidebarEl && sideTop !== null) {
+                sidebarEl.scrollTop = parseInt(sideTop, 10);
+            }
+
+            // Also ensure the active item is visible in view if not already
+            const activeItem = document.querySelector('.nav-menu .nav-item.active');
+            if (activeItem && navTop === null) {
+                activeItem.scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', restoreSidebarScroll);
+        } else {
+            restoreSidebarScroll();
+        }
     })();
 </script>
 <style>
