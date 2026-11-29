@@ -76,10 +76,35 @@
             }
         }, { passive: true });
 
-        // Smooth Page Transition Indicator
+        // Sidebar Scroll Position Persistence (Supaya posisi scroll sidebar tidak reset ke atas saat pindah menu)
+        function saveSidebarScroll() {
+            const sidebar = document.querySelector('.sidebar') || document.querySelector('.nav-menu');
+            if (sidebar) {
+                sessionStorage.setItem('sidebar_scroll_pos', sidebar.scrollTop);
+            }
+        }
+
+        function restoreSidebarScroll() {
+            const savedPos = sessionStorage.getItem('sidebar_scroll_pos');
+            if (savedPos !== null) {
+                const sidebar = document.querySelector('.sidebar') || document.querySelector('.nav-menu');
+                if (sidebar) {
+                    sidebar.scrollTop = parseInt(savedPos, 10);
+                }
+            }
+        }
+
+        // Restore immediately and after DOM content loaded
+        restoreSidebarScroll();
+        window.addEventListener('DOMContentLoaded', restoreSidebarScroll);
+
+        // Smooth Page Transition Indicator & Save Scroll
         document.addEventListener('click', function(e) {
             const a = e.target.closest('.nav-menu a, .sidebar a');
             if (a && !a.hasAttribute('target') && a.getAttribute('href') && a.getAttribute('href').startsWith('/')) {
+                // Save sidebar scroll position before page unloads
+                saveSidebarScroll();
+
                 // Update active indicator immediately
                 document.querySelectorAll('.nav-menu .nav-item').forEach(function(el) {
                     el.classList.remove('active');
@@ -97,6 +122,9 @@
                 bar.style.width = '70%';
             }
         });
+
+        // Also save scroll before user leaves page
+        window.addEventListener('beforeunload', saveSidebarScroll);
     })();
 </script>
 <style>
