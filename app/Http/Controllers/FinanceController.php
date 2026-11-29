@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Booking;
 use App\Models\FinancialExpense;
 use App\Models\FinancialMasterSalary;
 use App\Models\FinancialMonthlyOperation;
@@ -10,6 +11,9 @@ use App\Services\FinancialReportSeederService;
 use App\Services\SpreadsheetMLReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use PhpOffice\PhpSpreadsheet\Reader\Xml as XmlReader;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 
 class FinanceController extends Controller
 {
@@ -46,11 +50,133 @@ class FinanceController extends Controller
         $service = new SpreadsheetMLReportService($ownerId, $startDate, $endDate);
         $xml = $service->generateXml();
 
-        $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.xls';
+        try {
+            $reader = new XmlReader();
+            $spreadsheet = $reader->loadSpreadsheetFromString($xml);
+            $writer = new XlsxWriter($spreadsheet);
 
-        return response($xml, 200, [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.xlsx';
+
+            return response()->streamDownload(function () use ($writer) {
+                $writer->save('php://output');
+            }, $filename, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Error generating XLSX via PhpSpreadsheet: ' . $e->getMessage());
+            // Safe fallback if reader/writer encounters unexpected environment issue
+            $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.xml';
+            return response($xml, 200, [
+                'Content-Type' => 'application/xml; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+                'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
+            ]);
+        }
+    }
+
+    public function exportCsv(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $startDate = $request->query('start');
+        $endDate = $request->query('end');
+
+        FinancialReportSeederService::seedIfEmpty($ownerId);
+
+        $bookingQuery = Booking::where('user_id', $ownerId)->orderBy('event_date', 'asc');
+        if ($startDate && $endDate) {
+            $bookingQuery->whereBetween('event_date', [$startDate, $endDate]);
+        }
+        $bookings = $bookingQuery->get();
+
+        $expenseQuery = FinancialExpense::where('user_id', $ownerId)->orderBy('date', 'desc');
+        if ($startDate && $endDate) {
+            $expenseQuery->whereBetween('date', [$startDate, $endDate]);
+        }
+        $expenses = $expenseQuery->get();
+
+        $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
+
+        return response()->streamDownload(function () use ($bookings, $expenses, $startDate, $endDate) {
+            $out = fopen('php://output', 'w');
+            // Write UTF-8 BOM so Microsoft Excel renders accents and currency properly
+            fwrite($out, "\xEF\xBB\xBF");
+
+            $periode = ($startDate && $endDate) ? "$startDate s/d $endDate" : "Semua Periode";
+            fputcsv($out, ['LAPORAN KEUANGAN & ARUS KAS PENAPICT']);
+            fputcsv($out, ['Periode', $periode]);
+            fputcsv($out, ['Waktu Unduh', date('d-m-Y H:i:s')]);
+            fputcsv($out, []);
+
+            // 1. Ringkasan Eksekutif Keuangan
+            $totalOmset = $bookings->sum('total_income') ?: $bookings->sum('package_price');
+            $uangMasuk = $bookings->sum('paid_amount');
+            $sisaPiutang = max(0, $totalOmset - $uangMasuk);
+            $pengeluaranOps = $bookings->sum('total_operational_cost');
+            $pengeluaranLain = $expenses->sum('amount');
+            $totalPengeluaran = $pengeluaranOps + $pengeluaranLain;
+            $labaBersih = $totalOmset - $totalPengeluaran;
+            $cashFlow = $uangMasuk - $totalPengeluaran;
+
+            fputcsv($out, ['1. RINGKASAN EKSEKUTIF KEUANGAN']);
+            fputcsv($out, ['Indikator', 'Nominal (Rp)', 'Keterangan']);
+            fputcsv($out, ['Total Omset / Kontrak', $totalOmset, 'Total nilai kontrak/paket seluruh acara']);
+            fputcsv($out, ['Total Uang Masuk (Kas Riil)', $uangMasuk, 'Total DP dan pelunasan yang telah diterima']);
+            fputcsv($out, ['Sisa Piutang Klien', $sisaPiutang, 'Tagihan klien yang belum lunas']);
+            fputcsv($out, ['Biaya Operasional Acara', $pengeluaranOps, 'Total honor tim dan operasional paket']);
+            fputcsv($out, ['Biaya Pengeluaran Lainnya', $pengeluaranLain, 'Biaya operasional kantor, transport, alat']);
+            fputcsv($out, ['Total Seluruh Pengeluaran', $totalPengeluaran, 'Akumulasi seluruh biaya operasional & umum']);
+            fputcsv($out, ['Net Cash Flow (Kas Riil - Beban)', $cashFlow, $cashFlow >= 0 ? 'Surplus Kas' : 'Defisit Kas']);
+            fputcsv($out, ['Proyeksi Laba Bersih', $labaBersih, 'Estimasi laba bersih setelah seluruh tagihan lunas']);
+            fputcsv($out, []);
+
+            // 2. Data Acara / Booking
+            fputcsv($out, ['2. PROFITABILITAS PER EVENT / ACARA']);
+            fputcsv($out, ['No', 'Tanggal Acara', 'Nama Klien', 'Paket Layanan', 'Alamat / Lokasi', 'No WhatsApp', 'Marketing', 'Harga Paket', 'Uang Diterima', 'Status Bayar', 'Biaya Operasional', 'Laba Bersih Acara', 'Margin %']);
+            $no = 1;
+            foreach ($bookings as $b) {
+                $bIncome = $b->total_income ?: $b->package_price;
+                $bCost = $b->total_operational_cost ?: 0;
+                $bProfit = $bIncome - $bCost;
+                $bMargin = $bIncome > 0 ? round(($bProfit / $bIncome) * 100, 1) . '%' : '0%';
+                fputcsv($out, [
+                    $no++,
+                    $b->event_date ?? '-',
+                    $b->client_name ?? '-',
+                    $b->package_name ?? '-',
+                    $b->location ?? '-',
+                    $b->client_phone ?? '-',
+                    $b->marketing ?? 'Danu',
+                    $bIncome,
+                    $b->paid_amount ?? 0,
+                    $b->payment_status ?? 'DP',
+                    $bCost,
+                    $bProfit,
+                    $bMargin
+                ]);
+            }
+            fputcsv($out, []);
+
+            // 3. Data Pengeluaran
+            fputcsv($out, ['3. RINCIAN PENGELUARAN & OPERASIONAL']);
+            fputcsv($out, ['No', 'Tanggal', 'Kategori', 'Keterangan', 'Nominal (Rp)', 'Catatan']);
+            $noExp = 1;
+            foreach ($expenses as $e) {
+                fputcsv($out, [
+                    $noExp++,
+                    $e->date ?? '-',
+                    $e->category ?? '-',
+                    $e->title ?? '-',
+                    $e->amount ?? 0,
+                    $e->notes ?? ''
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
             'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
         ]);
     }
