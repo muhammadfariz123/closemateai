@@ -109,11 +109,25 @@
         .calendar-title { font-size: 18px; font-weight: 600; text-align: center; flex: 1; }
         .btn-nav { width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border-color); display: flex; align-items: center; justify-content: center; background: white; cursor: pointer; }
         
-        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
-        .calendar-day-header { text-align: center; font-size: 13px; font-weight: 500; color: var(--text-muted); padding-bottom: 12px; }
-        .calendar-day { border: 1px solid var(--border-color); border-radius: 12px; min-height: 100px; padding: 12px; display: flex; flex-direction: column; transition: 0.2s; background: white; }
-        .calendar-day.today { border: 2px solid var(--primary); }
-        .calendar-day-num { font-size: 14px; font-weight: 500; color: var(--text-dark); margin-bottom: 8px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; width: 100%; box-sizing: border-box; }
+        .calendar-day-header { text-align: center; font-size: 13px; font-weight: 600; color: var(--text-muted); padding-bottom: 8px; }
+        .calendar-day { 
+            border: 1px solid var(--border-color); 
+            border-radius: 14px; 
+            min-height: 110px; 
+            height: 120px; 
+            padding: 10px 12px; 
+            display: flex; 
+            flex-direction: column; 
+            transition: all 0.2s ease; 
+            background: white; 
+            box-sizing: border-box; 
+            overflow: hidden;
+            width: 100%;
+        }
+        .calendar-day.today { border: 2px solid var(--primary); box-shadow: 0 0 0 1px var(--primary-light); }
+        .calendar-day.today .calendar-day-num { color: var(--primary); font-weight: 800; }
+        .calendar-day-num { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px; }
         
         .event-pill { font-size: 11px; padding: 4px 8px; border-radius: 4px; background: var(--warning-bg); color: #b58d00; border: 1px solid rgba(255,199,0,0.2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
         
@@ -1678,7 +1692,7 @@
             
             // Empty offset days
             for (let i = 0; i < firstDayOffset; i++) {
-                html += `<div class="calendar-day" style="opacity: 0; pointer-events: none;"></div>`;
+                html += `<div class="calendar-day empty-day" style="opacity: 0; pointer-events: none; border: none; background: transparent;"></div>`;
             }
             
             const bookings = getFilteredBookings();
@@ -1724,8 +1738,8 @@
             // Pad end of grid
             const totalCells = firstDayOffset + daysInMonth;
             const remainingCells = 35 - totalCells; // 5 weeks * 7 days = 35
-            for (let i = 0; i < (remainingCells > 0 ? remainingCells : 42 - totalCells); i++) {
-                html += `<div class="calendar-day" style="opacity: 0; pointer-events: none;"></div>`;
+            for (let i = 0; i < (remainingCells > 0 ? remainingCells : (42 - totalCells > 0 ? 42 - totalCells : 0)); i++) {
+                html += `<div class="calendar-day empty-day" style="opacity: 0; pointer-events: none; border: none; background: transparent;"></div>`;
             }
             
             grid.innerHTML = html;

@@ -22,6 +22,8 @@ class PublicBookingController extends Controller
         if (!$owner) {
             $owner = User::where('role', 'owner')->first() ?: User::first();
         }
+        $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
+        $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
 
         if (!$owner) {
             abort(404, 'Studio tidak ditemukan.');
@@ -108,6 +110,8 @@ class PublicBookingController extends Controller
         if (!$owner) {
             $owner = User::where('role', 'owner')->first() ?: User::first();
         }
+        $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
+        $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
 
         // Validate strictly according to client instructions:
         // Wajib diisi:
@@ -173,7 +177,7 @@ class PublicBookingController extends Controller
 
         // Create booking record
         $booking = Booking::create([
-            'user_id' => $owner ? $owner->id : 1,
+            'user_id' => $ownerId,
             'uuid' => $uuid,
             'client_name' => $clientName,
             'groom_name' => $groomName,
@@ -217,7 +221,7 @@ class PublicBookingController extends Controller
         try {
             if (class_exists(\App\Models\SystemActivity::class)) {
                 \App\Models\SystemActivity::create([
-                    'user_id' => $owner ? $owner->id : 1,
+                    'user_id' => $ownerId,
                     'type' => 'booking_created',
                     'title' => "Booking Baru: {$clientName}",
                     'description' => "Paket {$booking->package_name} tgl {$booking->event_date->format('d/m/Y')}. DP Rp " . number_format($totalDp, 0, ',', '.'),
