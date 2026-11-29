@@ -2709,6 +2709,10 @@
                     url += `?start=${formatDateParam(currentFilterStart)}&end=${formatDateParam(currentFilterEnd)}`;
                 }
                 const res = await fetch(url);
+                if (!res.ok) {
+                    console.error("HTTP error fetching analytics:", res.status);
+                    return;
+                }
                 const json = await res.json();
                 if (!json.success || !json.data) return;
 

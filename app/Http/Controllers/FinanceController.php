@@ -433,8 +433,8 @@ class FinanceController extends Controller
             fputcsv($out, ['11. KESEHATAN ARUS KAS & DAFTAR PIUTANG KLIEN']);
             $grossRev = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
             $cashIn = (float) $bookings->sum('paid_amount');
-            $monthlyOps = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('nominal');
-            $extraExp = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('nominal');
+            $monthlyOps = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('total');
+            $extraExp = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('amount');
             $totalOut = $monthlyOps + $extraExp;
             $netCash = $cashIn - $totalOut;
             $receivables = max(0, $grossRev - $cashIn);
@@ -997,44 +997,38 @@ class FinanceController extends Controller
 
     public function getAnalytics(Request $request)
     {
-        $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        try {
+            $owner = $this->getEffectiveOwnerUser();
+            $ownerId = $owner ? $owner->id : 1;
 
-        $ownerIds = [$ownerId];
-        $firstOwner = \App\Models\User::where('role', 'owner')->first();
-        if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
-            $ownerIds[] = $firstOwner->id;
-        }
-        if ($owner && $owner->owner_id && !in_array($owner->owner_id, $ownerIds)) {
-            $ownerIds[] = $owner->owner_id;
-        }
-
-        $startDate = $request->query('start');
-        $endDate = $request->query('end');
-
-        // 1. Team & Crew Performance Report (Pure Real Database Records)
-        $employees = \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->get();
-        $reviews = \App\Models\ClientReview::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
-        $officeEvals = \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
-
-        $bookingQuery = Booking::whereIn('user_id', $ownerIds);
-        if ($startDate && $endDate) {
-            try {
-                $sDate = \Carbon\Carbon::parse($startDate)->startOfDay();
-                $eDate = \Carbon\Carbon::parse($endDate)->endOfDay();
-                $sDateStr = $sDate->format('Y-m-d');
-                $eDateStr = $eDate->format('Y-m-d');
-                $bookingQuery->where(function($q) use ($sDate, $eDate, $sDateStr, $eDateStr) {
-                    $q->whereBetween('event_date', [$sDate, $eDate])
-                      ->orWhereBetween('event_date', [$sDateStr, $eDateStr])
-                      ->orWhereDate('event_date', '>=', $sDateStr)
-                        ->whereDate('event_date', '<=', $eDateStr);
-                });
-            } catch (\Throwable $e) {
-                // If invalid date format, ignore filter safely
+            $ownerIds = [$ownerId];
+            $firstOwner = \App\Models\User::where('role', 'owner')->first();
+            if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
+                $ownerIds[] = $firstOwner->id;
             }
-        }
-        $bookings = $bookingQuery->get();
+            if ($owner && $owner->owner_id && !in_array($owner->owner_id, $ownerIds)) {
+                $ownerIds[] = $owner->owner_id;
+            }
+
+            $startDate = $request->query('start');
+            $endDate = $request->query('end');
+
+            // 1. Team & Crew Performance Report (Pure Real Database Records)
+            $employees = \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->get();
+            $reviews = \App\Models\ClientReview::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
+            $officeEvals = \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
+
+            $bookingQuery = Booking::whereIn('user_id', $ownerIds);
+            if ($startDate && $endDate) {
+                try {
+                    $sDateStr = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+                    $eDateStr = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+                    $bookingQuery->whereBetween('event_date', [$sDateStr, $eDateStr]);
+                } catch (\Throwable $e) {
+                    // If invalid date format, ignore filter safely
+                }
+            }
+            $bookings = $bookingQuery->get();
 
         $teamData = [];
         $totalCrewSalary = 0;
@@ -1372,8 +1366,8 @@ class FinanceController extends Controller
         // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional, Laba Kas)
         $grossRevenue = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
         $cashInflow = (float) $bookings->sum('paid_amount');
-        $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('nominal');
-        $extraExpenses = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('nominal');
+        $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
+        $extraExpenses = (float) \App\Models\FinancialExpense::whereIn('user_id', $ownerIds)->sum('amount');
         $totalOutflow = $monthlyOpsCost + $extraExpenses;
         $netCashFlow = $cashInflow - $totalOutflow;
         $totalReceivables = max(0, $grossRevenue - $cashInflow);
@@ -1387,8 +1381,8 @@ class FinanceController extends Controller
             $dueStatus = 'Belum Ditentukan';
             if ($b->event_date) {
                 $today = \Carbon\Carbon::today();
-                $evDate = $b->event_date->startOfDay();
-                $diff = (int) $today->diffInDays($evDate, false);
+                $evDate = $b->event_date instanceof \Carbon\Carbon ? $b->event_date : \Carbon\Carbon::parse($b->event_date);
+                $diff = (int) $today->diffInDays($evDate->startOfDay(), false);
                 if ($diff > 0) {
                     $dueStatus = "H-{$diff} Sebelum Acara";
                 } elseif ($diff === 0) {
@@ -1403,7 +1397,7 @@ class FinanceController extends Controller
                 'id' => $b->id,
                 'client_name' => $b->client_name ?: 'Klien',
                 'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
-                'event_date' => $b->event_date ? $b->event_date->format('Y-m-d') : '-',
+                'event_date' => $b->event_date ? (\Carbon\Carbon::parse($b->event_date)->format('Y-m-d')) : '-',
                 'package_name' => $b->package_name ?: 'Paket Studio',
                 'package_price' => $pkgPrice,
                 'paid_amount' => $paid,
@@ -1483,6 +1477,14 @@ class FinanceController extends Controller
                 ]
             ]
         ]);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('getAnalytics error: ' . $e->getMessage() . "\n" . $e->getTraceAsString());
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memuat analitik: ' . $e->getMessage(),
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 
     private function syncPackagesAndAddonsFromBookings($ownerId, $bookings): array
