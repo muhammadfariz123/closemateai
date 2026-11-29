@@ -76,142 +76,41 @@
             }
         }, { passive: true });
 
-        // Instant Page Navigation (SPA Router - No Page Blink / No White Flash)
-        let isNavigating = false;
-        async function navigateSPA(url, pushState = true) {
-            if (isNavigating) return;
-            isNavigating = true;
-
-            // Visual top loading bar
-            let bar = document.getElementById('spa-progress-bar');
-            if (!bar) {
-                bar = document.createElement('div');
-                bar.id = 'spa-progress-bar';
-                bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;background:var(--primary);width:0%;z-index:99999;transition:width 0.2s ease;box-shadow:0 0 10px var(--primary);';
-                document.body.appendChild(bar);
-            }
-            bar.style.opacity = '1';
-            bar.style.width = '40%';
-
-            try {
-                const res = await fetch(url, {
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                });
-                if (!res.ok) {
-                    window.location.href = url;
-                    return;
-                }
-                const htmlText = await res.text();
-                bar.style.width = '80%';
-
-                const parser = new DOMParser();
-                const newDoc = parser.parseFromString(htmlText, 'text/html');
-
-                // 1. Update Title
-                document.title = newDoc.title;
-
-                // 2. Update Main Content smoothly without touching sidebar
-                const currentMain = document.querySelector('.main-content');
-                const newMain = newDoc.querySelector('.main-content');
-                if (currentMain && newMain) {
-                    currentMain.innerHTML = newMain.innerHTML;
-                    // Copy attributes or classes if any
-                    currentMain.className = newMain.className;
-                } else {
-                    window.location.href = url;
-                    return;
-                }
-
-                // 3. Update Modals if any
-                const newBookingModal = newDoc.getElementById('bookingModal');
-                const currentBookingModal = document.getElementById('bookingModal');
-                if (currentBookingModal && newBookingModal) {
-                    currentBookingModal.innerHTML = newBookingModal.innerHTML;
-                }
-
-                // 4. Update Active Nav Items
-                const newPath = new URL(url, window.location.origin).pathname;
-                document.querySelectorAll('.nav-menu .nav-item').forEach(function(el) {
-                    const href = el.getAttribute('href');
-                    if (href) {
-                        const hrefPath = href.split('?')[0];
-                        if (hrefPath === newPath || (newPath.startsWith(hrefPath) && hrefPath !== '/')) {
-                            el.classList.add('active');
-                        } else {
-                            el.classList.remove('active');
-                        }
-                    }
-                });
-
-                // 5. Update History State
-                if (pushState) {
-                    window.history.pushState({ url: url }, newDoc.title, url);
-                }
-
-                // 6. Execute Scripts in new document
-                const scripts = newDoc.querySelectorAll('script');
-                scripts.forEach(function(s) {
-                    if (s.textContent && !s.src && !s.textContent.includes('applyGlobalTheme')) {
-                        try {
-                            const newScript = document.createElement('script');
-                            newScript.textContent = s.textContent;
-                            document.body.appendChild(newScript);
-                            setTimeout(() => newScript.remove(), 500);
-                        } catch (err) {
-                            console.error('SPA script exec error:', err);
-                        }
-                    }
-                });
-
-                // Dispatch DOMContentLoaded-like event for page initializers
-                document.dispatchEvent(new Event('DOMContentLoaded'));
-                window.dispatchEvent(new Event('load'));
-
-                bar.style.width = '100%';
-                setTimeout(() => {
-                    bar.style.opacity = '0';
-                    setTimeout(() => { bar.style.width = '0%'; }, 200);
-                }, 150);
-
-            } catch (e) {
-                console.warn('SPA Navigation fallback to normal redirect:', e);
-                window.location.href = url;
-            } finally {
-                isNavigating = false;
-            }
-        }
-
-        // Handle Browser Back / Forward Button
-        window.addEventListener('popstate', function(e) {
-            if (e.state && e.state.url) {
-                navigateSPA(e.state.url, false);
-            } else {
-                navigateSPA(window.location.pathname + window.location.search, false);
-            }
-        });
-
-        // Intercept internal navigation clicks
+        // Smooth Page Transition Indicator & Save Sidebar Scroll (Without Breaking Page Styles)
         document.addEventListener('click', function(e) {
-            const a = e.target.closest('a[href^="/"]');
-            if (!a) return;
-            const href = a.getAttribute('href');
+            const a = e.target.closest('.nav-menu a, .sidebar a, a[href^="/"]');
+            if (a && a.getAttribute('href') && !a.hasAttribute('target') && !a.hasAttribute('download')) {
+                const href = a.getAttribute('href');
+                if (href.startsWith('#') || href.startsWith('/logout') || href.startsWith('/api')) return;
 
-            // Skip special links
-            if (a.hasAttribute('target') || 
-                href.startsWith('/logout') || 
-                href.startsWith('/api') || 
-                href.startsWith('/q/') || 
-                href.startsWith('/inv/') || 
-                href.startsWith('/i/') ||
-                href.startsWith('/hris') ||
-                href.startsWith('#') ||
-                a.hasAttribute('download')) {
-                return;
+                // 1. Save exact sidebar & nav-menu scroll position before navigating
+                const sidebarEl = document.querySelector('.sidebar');
+                const navMenuEl = document.querySelector('.nav-menu');
+                if (navMenuEl) {
+                    sessionStorage.setItem('nav_menu_scroll_top', navMenuEl.scrollTop);
+                }
+                if (sidebarEl) {
+                    sessionStorage.setItem('sidebar_scroll_top', sidebarEl.scrollTop);
+                }
+
+                // 2. Update active indicator immediately so UI responds instantly
+                document.querySelectorAll('.nav-menu .nav-item').forEach(function(el) {
+                    el.classList.remove('active');
+                });
+                a.classList.add('active');
+
+                // 3. Visual sleek top loading progress bar
+                let bar = document.getElementById('spa-progress-bar');
+                if (!bar) {
+                    bar = document.createElement('div');
+                    bar.id = 'spa-progress-bar';
+                    bar.style.cssText = 'position:fixed;top:0;left:0;height:3px;background:var(--primary);width:0%;z-index:99999;transition:width 0.25s ease;box-shadow:0 0 10px var(--primary);';
+                    document.body.appendChild(bar);
+                }
+                bar.style.opacity = '1';
+                bar.style.width = '75%';
             }
-
-            e.preventDefault();
-            navigateSPA(href, true);
-        });
+        }, { capture: true });
 
         // Restore Sidebar Scroll Position on DOM Ready
         function restoreSidebarScroll() {
@@ -227,6 +126,16 @@
                 sidebarEl.scrollTop = parseInt(sideTop, 10);
             }
 
+            // Finish and hide top loading bar
+            const bar = document.getElementById('spa-progress-bar');
+            if (bar) {
+                bar.style.width = '100%';
+                setTimeout(() => {
+                    bar.style.opacity = '0';
+                    setTimeout(() => { bar.remove(); }, 300);
+                }, 100);
+            }
+
             // Also ensure the active item is visible in view if not already
             const activeItem = document.querySelector('.nav-menu .nav-item.active');
             if (activeItem && navTop === null) {
@@ -234,11 +143,20 @@
             }
         }
 
+        // Restore immediately when DOM elements appear
+        restoreSidebarScroll();
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', restoreSidebarScroll);
-        } else {
-            restoreSidebarScroll();
         }
+        window.addEventListener('load', restoreSidebarScroll);
+
+        const scrollObserver = new MutationObserver(function() {
+            if (document.querySelector('.nav-menu')) {
+                restoreSidebarScroll();
+                scrollObserver.disconnect();
+            }
+        });
+        scrollObserver.observe(document.documentElement, { childList: true, subtree: true });
     })();
 </script>
 <style>
