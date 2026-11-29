@@ -176,6 +176,11 @@ class SettingsController extends Controller
         if ($request->has('bank_account_name_2')) {
             $user->bank_account_name_2 = $request->input('bank_account_name_2');
         }
+
+        // Persentase DP (%) untuk Form Booking Publik
+        if ($request->has('dp_percentage')) {
+            $user->dp_percentage = floatval($request->input('dp_percentage', 20));
+        }
         
         $user->save();
 

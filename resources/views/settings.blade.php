@@ -416,7 +416,7 @@
                         <div style="font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-credit-card"></i> Rekening Alternatif 2 (Opsional)
                         </div>
-                        <div class="form-grid">
+                        <div class="form-grid" style="margin-bottom: 16px;">
                             <div class="form-group">
                                 <label class="form-label">Nama Bank 2</label>
                                 <input type="text" id="bank_name_2" class="form-control" placeholder="Contoh: BRI / BCA / Mandiri" value="{{ $user->bank_name_2 ?? 'BRI' }}">
@@ -428,6 +428,23 @@
                             <div class="form-group" style="grid-column: 1 / -1;">
                                 <label class="form-label">Atas Nama (a.n.) 2</label>
                                 <input type="text" id="bank_account_name_2" class="form-control" placeholder="Contoh: Umi Salamah" value="{{ $user->bank_account_name_2 ?? 'Umi Salamah' }}">
+                            </div>
+                        </div>
+
+                        <!-- Pengaturan DP Form Booking -->
+                        <div style="border-top: 1px dashed var(--border-color); padding-top: 16px; margin-top: 10px;">
+                            <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-percent"></i> Standar Persentase DP Booking
+                            </div>
+                            <div style="display: flex; gap: 12px; align-items: center; max-width: 320px;">
+                                <div style="position: relative; flex: 1;">
+                                    <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 36px; font-weight: 700;">
+                                    <span style="position: absolute; right: 12px; top: 11px; font-weight: 800; color: var(--text-muted); font-size: 13px;">%</span>
+                                </div>
+                                <span style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">dari total harga paket yang dipilih klien</span>
+                            </div>
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
+                                Formulir booking klien PENAPICT akan otomatis menghitung nominal DP sesuai persentase ini saat paket dipilih.
                             </div>
                         </div>
                     </div>
@@ -853,7 +870,8 @@
                     bank_account_name: $('#bank_account_name').val(),
                     bank_name_2: $('#bank_name_2').val(),
                     bank_account_number_2: $('#bank_account_number_2').val(),
-                    bank_account_name_2: $('#bank_account_name_2').val()
+                    bank_account_name_2: $('#bank_account_name_2').val(),
+                    dp_percentage: $('#dp_percentage').val()
                 };
 
                 $.post('/settings/business-profile', data, function(res) {

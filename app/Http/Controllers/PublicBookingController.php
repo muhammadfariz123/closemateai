@@ -91,7 +91,9 @@ class PublicBookingController extends Controller
             ];
         }
 
-        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token'));
+        $dpPercentage = !empty($owner->dp_percentage) ? floatval($owner->dp_percentage) : 20.0;
+
+        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage'));
     }
 
     /**

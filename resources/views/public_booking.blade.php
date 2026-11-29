@@ -663,8 +663,8 @@
                 <div class="grid-2">
                     <div class="form-group">
                         <label class="form-label">
-                            <span>DP 20% (Estimasi)</span>
-                            <span class="opt-badge">Opsional</span>
+                            <span id="labelDpPercent">DP {{ $dpPercentage ?? 20 }}% (Estimasi Otomatis)</span>
+                            <span class="opt-badge">Otomatis terhitung</span>
                         </label>
                         <input type="number" class="form-control" id="inputDpAmount" placeholder="Contoh: 700000" oninput="calculateTotalDp()">
                     </div>
@@ -757,6 +757,8 @@
 </div>
 
 <script>
+    const dpPercentRate = {{ $dpPercentage ?? 20 }} / 100;
+
     function toggleSortirCard(label) {
         document.querySelectorAll('.sortir-card').forEach(c => c.classList.remove('selected'));
         label.classList.add('selected');
@@ -768,8 +770,8 @@
         document.getElementById('packagePrice').value = price;
 
         if (price > 0) {
-            const dp20 = Math.round(price * 0.2);
-            document.getElementById('inputDpAmount').value = dp20;
+            const calculatedDp = Math.round(price * dpPercentRate);
+            document.getElementById('inputDpAmount').value = calculatedDp;
             calculateTotalDp();
         }
     }
