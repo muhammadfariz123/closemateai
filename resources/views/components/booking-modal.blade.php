@@ -1,15 +1,15 @@
-    <div id="bookingModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
-        <div style="background: white; width: 600px; max-height: 90vh; border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
-            <div style="padding: 20px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
+    <div id="bookingModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.55); z-index: 1000; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box;">
+        <div style="background: white; width: 100%; max-width: 680px; max-height: 90vh; border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.2); box-sizing: border-box;">
+            <div style="padding: 18px 24px; border-bottom: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center;">
                 <div>
-                    <h3 id="booking_modal_title" style="font-size: 18px; font-weight: 600; margin-bottom: 4px;">Tambah Booking</h3>
+                    <h3 id="booking_modal_title" style="font-size: 18px; font-weight: 700; margin-bottom: 4px; color: #0f172a;">Tambah Booking</h3>
                     <p style="font-size: 13px; color: var(--text-muted); margin: 0;">Kelola data acara, pembayaran, rincian biaya operasional, dan progres produksi klien Anda.</p>
                 </div>
-                <button onclick="closeBookingModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+                <button onclick="closeBookingModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer; padding: 4px;"><i class="fa-solid fa-xmark"></i></button>
             </div>
             
-            <div style="padding: 24px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+            <div style="padding: 20px 24px; overflow-y: auto; overflow-x: hidden; flex: 1; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box;">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
                     <div>
                         <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Nama Klien</label>
                         <input type="text" id="b_client_name" class="form-control" placeholder="Pilih dari lead Booked atau ketik manual" oninput="toggleHandlerBadge()">
@@ -335,7 +335,7 @@
                             <label style="display: block; font-size: 12px; font-weight: 700; color: #1e3a8a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
                                 3. Extras (Tambahan Biaya di Excel)
                             </label>
-                            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 10px; background: white; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; background: white; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
                                 <div>
                                     <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Cetak Tambahan (Rp)</label>
                                     <input type="text" id="b_extra_cetak" class="form-control" style="font-size: 12px; padding: 6px 8px;" placeholder="0" oninput="formatRupiahInput(this)">

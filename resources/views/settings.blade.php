@@ -436,14 +436,14 @@
                             <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
                                 <i class="fa-solid fa-percent"></i> Standar Persentase DP Booking
                             </div>
-                            <div style="display: flex; gap: 12px; align-items: center; max-width: 320px;">
-                                <div style="position: relative; flex: 1;">
-                                    <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 36px; font-weight: 700;">
-                                    <span style="position: absolute; right: 12px; top: 11px; font-weight: 800; color: var(--text-muted); font-size: 13px;">%</span>
+                            <div style="display: flex; gap: 12px; align-items: center; max-width: 450px; flex-wrap: wrap;">
+                                <div style="position: relative; width: 140px; min-width: 120px;">
+                                    <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 38px; font-weight: 700; font-size: 15px; height: 42px;">
+                                    <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-weight: 800; color: var(--text-muted); font-size: 14px;">%</span>
                                 </div>
-                                <span style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">dari total harga paket yang dipilih klien</span>
+                                <span style="font-size: 13px; color: var(--text-muted); line-height: 1.4; flex: 1;">dari total harga paket yang dipilih klien</span>
                             </div>
-                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">
                                 Formulir booking klien PENAPICT akan otomatis menghitung nominal DP sesuai persentase ini saat paket dipilih.
                             </div>
                         </div>

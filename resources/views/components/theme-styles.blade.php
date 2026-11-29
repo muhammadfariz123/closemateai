@@ -158,6 +158,20 @@
     }
 
     /* Toggle Switches & Checkboxes */
+    
+    /* Global Clean Modals - No horizontal scrolling, smooth vertical scroll only */
+    div[id$="Modal"] > div, .modal-box, .modal-content {
+        box-sizing: border-box !important;
+        max-width: 95vw !important;
+    }
+    div[id$="Modal"] *, .modal-box *, .modal-content * {
+        box-sizing: border-box !important;
+    }
+    div[id$="Modal"] input, div[id$="Modal"] select, div[id$="Modal"] textarea,
+    .modal-box input, .modal-box select, .modal-box textarea,
+    .modal-content input, .modal-content select, .modal-content textarea {
+        max-width: 100% !important;
+    }
     .switch input:checked + .slider,
     input:checked + .slider,
     .form-check-input:checked {

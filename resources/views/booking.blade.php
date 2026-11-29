@@ -78,8 +78,12 @@
         .dropdown-item:hover { background-color: var(--bg-light); }
 
         /* Utilities */
-        .form-control { padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s; }
+        .form-control { padding: 10px 14px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 14px; outline: none; transition: 0.2s; box-sizing: border-box; width: 100%; max-width: 100%; }
         .form-control:focus { border-color: var(--primary); }
+        
+        #bookingModal * { box-sizing: border-box; }
+        #bookingModal .form-control { width: 100%; }
+        #bookingModal { overflow-x: hidden; }
         
         .btn { padding: 10px 20px; border-radius: 20px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 8px; transition: 0.2s; }
         .btn-primary { background: var(--primary); color: white; }
