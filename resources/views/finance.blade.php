@@ -615,6 +615,9 @@
                         <p>Pemisahan gaji pokok, operasional jalan, lembur, bonus proyek, dan total sesi foto sebulan</p>
                     </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-outline" onclick="openMasterModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Atur Master Gaji &amp; Kru
+                        </button>
                         <button class="btn btn-outline" onclick="exportTeamLaporanCsv()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-file-excel" style="color: #10b981;"></i> Ekspor Payroll Excel (.xlsx)
                         </button>
@@ -2251,8 +2254,9 @@
                                     <td>${oe.edit_completion_hours ? oe.edit_completion_hours + ' Jam' : '-'}</td>
                                     <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:600; padding:3px 8px; border-radius:6px; font-size:11px;"><i class="fa-solid fa-check"></i> ${oe.edit_status}</span></td>
                                     <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:3px 8px; border-radius:6px; font-size:11px;">${oe.print_status}</span></td>
-                                    <td style="text-align: right;">
-                                        <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px;" onclick="deleteOfficeEval(${oe.id})"><i class="fa-solid fa-trash" style="color: #ef4444;"></i></button>
+                                    <td style="text-align: right; white-space: nowrap;">
+                                        <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px; margin-right: 4px;" onclick="editOfficeEval('${encodeURIComponent(JSON.stringify(oe))}')" title="Edit Evaluasi"><i class="fa-solid fa-pen-to-square" style="color: #6366f1;"></i></button>
+                                        <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px;" onclick="deleteOfficeEval(${oe.id})" title="Hapus"><i class="fa-solid fa-trash" style="color: #ef4444;"></i></button>
                                     </td>
                                 </tr>
                             `).join('');
@@ -2366,6 +2370,25 @@
             } catch (e) {
                 console.error("Gagal load analytics data:", e);
             }
+        }
+
+        function editOfficeEval(oeEncoded) {
+            let oe = oeEncoded;
+            if (typeof oeEncoded === 'string') {
+                try { oe = JSON.parse(decodeURIComponent(oeEncoded)); } catch(e) { try { oe = JSON.parse(oeEncoded); } catch(err){} }
+            }
+            document.getElementById('oe_id').value = oe.id || '';
+            document.getElementById('oe_editor_name').value = oe.editor_name || '';
+            document.getElementById('oe_prod_staff').value = oe.production_staff_name || '';
+            document.getElementById('oe_service_type').value = oe.fast_edit_type || 'Normal';
+            document.getElementById('oe_edit_status').value = oe.edit_status || 'On Time';
+            document.getElementById('oe_completion_hours').value = oe.edit_completion_hours || '';
+            document.getElementById('oe_quality_score').value = oe.quality_score || 5;
+            document.getElementById('oe_print_deadline').value = oe.print_deadline_date ? oe.print_deadline_date.substring(0, 10) : '';
+            document.getElementById('oe_ready_pickup').value = oe.ready_to_pickup_date ? oe.ready_to_pickup_date.substring(0, 10) : '';
+            document.getElementById('oe_print_status').value = oe.print_status || 'Ready to Pick Up';
+            document.getElementById('oe_notes').value = oe.office_notes || '';
+            document.getElementById('officeEvalModal').style.display = 'flex';
         }
 
         function openOfficeEvalModal() {

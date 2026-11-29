@@ -86,7 +86,7 @@ class OfficeEvaluationController extends Controller
 
         $evals = OfficeWorkEvaluation::where('user_id', $ownerId)->with('booking')->orderByDesc('created_at')->get();
 
-        $csv = "No,Tanggal Event,Nama Klien,Editor,Staff Cetak/Produksi,Tipe Edit,Status Kecepatan,Durasi Jam,Deadline Cetak,Ready To Pick Up,Status Cetak,Skor Kualitas,Catatan Office\n";
+        $csv = "\xEF\xBB\xBFNo,Tanggal Event,Nama Klien,Editor,Staff Cetak/Produksi,Tipe Edit,Status Kecepatan,Durasi Jam,Deadline Cetak,Ready To Pick Up,Status Cetak,Skor Kualitas,Catatan Office\n";
         foreach ($evals as $idx => $e) {
             $num = $idx + 1;
             $eventDate = $e->booking ? ($e->booking->event_date ? $e->booking->event_date->format('Y-m-d') : '-') : '-';

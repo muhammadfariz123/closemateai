@@ -166,7 +166,7 @@ class ClientReviewController extends Controller
 
         $reviews = ClientReview::where('user_id', $ownerId)->orderByDesc('created_at')->get();
 
-        $csv = "No,Tanggal,Nama Klien,No WhatsApp,Kru Lapangan,Rating Kru,Ketepatan Waktu,Keramahan,Rating Keseluruhan,Kelebihan/Tags,Ulasan/Komentar\n";
+        $csv = "\xEF\xBB\xBFNo,Tanggal,Nama Klien,No WhatsApp,Kru Lapangan,Rating Kru,Ketepatan Waktu,Keramahan,Rating Keseluruhan,Kelebihan/Tags,Ulasan/Komentar\n";
         foreach ($reviews as $idx => $r) {
             $num = $idx + 1;
             $date = $r->created_at ? $r->created_at->format('Y-m-d H:i') : '-';
