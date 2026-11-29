@@ -615,6 +615,9 @@
                         <p>Pemisahan gaji pokok, operasional jalan, lembur, bonus proyek, dan total sesi foto sebulan</p>
                     </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn btn-primary" onclick="openEmployeeModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-user-plus"></i> + Tambah Kru &amp; Gaji
+                        </button>
                         <button class="btn btn-outline" onclick="openMasterModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Atur Master Gaji &amp; Kru
                         </button>
@@ -623,6 +626,9 @@
                         </button>
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
+                        </button>
+                        <button class="btn btn-outline" onclick="resetSampleDataPrompt()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
+                            <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (0)
                         </button>
                     </div>
                 </div>
@@ -1224,6 +1230,10 @@
                                 <td style="padding: 12px 16px; color: #10b981; font-weight: 600;">Bonus / Fee Per Proyek</td>
                                 <td style="padding: 12px 16px; text-align: right; font-weight: 600; color: #10b981;" id="modal_slip_bonus">Rp 0</td>
                             </tr>
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 10px 16px; color: #64748b; font-size: 12px;">Transfer ke Rekening</td>
+                                <td style="padding: 10px 16px; text-align: right; font-weight: 600; font-size: 12px; color: #1e293b;" id="modal_slip_bank">-</td>
+                            </tr>
                             <tr style="background: var(--sidebar-active-bg);">
                                 <td style="padding: 14px 16px; font-size: 14px; font-weight: 700; color: #0f172a;">TOTAL GAJI BERSIH (TAKE HOME PAY)</td>
                                 <td style="padding: 14px 16px; text-align: right; font-size: 18px; font-weight: 800; color: var(--primary);" id="modal_slip_total">Rp 0</td>
@@ -1243,6 +1253,103 @@
                     <i class="fa-solid fa-print"></i> Cetak PDF / Print
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL TAMBAH & EDIT KRU / KARYAWAN -->
+    <div class="modal-overlay" id="employeeModal" style="display: none; align-items: center; justify-content: center; z-index: 1060;">
+        <div class="modal-content" style="max-width: 580px; width: 95%; max-height: 90vh; overflow-y: auto; background: white; border-radius: 16px; padding: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.2);">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+                <div>
+                    <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 4px; color: #0f172a;" id="employeeModalTitle">
+                        <i class="fa-solid fa-user-plus" style="color: var(--primary); margin-right: 6px;"></i> Tambah Personal Kru &amp; Gaji
+                    </h2>
+                    <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Input data kru, tarif operasional, lembur, bonus, dan nomor rekening.</p>
+                </div>
+                <button onclick="closeEmployeeModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="employeeForm" onsubmit="saveEmployee(event)">
+                <input type="hidden" id="emp_id" value="">
+                
+                <div style="margin-bottom: 14px;">
+                    <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #334155;">Nama Personal / Kru <span style="color: #ef4444;">*</span></label>
+                    <input type="text" id="emp_name" class="form-control" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;" placeholder="Contoh: Dimas Wicaksono" required>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #334155;">Divisi <span style="color: #ef4444;">*</span></label>
+                        <select id="emp_division" class="form-control" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;" required>
+                            <option value="Fotografer">Fotografer</option>
+                            <option value="Videografer">Videografer</option>
+                            <option value="Tim Editing">Tim Editing</option>
+                            <option value="Cetak">Cetak &amp; Produksi</option>
+                            <option value="Admin CS">Admin CS</option>
+                            <option value="Marketing">Marketing</option>
+                            <option value="Studio">Studio</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #334155;">Jabatan / Posisi</label>
+                        <input type="text" id="emp_position" class="form-control" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;" placeholder="Contoh: Lead Photographer / SDE Editor">
+                    </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 14px;">
+                    <div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 10px; letter-spacing: 0.5px;">
+                        <i class="fa-solid fa-coins"></i> Rincian Standar Tarif &amp; Honor
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #475569;">Gaji Pokok / Bulan (Rp)</label>
+                            <input type="number" id="emp_base_salary" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px;" placeholder="0" value="2500000">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #475569;">Uang Makan &amp; Jalan / Sesi (Rp)</label>
+                            <input type="number" id="emp_meal_rate" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px;" placeholder="50000" value="50000">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #475569;">Tarif Lembur (Rp)</label>
+                            <input type="number" id="emp_overtime_rate" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px;" placeholder="75000" value="75000">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px; color: #475569;">Bonus / Fee per Proyek (Rp)</label>
+                            <input type="number" id="emp_bonus_rate" class="form-control" style="width: 100%; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px;" placeholder="100000" value="100000">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 18px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #334155;">Nama Bank Transfer</label>
+                        <select id="emp_bank_name" class="form-control" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;">
+                            <option value="BCA">BCA</option>
+                            <option value="Mandiri">Mandiri</option>
+                            <option value="BRI">BRI</option>
+                            <option value="BNI">BNI</option>
+                            <option value="BSI">BSI</option>
+                            <option value="Bank Jatim">Bank Jatim</option>
+                            <option value="Seabank">Seabank</option>
+                            <option value="Jago">Bank Jago</option>
+                            <option value="Cash / Tunai">Cash / Tunai</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: #334155;">Nomor Rekening</label>
+                        <input type="text" id="emp_bank_account" class="form-control" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;" placeholder="Contoh: 8450123456">
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                    <button type="button" class="btn btn-outline" onclick="closeEmployeeModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btnSaveEmployee" style="display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-floppy-disk"></i> Simpan Data Kru
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -2129,14 +2236,24 @@
             }
             currentSelectedCrew = crew;
             document.getElementById('modal_slip_crew_name').innerText = crew.name || 'Karyawan';
-            document.getElementById('modal_slip_crew_pos').innerText = crew.position || crew.division || '-';
+            document.getElementById('modal_slip_crew_pos').innerText = (crew.position || crew.division || '-') + ' (' + (crew.division || 'Studio') + ')';
             document.getElementById('modal_slip_period').innerText = document.getElementById('report_period')?.innerText || 'Bulan Berjalan';
             document.getElementById('modal_slip_sessions').innerText = (crew.sessions || 0) + ' Sesi Foto / Proyek';
             document.getElementById('modal_slip_base').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.base_salary || 0);
-            document.getElementById('modal_slip_meal').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.meal_transport || 0);
+            
+            const mealRate = crew.meal_rate || 50000;
+            document.getElementById('modal_slip_meal').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.meal_transport || 0) + ' (' + (crew.sessions || 0) + ' Sesi x Rp ' + new Intl.NumberFormat('id-ID').format(mealRate) + ')';
+            
             document.getElementById('modal_slip_overtime').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.overtime || 0);
-            document.getElementById('modal_slip_bonus').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.bonus || 0);
+            
+            const bonusRate = crew.bonus_rate || 100000;
+            document.getElementById('modal_slip_bonus').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.bonus || 0) + ' (' + (crew.sessions || 0) + ' Sesi x Rp ' + new Intl.NumberFormat('id-ID').format(bonusRate) + ')';
+            
             document.getElementById('modal_slip_total').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(crew.net_salary || 0);
+            
+            if (document.getElementById('modal_slip_bank')) {
+                document.getElementById('modal_slip_bank').innerText = (crew.bank_name || '-') + (crew.bank_account ? ' - ' + crew.bank_account : '');
+            }
 
             const m = document.getElementById('crewSlipModal');
             if (m) m.style.display = 'flex';
@@ -2145,6 +2262,129 @@
         function closeCrewSlipModal() {
             const m = document.getElementById('crewSlipModal');
             if (m) m.style.display = 'none';
+        }
+
+        function openEmployeeModal() {
+            document.getElementById('emp_id').value = '';
+            document.getElementById('emp_name').value = '';
+            document.getElementById('emp_division').value = 'Fotografer';
+            document.getElementById('emp_position').value = '';
+            document.getElementById('emp_base_salary').value = '2500000';
+            document.getElementById('emp_meal_rate').value = '50000';
+            document.getElementById('emp_overtime_rate').value = '75000';
+            document.getElementById('emp_bonus_rate').value = '100000';
+            document.getElementById('emp_bank_name').value = 'BCA';
+            document.getElementById('emp_bank_account').value = '';
+            document.getElementById('employeeModalTitle').innerHTML = '<i class="fa-solid fa-user-plus" style="color: var(--primary); margin-right: 6px;"></i> Tambah Personal Kru &amp; Gaji';
+            document.getElementById('employeeModal').style.display = 'flex';
+        }
+
+        function closeEmployeeModal() {
+            document.getElementById('employeeModal').style.display = 'none';
+        }
+
+        function editEmployee(empEncoded) {
+            let emp = empEncoded;
+            if (typeof empEncoded === 'string') {
+                try { emp = JSON.parse(decodeURIComponent(empEncoded)); } catch(e) { try { emp = JSON.parse(empEncoded); } catch(err){} }
+            }
+            document.getElementById('emp_id').value = emp.id || '';
+            document.getElementById('emp_name').value = emp.name || '';
+            document.getElementById('emp_division').value = emp.division || 'Fotografer';
+            document.getElementById('emp_position').value = emp.position || '';
+            document.getElementById('emp_base_salary').value = emp.base_salary || 0;
+            document.getElementById('emp_meal_rate').value = emp.meal_rate || 50000;
+            document.getElementById('emp_overtime_rate').value = emp.overtime_rate || 75000;
+            document.getElementById('emp_bonus_rate').value = emp.bonus_rate || 100000;
+            document.getElementById('emp_bank_name').value = emp.bank_name || 'BCA';
+            document.getElementById('emp_bank_account').value = emp.bank_account || '';
+            document.getElementById('employeeModalTitle').innerHTML = '<i class="fa-solid fa-user-pen" style="color: var(--primary); margin-right: 6px;"></i> Edit Personal Kru &amp; Gaji';
+            document.getElementById('employeeModal').style.display = 'flex';
+        }
+
+        async function saveEmployee(e) {
+            if (e) e.preventDefault();
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const data = {
+                id: document.getElementById('emp_id').value || null,
+                name: document.getElementById('emp_name').value,
+                division: document.getElementById('emp_division').value,
+                position: document.getElementById('emp_position').value,
+                base_salary: document.getElementById('emp_base_salary').value || 0,
+                meal_rate: document.getElementById('emp_meal_rate').value || 0,
+                overtime_rate: document.getElementById('emp_overtime_rate').value || 0,
+                bonus_rate: document.getElementById('emp_bonus_rate').value || 0,
+                bank_name: document.getElementById('emp_bank_name').value,
+                bank_account: document.getElementById('emp_bank_account').value,
+            };
+
+            try {
+                const res = await fetch('/api/finance/employees', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify(data)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast(json.message || 'Data kru berhasil disimpan ke database!', 'success');
+                    closeEmployeeModal();
+                    loadAnalyticsData();
+                } else {
+                    alert('Gagal menyimpan kru: ' + (json.message || 'Terjadi kesalahan sistem'));
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Gagal menyimpan kru');
+            }
+        }
+
+        async function deleteEmployee(id) {
+            if (!confirm('Yakin ingin menghapus personal kru ini dari database?')) return;
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            try {
+                const res = await fetch('/api/finance/employees/' + id, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Personal kru berhasil dihapus dari database', 'success');
+                    loadAnalyticsData();
+                } else {
+                    alert('Gagal menghapus kru');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Gagal menghapus kru');
+            }
+        }
+
+        async function resetSampleDataPrompt() {
+            if (!confirm('PERHATIAN: Apakah Anda yakin ingin membersihkan dan mengosongkan seluruh data sampel (booking, kru, pengeluaran, ulasan, evaluasi) agar database benar-benar bersih (0)?\\n\\nSetelah dibersihkan, Anda bisa menginput data baru secara murni dari awal.')) {
+                return;
+            }
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            try {
+                const res = await fetch('/api/finance/reset-sample-data', {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast(json.message, 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 800);
+                } else {
+                    alert('Gagal mereset data sampel');
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Gagal menghubungi server untuk reset data');
+            }
         }
 
         function printCrewSlip() {
@@ -2221,23 +2461,33 @@
                     // Render Crew Table
                     const tbodyCrews = document.getElementById('tbody_team_crews');
                     if (tbodyCrews && Array.isArray(d.team.crew_list)) {
-                        tbodyCrews.innerHTML = d.team.crew_list.map(c => `
-                            <tr>
-                                <td><strong>${c.name}</strong></td>
-                                <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600;">${c.position || c.division}</span></td>
-                                <td style="text-align: center;"><strong>${c.sessions} Sesi</strong></td>
-                                <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.base_salary)}</td>
-                                <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.meal_transport)}</td>
-                                <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.overtime)}</td>
-                                <td style="text-align: right; color:#10b981; font-weight:600;">Rp ${new Intl.NumberFormat('id-ID').format(c.bonus)}</td>
-                                <td style="text-align: right; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(c.net_salary)}</td>
-                                <td style="text-align: center;">
-                                    <button class="btn btn-sm btn-primary" onclick="openCrewSlipModal('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 10px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
-                                        <i class="fa-solid fa-file-invoice-dollar"></i> Slip Gaji
-                                    </button>
-                                </td>
-                            </tr>
-                        `).join('');
+                        if (d.team.crew_list.length === 0) {
+                            tbodyCrews.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 32px;"><i class="fa-solid fa-users" style="font-size: 26px; opacity: 0.35; margin-bottom: 8px; display: block;"></i>Belum ada data kru &amp; gaji di sistem. Klik tombol <strong>"+ Tambah Kru &amp; Gaji"</strong> untuk mulai menginput data personal dan gaji karyawan Anda.</td></tr>`;
+                        } else {
+                            tbodyCrews.innerHTML = d.team.crew_list.map(c => `
+                                <tr>
+                                    <td><strong>${c.name}</strong></td>
+                                    <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600;">${c.position || c.division}</span></td>
+                                    <td style="text-align: center;"><strong>${c.sessions} Sesi</strong></td>
+                                    <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.base_salary)}</td>
+                                    <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.meal_transport)}</td>
+                                    <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.overtime)}</td>
+                                    <td style="text-align: right; color:#10b981; font-weight:600;">Rp ${new Intl.NumberFormat('id-ID').format(c.bonus)}</td>
+                                    <td style="text-align: right; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(c.net_salary)}</td>
+                                    <td style="text-align: center; white-space: nowrap;">
+                                        <button class="btn btn-sm btn-primary" onclick="openCrewSlipModal('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Cetak Slip Gaji">
+                                            <i class="fa-solid fa-file-invoice-dollar"></i> Slip
+                                        </button>
+                                        <button class="btn btn-sm btn-outline" onclick="editEmployee('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; margin-left: 4px;" title="Edit Data Kru">
+                                            <i class="fa-solid fa-pen-to-square" style="color: #6366f1;"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline" onclick="deleteEmployee(${c.id})" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; margin-left: 4px;" title="Hapus Kru">
+                                            <i class="fa-solid fa-trash" style="color: #ef4444;"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            `).join('');
+                        }
                     }
 
                     // Render Office Evaluations Table
@@ -2286,16 +2536,20 @@
                     // Render Marketing Table
                     const tbodyMkt = document.getElementById('tbody_team_marketing');
                     if (tbodyMkt && Array.isArray(d.team.marketing)) {
-                        tbodyMkt.innerHTML = d.team.marketing.map(m => `
-                            <tr>
-                                <td><strong>${m.name}</strong></td>
-                                <td>${m.leads} Leads</td>
-                                <td><strong>${m.closing} Booking</strong></td>
-                                <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700; padding:4px 8px; border-radius:6px;">${m.rate}</span></td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(m.omset)}</td>
-                                <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(m.commission)}</td>
-                            </tr>
-                        `).join('');
+                        if (d.team.marketing.length === 0) {
+                            tbodyMkt.innerHTML = `<tr><td colspan="6" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Belum ada data marketing atau booking. Tambahkan kru divisi Marketing / Admin CS untuk memantau performa leads dan komisi closing.</td></tr>`;
+                        } else {
+                            tbodyMkt.innerHTML = d.team.marketing.map(m => `
+                                <tr>
+                                    <td><strong>${m.name}</strong></td>
+                                    <td>${m.leads} Leads</td>
+                                    <td><strong>${m.closing} Booking</strong></td>
+                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700; padding:4px 8px; border-radius:6px;">${m.rate}</span></td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(m.omset)}</td>
+                                    <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(m.commission)}</td>
+                                </tr>
+                            `).join('');
+                        }
                     }
                 }
 
@@ -2314,19 +2568,23 @@
                     // Render Packages List
                     const tbodyPkgs = document.getElementById('tbody_packages_list');
                     if (tbodyPkgs && Array.isArray(d.packages.list)) {
-                        tbodyPkgs.innerHTML = d.packages.list.map(p => `
-                            <tr>
-                                <td><strong>${p.name}</strong></td>
-                                <td>${p.category}</td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(p.price)}</td>
-                                <td style="text-align: center;"><strong>${p.sold}</strong></td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(p.omset)}</td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(p.hpp)}</td>
-                                <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(p.profit)}</td>
-                                <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${p.margin}%</span></td>
-                                <td><span style="font-size: 11px; color:#15803d;"><i class="fa-solid fa-circle-check"></i> ${p.margin > 60 ? 'Margin Sehat' : 'Evaluasi Biaya'}</span></td>
-                            </tr>
-                        `).join('');
+                        if (d.packages.list.length === 0) {
+                            tbodyPkgs.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Belum ada data booking untuk analisis paket.</td></tr>`;
+                        } else {
+                            tbodyPkgs.innerHTML = d.packages.list.map(p => `
+                                <tr>
+                                    <td><strong>${p.name}</strong></td>
+                                    <td>${p.category}</td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(p.price)}</td>
+                                    <td style="text-align: center;"><strong>${p.sold}</strong></td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(p.omset)}</td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(p.hpp)}</td>
+                                    <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(p.profit)}</td>
+                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${p.margin}%</span></td>
+                                    <td><span style="font-size: 11px; color:#15803d;"><i class="fa-solid fa-circle-check"></i> ${p.margin > 60 ? 'Margin Sehat' : 'Evaluasi Biaya'}</span></td>
+                                </tr>
+                            `).join('');
+                        }
                     }
                 }
 
@@ -2339,18 +2597,22 @@
                     // Render Unpaid Clients
                     const tbodyUnpaid = document.getElementById('tbody_unpaid_clients');
                     if (tbodyUnpaid && Array.isArray(d.operations.unpaid_clients)) {
-                        tbodyUnpaid.innerHTML = d.operations.unpaid_clients.map(u => `
-                            <tr>
-                                <td><strong>${u.client_name}</strong></td>
-                                <td>${u.event_date}</td>
-                                <td>${u.package_name}</td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
-                                <td>Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}</td>
-                                <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
-                                <td>H-1 Acara</td>
-                                <td><button class="btn btn-outline" style="padding: 4px 10px; font-size: 11px;" onclick="window.open('https://wa.me/${u.client_phone ? u.client_phone.replace(/[^0-9]/g, '') : ''}?text=Halo%20${encodeURIComponent(u.client_name)}%2C%20ini%20reminder%20pelunasan%20sisa%20tagihan%20booking%20sebesar%20Rp%20${new Intl.NumberFormat('id-ID').format(u.remaining)}%20ya.')"><i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> Kirim Tagihan WA</button></td>
-                            </tr>
-                        `).join('');
+                        if (d.operations.unpaid_clients.length === 0) {
+                            tbodyUnpaid.innerHTML = `<tr><td colspan="8" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Tidak ada tagihan klien yang belum lunas. Semua pembayaran telah selesai (lunas).</td></tr>`;
+                        } else {
+                            tbodyUnpaid.innerHTML = d.operations.unpaid_clients.map(u => `
+                                <tr>
+                                    <td><strong>${u.client_name}</strong></td>
+                                    <td>${u.event_date}</td>
+                                    <td>${u.package_name}</td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}</td>
+                                    <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
+                                    <td>H-1 Acara</td>
+                                    <td><button class="btn btn-outline" style="padding: 4px 10px; font-size: 11px;" onclick="window.open('https://wa.me/${u.client_phone ? u.client_phone.replace(/[^0-9]/g, '') : ''}?text=Halo%20${encodeURIComponent(u.client_name)}%2C%20ini%20reminder%20pelunasan%20sisa%20tagihan%20booking%20sebesar%20Rp%20${new Intl.NumberFormat('id-ID').format(u.remaining)}%20ya.')"><i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> Kirim Tagihan WA</button></td>
+                                </tr>
+                            `).join('');
+                        }
                     }
 
                     // Render Lead Sources

@@ -29,10 +29,6 @@ class FinanceController extends Controller
 
     public function index()
     {
-        $owner = $this->getEffectiveOwnerUser();
-        if ($owner) {
-            FinancialReportSeederService::seedIfEmpty($owner->id);
-        }
         return view('finance');
     }
 
@@ -43,9 +39,6 @@ class FinanceController extends Controller
 
         $startDate = $request->query('start');
         $endDate = $request->query('end');
-
-        // Ensure defaults seeded
-        FinancialReportSeederService::seedIfEmpty($ownerId);
 
         $service = new SpreadsheetMLReportService($ownerId, $startDate, $endDate);
         $xml = $service->generateXml();
@@ -83,8 +76,6 @@ class FinanceController extends Controller
         $startDate = $request->query('start');
         $endDate = $request->query('end');
 
-        FinancialReportSeederService::seedIfEmpty($ownerId);
-
         $bookingQuery = Booking::where('user_id', $ownerId)->orderBy('event_date', 'asc');
         if ($startDate && $endDate) {
             $bookingQuery->whereBetween('event_date', [$startDate, $endDate]);
@@ -97,15 +88,19 @@ class FinanceController extends Controller
         }
         $expenses = $expenseQuery->get();
 
+        $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('created_at')->get();
+        $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('created_at')->get();
+
         $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
 
-        return response()->streamDownload(function () use ($bookings, $expenses, $startDate, $endDate) {
+        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $officeEvals, $reviews, $ownerId, $startDate, $endDate) {
             $out = fopen('php://output', 'w');
             // Write UTF-8 BOM so Microsoft Excel renders accents and currency properly
             fwrite($out, "\xEF\xBB\xBF");
 
             $periode = ($startDate && $endDate) ? "$startDate s/d $endDate" : "Semua Periode";
-            fputcsv($out, ['LAPORAN KEUANGAN & ARUS KAS PENAPICT']);
+            fputcsv($out, ['LAPORAN KEUANGAN & OPERASIONAL STUDIO PENAPICT']);
             fputcsv($out, ['Periode', $periode]);
             fputcsv($out, ['Waktu Unduh', date('d-m-Y H:i:s')]);
             fputcsv($out, []);
@@ -148,7 +143,7 @@ class FinanceController extends Controller
                     $b->package_name ?? '-',
                     $b->location ?? '-',
                     $b->client_phone ?? '-',
-                    $b->marketing ?? 'Danu',
+                    $b->marketing ?? $b->marketing_name ?? 'Danu',
                     $bIncome,
                     $b->paid_amount ?? 0,
                     $b->payment_status ?? 'DP',
@@ -156,6 +151,9 @@ class FinanceController extends Controller
                     $bProfit,
                     $bMargin
                 ]);
+            }
+            if ($bookings->isEmpty()) {
+                fputcsv($out, ['-', 'Belum ada data event / booking', '-', '-', '-', '-', '-', 0, 0, '-', 0, 0, '0%']);
             }
             fputcsv($out, []);
 
@@ -168,10 +166,144 @@ class FinanceController extends Controller
                     $noExp++,
                     $e->date ?? '-',
                     $e->category ?? '-',
-                    $e->title ?? '-',
+                    $e->name ?? $e->title ?? '-',
                     $e->amount ?? 0,
-                    $e->notes ?? ''
+                    $e->description ?? $e->notes ?? ''
                 ]);
+            }
+            if ($expenses->isEmpty()) {
+                fputcsv($out, ['-', 'Belum ada pengeluaran operasional', '-', '-', 0, '-']);
+            }
+            fputcsv($out, []);
+
+            // 4. Rincian Payroll & Gaji Kru
+            fputcsv($out, ['4. LAPORAN TIM & GAJI (KINERJA KARYAWAN)']);
+            fputcsv($out, ['No', 'Nama Kru / Karyawan', 'Divisi', 'Jabatan / Posisi', 'Beban Sesi (Event)', 'Gaji Pokok', 'Uang Makan / Jalan', 'Uang Lembur', 'Bonus Proyek', 'Total Gaji Bersih', 'Bank', 'No Rekening']);
+            $noCrew = 1;
+            foreach ($employees as $emp) {
+                $countSessions = 0;
+                foreach ($bookings as $b) {
+                    $crewDetails = strtolower(($b->crew_fee_details ? json_encode($b->crew_fee_details) : '') . ' ' . $b->marketing_name . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                    if (stripos($crewDetails, strtolower($emp->name)) !== false) {
+                        $countSessions++;
+                    }
+                }
+                $base = (float) ($emp->base_salary ?: 0);
+                $mealRate = (float) ($emp->meal_rate ?: 50000);
+                $mealTransport = $countSessions * $mealRate;
+                $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
+                $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+                $bonusRate = (float) ($emp->bonus_rate ?: 100000);
+                $bonus = $countSessions * $bonusRate;
+                $netSalary = $base + $mealTransport + $overtime + $bonus;
+
+                fputcsv($out, [
+                    $noCrew++,
+                    $emp->name,
+                    $emp->division ?: 'Studio',
+                    $emp->position ?: 'Kru',
+                    $countSessions,
+                    $base,
+                    $mealTransport,
+                    $overtime,
+                    $bonus,
+                    $netSalary,
+                    $emp->bank_name ?: '-',
+                    $emp->bank_account ?: '-'
+                ]);
+            }
+            if ($employees->isEmpty()) {
+                fputcsv($out, ['-', 'Belum ada data karyawan/kru', '-', '-', 0, 0, 0, 0, 0, 0, '-', '-']);
+            }
+            fputcsv($out, []);
+
+            // 5. Kecepatan & Kualitas Tim Editor & Cetak
+            fputcsv($out, ['5. KECEPATAN & KUALITAS KERJA TIM EDITOR & CETAK']);
+            fputcsv($out, ['No', 'Editor', 'Staff Cetak', 'Layanan / Fast Edit', 'Durasi Selesai (Jam)', 'Ketepatan Waktu', 'Status Cetak & Ambil']);
+            $noEval = 1;
+            foreach ($officeEvals as $oe) {
+                fputcsv($out, [
+                    $noEval++,
+                    $oe->editor_name ?? '-',
+                    $oe->production_staff_name ?? '-',
+                    $oe->fast_edit_type ?? 'Normal',
+                    $oe->edit_completion_hours ? $oe->edit_completion_hours . ' Jam' : '-',
+                    $oe->edit_status ?? 'On Time',
+                    $oe->print_status ?? 'Ready to Pick Up'
+                ]);
+            }
+            if ($officeEvals->isEmpty()) {
+                fputcsv($out, ['-', 'Belum ada data evaluasi editor & cetak', '-', '-', '-', '-', '-']);
+            }
+            fputcsv($out, []);
+
+            // 6. Penilaian Kepuasan Klien Lapangan
+            fputcsv($out, ['6. PENILAIAN KEPUASAN KLIEN LAPANGAN (RATING BINTANG)']);
+            fputcsv($out, ['No', 'Tanggal', 'Nama Klien', 'No WhatsApp', 'Kru Bertugas', 'Rating Bintang', 'Komentar / Ulasan']);
+            $noRev = 1;
+            foreach ($reviews as $r) {
+                fputcsv($out, [
+                    $noRev++,
+                    $r->created_at ? $r->created_at->format('Y-m-d') : '-',
+                    $r->client_name ?? '-',
+                    $r->client_phone ?? '-',
+                    $r->field_crew_names ?? '-',
+                    $r->rating_overall ?? 5,
+                    $r->review_comment ?? '-'
+                ]);
+            }
+            if ($reviews->isEmpty()) {
+                fputcsv($out, ['-', 'Belum ada review kepuasan klien', '-', '-', '-', 0, '-']);
+            }
+            fputcsv($out, []);
+
+            // 7. Hasil Kerja Tim Marketing
+            fputcsv($out, ['7. HASIL KERJA & KONVERSI TIM MARKETING']);
+            fputcsv($out, ['No', 'Marketer / Channel', 'Total Leads Masuk', 'Booking Closing', 'Conversion Rate', 'Total Omset', 'Komisi']);
+            $marketingStaff = $employees->filter(function($e) {
+                $div = strtolower($e->division . ' ' . $e->position);
+                return stripos($div, 'market') !== false || stripos($div, 'cs') !== false || stripos($div, 'sales') !== false;
+            });
+            $noMkt = 1;
+            if ($marketingStaff->isNotEmpty()) {
+                foreach ($marketingStaff as $mStaff) {
+                    $mBookings = $bookings->filter(function($b) use ($mStaff) {
+                        return stripos($b->marketing_name, $mStaff->name) !== false;
+                    });
+                    $closings = $mBookings->count();
+                    $omset = (float) $mBookings->sum('package_price');
+                    $leads = \App\Models\Chat::where('user_id', $ownerId)->count() ?: $closings;
+                    $rate = $leads > 0 ? round(($closings / $leads) * 100, 1) . '%' : '0%';
+                    $commission = (float) ($mStaff->bonus_rate ? $closings * $mStaff->bonus_rate : ($omset * 0.02));
+                    fputcsv($out, [
+                        $noMkt++,
+                        $mStaff->name . ' (' . ($mStaff->position ?: $mStaff->division) . ')',
+                        $leads,
+                        $closings,
+                        $rate,
+                        $omset,
+                        $commission
+                    ]);
+                }
+            } else {
+                $groupedMkt = $bookings->groupBy('marketing_name');
+                foreach ($groupedMkt as $mktName => $mBookings) {
+                    if (!$mktName) continue;
+                    $closings = $mBookings->count();
+                    $omset = (float) $mBookings->sum('package_price');
+                    fputcsv($out, [
+                        $noMkt++,
+                        $mktName,
+                        $closings,
+                        $closings,
+                        '100%',
+                        $omset,
+                        $omset * 0.02
+                    ]);
+                }
+            }
+            if ($noMkt === 1) {
+                fputcsv($out, ['-', 'Belum ada data marketing atau booking', 0, 0, '0%', 0, 0]);
             }
 
             fclose($out);
@@ -244,7 +376,6 @@ class FinanceController extends Controller
     {
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
-        FinancialReportSeederService::seedIfEmpty($ownerId);
 
         $salaries = FinancialMasterSalary::where('user_id', $ownerId)->get();
         return response()->json(['success' => true, 'data' => $salaries]);
@@ -302,7 +433,6 @@ class FinanceController extends Controller
     {
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
-        FinancialReportSeederService::seedIfEmpty($ownerId);
 
         $ops = FinancialMonthlyOperation::where('user_id', $ownerId)->get();
         return response()->json(['success' => true, 'data' => $ops]);
@@ -353,26 +483,100 @@ class FinanceController extends Controller
         return response()->json(['success' => true, 'data' => FinancialMonthlyOperation::where('user_id', $ownerId)->get()]);
     }
 
+    public function getEmployees(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        return response()->json(['success' => true, 'data' => $employees]);
+    }
+
+    public function storeEmployee(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'division' => 'required|string|max:100',
+            'position' => 'nullable|string|max:100',
+            'base_salary' => 'nullable|numeric|min:0',
+            'meal_rate' => 'nullable|numeric|min:0',
+            'overtime_rate' => 'nullable|numeric|min:0',
+            'bonus_rate' => 'nullable|numeric|min:0',
+            'bank_name' => 'nullable|string|max:50',
+            'bank_account' => 'nullable|string|max:50',
+            'role' => 'nullable|string|max:50',
+        ]);
+
+        if ($request->filled('id') && is_numeric($request->id)) {
+            $emp = \App\Models\HrisEmployee::where('user_id', $ownerId)->find($request->id);
+            if ($emp) {
+                $emp->update($validated);
+                return response()->json(['success' => true, 'message' => 'Data kru & gaji berhasil diperbarui', 'data' => $emp]);
+            }
+        }
+
+        $nextNum = \App\Models\HrisEmployee::where('user_id', $ownerId)->count() + 1;
+        $empCode = 'EMP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+
+        $emp = \App\Models\HrisEmployee::create(array_merge($validated, [
+            'user_id' => $ownerId,
+            'employee_code' => $empCode,
+            'status' => 'active',
+        ]));
+
+        return response()->json(['success' => true, 'message' => 'Data kru baru berhasil disimpan ke database', 'data' => $emp]);
+    }
+
+    public function deleteEmployee(Request $request, $id)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $emp = \App\Models\HrisEmployee::where('user_id', $ownerId)->find($id);
+        if ($emp) {
+            $emp->delete();
+            return response()->json(['success' => true, 'message' => 'Data kru berhasil dihapus dari sistem']);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Data kru tidak ditemukan'], 404);
+    }
+
+    public function resetSampleData(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        Booking::where('user_id', $ownerId)->delete();
+        \App\Models\HrisEmployee::where('user_id', $ownerId)->delete();
+        FinancialExpense::where('user_id', $ownerId)->delete();
+        FinancialMasterSalary::where('user_id', $ownerId)->delete();
+        FinancialMonthlyOperation::where('user_id', $ownerId)->delete();
+        \App\Models\ClientReview::where('user_id', $ownerId)->delete();
+        \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Seluruh data sampel berhasil dibersihkan! Sistem sekarang dalam kondisi murni (0) untuk pengujian Anda.',
+        ]);
+    }
+
     public function getAnalytics(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
-        FinancialReportSeederService::seedIfEmpty($ownerId);
 
         $startDate = $request->query('start');
         $endDate = $request->query('end');
 
-        // 1. Team & Crew Performance Report
+        // 1. Team & Crew Performance Report (Pure Real Database Records)
         $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->get();
-        if ($employees->isEmpty()) {
-            FinancialReportSeederService::seedHrisEmployees($ownerId);
-            $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->get();
-        }
+        $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('id')->get();
+        $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('id')->get();
 
-        $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderBy('id', 'desc')->get();
-        $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderBy('id', 'desc')->get();
-
-        $bookingQuery = \App\Models\Booking::where('user_id', $ownerId);
+        $bookingQuery = Booking::where('user_id', $ownerId);
         if ($startDate && $endDate) {
             $bookingQuery->whereBetween('event_date', [$startDate, $endDate]);
         }
@@ -388,53 +592,81 @@ class FinanceController extends Controller
                     $countSessions++;
                 }
             }
-            if ($countSessions === 0) {
-                $countSessions = ($emp->role === 'editor' ? 12 : ($emp->role === 'production' ? 15 : 8));
-            }
 
-            $base = (float) ($emp->base_salary ?: 2500000);
-            $mealTransport = $countSessions * 50000;
-            $overtime = ($countSessions > 10 ? ($countSessions - 10) * 75000 : 0);
-            $bonus = $countSessions * 100000;
+            $base = (float) ($emp->base_salary ?: 0);
+            $mealRate = (float) ($emp->meal_rate ?: 50000);
+            $mealTransport = $countSessions * $mealRate;
+            $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
+            $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+            $bonusRate = (float) ($emp->bonus_rate ?: 100000);
+            $bonus = $countSessions * $bonusRate;
             $netSalary = $base + $mealTransport + $overtime + $bonus;
             $totalCrewSalary += $netSalary;
 
             $teamData[] = [
                 'id' => $emp->id,
                 'name' => $emp->name,
-                'division' => $emp->division,
-                'position' => $emp->position,
+                'division' => $emp->division ?: 'Studio',
+                'position' => $emp->position ?: 'Kru',
                 'sessions' => $countSessions,
                 'base_salary' => $base,
+                'meal_rate' => $mealRate,
                 'meal_transport' => $mealTransport,
+                'overtime_rate' => $overtimeRate,
                 'overtime' => $overtime,
+                'bonus_rate' => $bonusRate,
                 'bonus' => $bonus,
                 'net_salary' => $netSalary,
+                'bank_name' => $emp->bank_name ?: '-',
+                'bank_account' => $emp->bank_account ?: '-',
             ];
         }
 
-        $avgRating = $reviews->count() > 0 ? round($reviews->avg('rating_overall'), 1) : 4.9;
+        $avgRating = $reviews->count() > 0 ? round($reviews->avg('rating_overall'), 1) : 0;
 
-        // Marketing Performance
+        // Marketing Performance (Pure Real Records)
+        $marketingStaff = $employees->filter(function($e) {
+            $div = strtolower($e->division . ' ' . $e->position);
+            return stripos($div, 'market') !== false || stripos($div, 'cs') !== false || stripos($div, 'sales') !== false;
+        });
+
         $marketingData = [];
-        $mktDanuBookings = $bookings->where('marketing_name', 'Danu')->count();
-        $mktCsBookings = max(0, $bookings->count() - $mktDanuBookings);
-        $marketingData[] = [
-            'name' => 'Danu (Sales & Partnership)',
-            'leads' => $mktDanuBookings + 14,
-            'closing' => $mktDanuBookings ?: 28,
-            'rate' => round((($mktDanuBookings ?: 28) / max(1, ($mktDanuBookings + 14))) * 100, 1) . '%',
-            'omset' => $bookings->where('marketing_name', 'Danu')->sum('package_price') ?: 85000000,
-            'commission' => ($bookings->where('marketing_name', 'Danu')->sum('package_price') ?: 85000000) * 0.02,
-        ];
-        $marketingData[] = [
-            'name' => 'Admin CS WhatsApp',
-            'leads' => $mktCsBookings + 18,
-            'closing' => $mktCsBookings ?: 20,
-            'rate' => round((($mktCsBookings ?: 20) / max(1, ($mktCsBookings + 18))) * 100, 1) . '%',
-            'omset' => ($bookings->sum('package_price') - ($bookings->where('marketing_name', 'Danu')->sum('package_price') ?: 85000000)) ?: 55000000,
-            'commission' => (($bookings->sum('package_price') - ($bookings->where('marketing_name', 'Danu')->sum('package_price') ?: 85000000)) ?: 55000000) * 0.02,
-        ];
+        if ($marketingStaff->isNotEmpty()) {
+            foreach ($marketingStaff as $mStaff) {
+                $mBookings = $bookings->filter(function($b) use ($mStaff) {
+                    return stripos($b->marketing_name, $mStaff->name) !== false;
+                });
+                $closings = $mBookings->count();
+                $omset = (float) $mBookings->sum('package_price');
+                $leads = \App\Models\Chat::where('user_id', $ownerId)->count() ?: $closings;
+                $rate = $leads > 0 ? round(($closings / $leads) * 100, 1) . '%' : '0%';
+                $commission = (float) ($mStaff->bonus_rate ? $closings * $mStaff->bonus_rate : ($omset * 0.02));
+
+                $marketingData[] = [
+                    'name' => $mStaff->name . ' (' . ($mStaff->position ?: $mStaff->division) . ')',
+                    'leads' => $leads,
+                    'closing' => $closings,
+                    'rate' => $rate,
+                    'omset' => $omset,
+                    'commission' => $commission,
+                ];
+            }
+        } else {
+            $groupedMkt = $bookings->groupBy('marketing_name');
+            foreach ($groupedMkt as $mktName => $mBookings) {
+                if (!$mktName) continue;
+                $closings = $mBookings->count();
+                $omset = (float) $mBookings->sum('package_price');
+                $marketingData[] = [
+                    'name' => $mktName,
+                    'leads' => $closings,
+                    'closing' => $closings,
+                    'rate' => '100%',
+                    'omset' => $omset,
+                    'commission' => $omset * 0.02,
+                ];
+            }
+        }
 
         // 2. Packages & Sales Performance
         $packageGroups = $bookings->groupBy('package_name');
@@ -445,7 +677,7 @@ class FinanceController extends Controller
             $avgPrice = $count > 0 ? ($omset / $count) : 0;
             $hpp = (float) ($pkgBookings->sum('hpp_amount') ?: ($omset * 0.35));
             $profit = max(0, $omset - $hpp);
-            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 60.0;
+            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
 
             $packageStats[] = [
                 'name' => $pkgName ?: 'Paket Reguler',
@@ -465,21 +697,30 @@ class FinanceController extends Controller
         usort($packageStats, fn($a, $b) => $a['sold'] <=> $b['sold']);
         $leastPopular = $packageStats[0] ?? null;
 
-        // Addons
-        $addons = [
-            ['item' => 'Drone Aerial 4K', 'price' => 1200000, 'sold' => 24, 'revenue' => 28800000],
-            ['item' => 'Cetak Canvas Jumbo 60x90', 'price' => 750000, 'sold' => 19, 'revenue' => 14250000],
-            ['item' => 'Extra Kru Fotografer', 'price' => 800000, 'sold' => 14, 'revenue' => 11200000],
-            ['item' => 'Photobooth Unlimited 3 Jam', 'price' => 2500000, 'sold' => 8, 'revenue' => 20000000],
-        ];
+        // Addons from bookings
+        $addonsMap = [];
+        foreach ($bookings as $b) {
+            if ($b->extras_detail) {
+                $extras = is_array($b->extras_detail) ? $b->extras_detail : json_decode($b->extras_detail, true);
+                if (is_array($extras)) {
+                    foreach ($extras as $ex) {
+                        $itemName = $ex['name'] ?? $ex['item'] ?? 'Addon';
+                        $price = (float)($ex['price'] ?? 0);
+                        if (!isset($addonsMap[$itemName])) {
+                            $addonsMap[$itemName] = ['item' => $itemName, 'price' => $price, 'sold' => 0, 'revenue' => 0];
+                        }
+                        $addonsMap[$itemName]['sold']++;
+                        $addonsMap[$itemName]['revenue'] += $price;
+                    }
+                }
+            }
+        }
+        $addons = array_values($addonsMap);
 
         // 3. Studio Operations & Cash Flow
         $totalReceivables = (float) $bookings->where('payment_status', '!=', 'Lunas')->sum(function($b) {
-            return max(0, $b->package_price - $b->paid_amount);
+            return max(0, (float)$b->package_price - (float)$b->paid_amount);
         });
-        if ($totalReceivables == 0) {
-            $totalReceivables = 18450000;
-        }
 
         $leadSources = $bookings->groupBy('lead_source');
         $leadSourceData = [];
@@ -489,13 +730,13 @@ class FinanceController extends Controller
             $rev = (float) $srcBookings->sum('package_price');
             $leadSourceData[] = [
                 'channel' => $src,
-                'leads' => round($cnt * 1.3),
-                'closing' => round(($cnt / max(1, round($cnt * 1.3))) * 100, 1) . '%',
+                'leads' => $cnt,
+                'closing' => '100%',
                 'revenue' => $rev,
             ];
         }
 
-        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->take(6)->map(function($b) {
+        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->take(10)->map(function($b) {
             return [
                 'client_name' => $b->client_name,
                 'client_phone' => $b->client_wa_number ?: $b->client_phone,
@@ -528,7 +769,7 @@ class FinanceController extends Controller
                     'addons' => $addons,
                 ],
                 'operations' => [
-                    'studio_utilization' => '78.5%',
+                    'studio_utilization' => $bookings->count() > 0 ? min(100, round(($bookings->count() / 30) * 100, 1)) . '%' : '0%',
                     'total_receivables' => $totalReceivables,
                     'lead_sources' => $leadSourceData,
                     'unpaid_clients' => $unpaidClients,

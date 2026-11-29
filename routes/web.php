@@ -170,6 +170,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/finance/master-salaries', [\App\Http\Controllers\FinanceController::class, 'saveMasterSalaries']);
         Route::get('/api/finance/monthly-operations', [\App\Http\Controllers\FinanceController::class, 'getMonthlyOperations']);
         Route::post('/api/finance/monthly-operations', [\App\Http\Controllers\FinanceController::class, 'saveMonthlyOperations']);
+        Route::get('/api/finance/employees', [\App\Http\Controllers\FinanceController::class, 'getEmployees']);
+        Route::post('/api/finance/employees', [\App\Http\Controllers\FinanceController::class, 'storeEmployee']);
+        Route::delete('/api/finance/employees/{id}', [\App\Http\Controllers\FinanceController::class, 'deleteEmployee']);
+        Route::post('/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
 
         Route::get('/team', [\App\Http\Controllers\TeamController::class, 'index']);
         Route::get('/teams', [\App\Http\Controllers\TeamController::class, 'index']);

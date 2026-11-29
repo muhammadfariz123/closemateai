@@ -10,8 +10,12 @@ use App\Models\StockItem;
 
 class FinancialReportSeederService
 {
-    public static function seedIfEmpty($userId)
+    public static function seedIfEmpty($userId, $force = false)
     {
+        // Auto-seeding disabled to ensure 100% genuine user data integrity
+        if (!$force) {
+            return;
+        }
         self::seedMasterSalaries($userId);
         self::seedMonthlyOperations($userId);
         self::seedOtherExpenses($userId);
