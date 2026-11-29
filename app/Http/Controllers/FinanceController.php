@@ -71,15 +71,19 @@ class FinanceController extends Controller
         $endDate = $request->query('end');
 
         $bookingQuery = Booking::where('user_id', $ownerId)->orderBy('event_date', 'asc');
+        $expenseQuery = FinancialExpense::where('user_id', $ownerId)->orderBy('date', 'desc');
+
         if ($startDate && $endDate) {
-            $bookingQuery->whereBetween('event_date', [$startDate, $endDate]);
+            try {
+                $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+                $expenseQuery->whereBetween('date', [$sDate, $eDate]);
+            } catch (\Throwable $e) {
+                // Ignore invalid date format
+            }
         }
         $bookings = $bookingQuery->get();
-
-        $expenseQuery = FinancialExpense::where('user_id', $ownerId)->orderBy('date', 'desc');
-        if ($startDate && $endDate) {
-            $expenseQuery->whereBetween('date', [$startDate, $endDate]);
-        }
         $expenses = $expenseQuery->get();
 
         $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
@@ -1006,7 +1010,13 @@ class FinanceController extends Controller
 
         $bookingQuery = Booking::where('user_id', $ownerId);
         if ($startDate && $endDate) {
-            $bookingQuery->whereBetween('event_date', [$startDate, $endDate]);
+            try {
+                $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+            } catch (\Throwable $e) {
+                // If invalid date format, ignore filter safely
+            }
         }
         $bookings = $bookingQuery->get();
 

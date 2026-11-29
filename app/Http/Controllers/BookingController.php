@@ -220,11 +220,6 @@ class BookingController extends Controller
             if (empty($booking->payment_status)) {
                 $booking->payment_status = 'DP 1';
             }
-            if (!empty($booking->lead_source) && empty($booking->source)) {
-                $booking->source = $booking->lead_source;
-            } elseif (!empty($booking->source) && empty($booking->lead_source)) {
-                $booking->lead_source = $booking->source;
-            }
             if (empty($booking->production_status)) {
                 $booking->production_status = 'Pre-Event';
             }

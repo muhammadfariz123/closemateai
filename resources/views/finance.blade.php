@@ -583,25 +583,25 @@
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-title">TOTAL CREW &amp; TIM</div>
-                    <div class="stat-value" id="stat_team_crew">9 Orang</div>
+                    <div class="stat-value" id="stat_team_crew">0 Orang</div>
                     <div class="stat-desc">FG, VG, Editor, Cetak, Admin &amp; Marketing</div>
                     <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title">TOTAL GAJI &amp; KOMISI</div>
-                    <div class="stat-value" id="stat_team_salary">Rp 42.100.000</div>
+                    <div class="stat-value" id="stat_team_salary">Rp 0</div>
                     <div class="stat-desc">Gaji Pokok + Uang Jalan + Lembur + Bonus</div>
                     <div class="stat-icon"><i class="fa-solid fa-money-check-dollar"></i></div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-title">RATA-RATA RATING KRU</div>
-                    <div class="stat-value" id="stat_team_rating" style="color: #f59e0b;"><i class="fa-solid fa-star"></i> 4.9 <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ 5.0</span></div>
+                    <div class="stat-value" id="stat_team_rating" style="color: #f59e0b;"><i class="fa-regular fa-star"></i> 0.0 <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ 5.0</span></div>
                     <div class="stat-desc">Dari ulasan kepuasan klien lapangan</div>
                     <div class="stat-icon"><i class="fa-regular fa-star"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title">CLOSING MARKETING</div>
-                    <div class="stat-value" id="stat_team_closing">48 Leads</div>
+                    <div class="stat-value" id="stat_team_closing">0 Leads</div>
                     <div class="stat-desc">Closing dari leads WhatsApp &amp; Sales</div>
                     <div class="stat-icon"><i class="fa-solid fa-bullseye"></i></div>
                 </div>
@@ -692,11 +692,11 @@
                         <p>Feedback langsung lewat Form Review 5-Bintang</p>
                     </div>
                     <div style="text-align: center; padding: 20px 0; border-bottom: 1px solid var(--border-color);">
-                        <div style="font-size: 48px; font-weight: 800; color: #181c32;" id="score_client_reviews">4.9</div>
-                        <div style="color: #f59e0b; font-size: 20px; margin: 4px 0;">
-                            <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i>
+                        <div style="font-size: 48px; font-weight: 800; color: #181c32;" id="score_client_reviews">0.0</div>
+                        <div style="color: #f59e0b; font-size: 20px; margin: 4px 0;" id="score_client_stars">
+                            <i class="fa-regular fa-star"></i><i class="fa-regular fa-star"></i><i class="fa-regular fa-star"></i><i class="fa-regular fa-star"></i><i class="fa-regular fa-star"></i>
                         </div>
-                        <div style="font-size: 13px; color: var(--text-muted);">98% Klien Puas dengan Pelayanan</div>
+                        <div style="font-size: 13px; color: var(--text-muted);" id="score_client_pct">Belum ada ulasan masuk</div>
                     </div>
                     <div style="padding-top: 16px;">
                         <div style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px;">TAG PUJIAN POPULER:</div>
@@ -2697,7 +2697,16 @@
             try {
                 let url = '/api/finance/analytics';
                 if (currentFilterStart && currentFilterEnd) {
-                    url += `?start=${currentFilterStart}&end=${currentFilterEnd}`;
+                    const formatDateParam = (d) => {
+                        if (d instanceof Date) {
+                            const y = d.getFullYear();
+                            const m = String(d.getMonth() + 1).padStart(2, '0');
+                            const day = String(d.getDate()).padStart(2, '0');
+                            return `${y}-${m}-${day}`;
+                        }
+                        return d;
+                    };
+                    url += `?start=${formatDateParam(currentFilterStart)}&end=${formatDateParam(currentFilterEnd)}`;
                 }
                 const res = await fetch(url);
                 const json = await res.json();
@@ -2707,10 +2716,48 @@
 
                 // 1. Team Tab
                 if (d.team) {
-                    if (document.getElementById('stat_team_crew')) document.getElementById('stat_team_crew').innerText = d.team.total_crew + ' Orang';
-                    if (document.getElementById('stat_team_salary')) document.getElementById('stat_team_salary').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(d.team.total_salary);
-                    if (document.getElementById('stat_team_rating')) document.getElementById('stat_team_rating').innerHTML = '<i class="fa-solid fa-star"></i> ' + d.team.avg_rating + ' <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ 5.0</span>';
-                    if (document.getElementById('score_client_reviews')) document.getElementById('score_client_reviews').innerText = d.team.avg_rating;
+                    const totalCrew = parseInt(d.team.total_crew, 10) || 0;
+                    const totalSalary = parseFloat(d.team.total_salary) || 0;
+                    const avgRating = parseFloat(d.team.avg_rating) || 0;
+                    const totalReviews = parseInt(d.team.total_reviews, 10) || 0;
+
+                    let totalClosing = 0;
+                    if (Array.isArray(d.team.marketing)) {
+                        totalClosing = d.team.marketing.reduce((sum, m) => sum + (parseInt(m.closing, 10) || 0), 0);
+                    }
+
+                    if (document.getElementById('stat_team_crew')) {
+                        document.getElementById('stat_team_crew').innerText = totalCrew + ' Orang';
+                    }
+                    if (document.getElementById('stat_team_salary')) {
+                        document.getElementById('stat_team_salary').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(totalSalary);
+                    }
+                    if (document.getElementById('stat_team_rating')) {
+                        const starIcon = avgRating > 0 ? 'fa-solid' : 'fa-regular';
+                        document.getElementById('stat_team_rating').innerHTML = `<i class="${starIcon} fa-star"></i> ` + avgRating.toFixed(1) + ' <span style="font-size: 14px; color: var(--text-muted); font-weight: 500;">/ 5.0</span>';
+                    }
+                    if (document.getElementById('stat_team_closing')) {
+                        document.getElementById('stat_team_closing').innerText = totalClosing + ' Leads';
+                    }
+                    if (document.getElementById('score_client_reviews')) {
+                        document.getElementById('score_client_reviews').innerText = avgRating.toFixed(1);
+                    }
+                    if (document.getElementById('score_client_pct')) {
+                        document.getElementById('score_client_pct').innerText = totalReviews > 0 ? (Math.round((avgRating / 5) * 100) + '% Klien Puas (' + totalReviews + ' Ulasan)') : 'Belum ada ulasan masuk';
+                    }
+                    if (document.getElementById('score_client_stars')) {
+                        let starsHtml = '';
+                        for (let s = 1; s <= 5; s++) {
+                            if (s <= Math.floor(avgRating)) {
+                                starsHtml += '<i class="fa-solid fa-star"></i>';
+                            } else if (s - 0.5 <= avgRating) {
+                                starsHtml += '<i class="fa-solid fa-star-half-stroke"></i>';
+                            } else {
+                                starsHtml += '<i class="fa-regular fa-star"></i>';
+                            }
+                        }
+                        document.getElementById('score_client_stars').innerHTML = starsHtml;
+                    }
                     
                     // Render Crew Table
                     const tbodyCrews = document.getElementById('tbody_team_crews');

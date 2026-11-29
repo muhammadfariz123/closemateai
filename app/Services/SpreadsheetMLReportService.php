@@ -26,7 +26,13 @@ class SpreadsheetMLReportService
         // 1. Fetch data
         $bookingQuery = Booking::where('user_id', $this->userId)->orderBy('id', 'asc');
         if ($this->filterStart && $this->filterEnd) {
-            $bookingQuery->whereBetween('event_date', [$this->filterStart, $this->filterEnd]);
+            try {
+                $sDate = \Carbon\Carbon::parse($this->filterStart)->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($this->filterEnd)->format('Y-m-d');
+                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+            } catch (\Throwable $e) {
+                // Ignore invalid date format
+            }
         }
         $bookings = $bookingQuery->get();
 
@@ -1185,7 +1191,13 @@ class SpreadsheetMLReportService
 
         $bookingQuery = Booking::where('user_id', $this->userId);
         if ($this->filterStart && $this->filterEnd) {
-            $bookingQuery->whereBetween('event_date', [$this->filterStart, $this->filterEnd]);
+            try {
+                $sDate = \Carbon\Carbon::parse($this->filterStart)->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($this->filterEnd)->format('Y-m-d');
+                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+            } catch (\Throwable $e) {
+                // Ignore invalid date format
+            }
         }
         $bookings = $bookingQuery->get();
 

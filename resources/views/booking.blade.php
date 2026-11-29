@@ -741,9 +741,7 @@
                     document.getElementById('b_client_name').value = b.client_name || '';
                     document.getElementById('b_client_wa').value = b.client_wa_number || '';
                     document.getElementById('b_client_address').value = b.client_address || '';
-                    if (document.getElementById('b_lead_source')) {
-                        document.getElementById('b_lead_source').value = b.lead_source || b.source || 'Chat WhatsApp';
-                    }
+                    if (document.getElementById('b_lead_source')) document.getElementById('b_lead_source').value = b.lead_source || 'Chat WhatsApp';
                     document.getElementById('b_event_date').value = b.event_date ? b.event_date.substring(0, 10) : '';
                     document.getElementById('b_start_time').value = b.start_time || '';
                     document.getElementById('b_end_time').value = b.end_time || '';
@@ -875,9 +873,7 @@
                 document.getElementById('b_client_name').value = '';
                 document.getElementById('b_client_wa').value = '';
                 document.getElementById('b_client_address').value = '';
-                if (document.getElementById('b_lead_source')) {
-                    document.getElementById('b_lead_source').value = 'Chat WhatsApp';
-                }
+                if (document.getElementById('b_lead_source')) document.getElementById('b_lead_source').value = 'Chat WhatsApp';
                 document.getElementById('b_event_date').value = '';
                 document.getElementById('b_start_time').value = '';
                 document.getElementById('b_end_time').value = '';
@@ -1192,8 +1188,7 @@
                 client_name: document.getElementById('b_client_name').value,
                 client_wa_number: document.getElementById('b_client_wa').value,
                 client_address: document.getElementById('b_client_address').value,
-                lead_source: document.getElementById('b_lead_source') ? document.getElementById('b_lead_source').value : 'Chat WhatsApp',
-                source: document.getElementById('b_lead_source') ? document.getElementById('b_lead_source').value : 'Chat WhatsApp',
+                lead_source: document.getElementById('b_lead_source')?.value || 'Chat WhatsApp',
                 event_date: document.getElementById('b_event_date').value,
                 start_time: document.getElementById('b_start_time').value,
                 end_time: document.getElementById('b_end_time').value,

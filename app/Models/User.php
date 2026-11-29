@@ -64,6 +64,8 @@ class User extends Authenticatable
         'fu_3_template',
         'theme_color',
         'public_booking_token',
+        'studio_capacity_hours',
+        'studio_daily_quota',
     ];
 
     public function getEffectiveOwner()

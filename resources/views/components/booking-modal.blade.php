@@ -9,7 +9,7 @@
             </div>
             
             <div style="padding: 18px 20px; overflow-y: auto; overflow-x: hidden; flex: 1; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div>
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Nama Klien</label>
                         <input type="text" id="b_client_name" class="form-control" placeholder="Pilih lead atau ketik" oninput="toggleHandlerBadge()">
@@ -21,6 +21,8 @@
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">No. WhatsApp</label>
                         <input type="text" id="b_client_wa" class="form-control" placeholder="628123456789">
                     </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div>
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Marketing (Closing)</label>
                         <input type="text" id="b_marketing_name" list="marketing_options" class="form-control" placeholder="Danu" value="Danu">
@@ -33,26 +35,22 @@
                             <option value="Nanang">
                         </datalist>
                     </div>
-                </div>
-                
-                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
                     <div>
-                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien / Lokasi Acara</label>
-                        <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien / lokasi acara" rows="2"></textarea>
-                    </div>
-                    <div>
-                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-bullhorn" style="color:#6366f1;"></i> Asal Kedatangan Klien</label>
-                        <select id="b_lead_source" class="form-control" style="height: auto; padding: 9px 12px;">
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Asal Kedatangan (Lead Source)</label>
+                        <select id="b_lead_source" class="form-control">
                             <option value="Chat WhatsApp">Chat WhatsApp</option>
-                            <option value="Instagram Ads / Medsos">Instagram Ads / Medsos</option>
-                            <option value="Website / Google Search">Website / Google Search</option>
+                            <option value="Instagram">Instagram (@penapict / Ads)</option>
                             <option value="TikTok">TikTok</option>
-                            <option value="Datang Langsung (Walk-In)">Datang Langsung (Walk-In)</option>
-                            <option value="Rekomendasi Teman / Klien Lama">Rekomendasi Teman / Klien Lama</option>
-                            <option value="Pameran / Vendor Partner">Pameran / Vendor Partner</option>
-                            <option value="Lainnya">Lainnya</option>
+                            <option value="Website">Website / Google Search</option>
+                            <option value="Rekomendasi">Rekomendasi Teman / WoM</option>
+                            <option value="Datang Langsung">Datang Langsung / Walk-In</option>
                         </select>
                     </div>
+                </div>
+                
+                <div>
+                    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien / Lokasi Acara</label>
+                    <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien / lokasi acara" rows="2"></textarea>
                 </div>
 
                 <!-- RINCIAN WEDDING & FORM PENAPICT -->
