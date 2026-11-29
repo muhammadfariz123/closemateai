@@ -179,6 +179,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/api/finance/addons', [\App\Http\Controllers\FinanceController::class, 'getAddons']);
         Route::post('/api/finance/addons', [\App\Http\Controllers\FinanceController::class, 'storeAddon']);
         Route::delete('/api/finance/addons/{id}', [\App\Http\Controllers\FinanceController::class, 'deleteAddon']);
+        Route::get('/api/finance/operations/settings', [\App\Http\Controllers\FinanceController::class, 'getOperationalSettings']);
+        Route::post('/api/finance/operations/settings', [\App\Http\Controllers\FinanceController::class, 'saveOperationalSettings']);
+        Route::post('/api/finance/operations/settle-payment/{id}', [\App\Http\Controllers\FinanceController::class, 'settlePayment']);
+        Route::post('/api/finance/operations/update-lead-source', [\App\Http\Controllers\FinanceController::class, 'updateLeadSource']);
         Route::post('/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
 
         Route::get('/team', [\App\Http\Controllers\TeamController::class, 'index']);

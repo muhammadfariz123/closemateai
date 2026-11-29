@@ -57,14 +57,8 @@ class FinanceController extends Controller
                 'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
             ]);
         } catch (\Throwable $e) {
-            Log::error('Error generating XLSX via PhpSpreadsheet: ' . $e->getMessage());
-            // Safe fallback if reader/writer encounters unexpected environment issue
-            $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.xml';
-            return response($xml, 200, [
-                'Content-Type' => 'application/xml; charset=UTF-8',
-                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
-                'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
-            ]);
+            Log::error('Error generating XLSX via PhpSpreadsheet, falling back to clean CSV: ' . $e->getMessage());
+            return $this->exportCsv($request);
         }
     }
 
@@ -430,6 +424,108 @@ class FinanceController extends Controller
                 ]);
             }
 
+            // 11. Kesehatan Arus Kas & Sisa Tagihan Klien (Piutang)
+            fputcsv($out, []);
+            fputcsv($out, ['11. KESEHATAN ARUS KAS & DAFTAR PIUTANG KLIEN']);
+            $grossRev = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
+            $cashIn = (float) $bookings->sum('paid_amount');
+            $monthlyOps = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('nominal');
+            $extraExp = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('nominal');
+            $totalOut = $monthlyOps + $extraExp;
+            $netCash = $cashIn - $totalOut;
+            $receivables = max(0, $grossRev - $cashIn);
+
+            fputcsv($out, ['Kategori Arus Kas', 'Nominal (Rp)', 'Keterangan']);
+            fputcsv($out, ['Total Omset / Pendapatan Kotor', $grossRev, 'Total nilai kontrak/booking']);
+            fputcsv($out, ['Total Uang Masuk Aktual (Cash Inflow)', $cashIn, 'Uang kas/DP/pelunasan yang sudah diterima']);
+            fputcsv($out, ['Biaya Operasional Rutin Bulanan', $monthlyOps, 'Sewa gedung, utilitas, gaji rutin']);
+            fputcsv($out, ['Pengeluaran Harian / Tambahan', $extraExp, 'Transport, konsumsi, sewa alat']);
+            fputcsv($out, ['Total Pengeluaran Kas (Cash Outflow)', $totalOut, 'Beban operasional studio']);
+            fputcsv($out, ['Sisa Keuntungan Bersih Kas (Net Cash Flow)', $netCash, 'Selisih uang kas masuk dikurangi biaya keluar']);
+            fputcsv($out, ['Total Sisa Tagihan Tertunda (Piutang)', $receivables, 'Uang yang belum dilunasi klien']);
+            fputcsv($out, []);
+
+            fputcsv($out, ['DAFTAR KLIEN BELUM LUNAS (PIUTANG AKTIF)']);
+            fputcsv($out, ['No', 'Nama Klien', 'No WhatsApp', 'Tanggal Acara', 'Paket Foto', 'Total Tagihan', 'Sudah Dibayar', 'Sisa Tagihan (Piutang)', 'Jatuh Tempo', 'Asal Kedatangan']);
+            $unpaid = $bookings->where('payment_status', '!=', 'Lunas');
+            $noUnp = 1;
+            foreach ($unpaid as $u) {
+                $pPrice = (float) ($u->package_price ?: 0) * (int) ($u->package_qty ?: 1);
+                $pPaid = (float) ($u->paid_amount ?: 0);
+                $pRem = max(0, $pPrice - $pPaid);
+                $due = 'Belum Ditentukan';
+                if ($u->event_date) {
+                    $diff = (int) \Carbon\Carbon::today()->diffInDays($u->event_date->startOfDay(), false);
+                    if ($diff > 0) $due = "H-{$diff} Sebelum Acara";
+                    elseif ($diff === 0) $due = "Hari H Acara (Wajib Lunas)";
+                    else $due = "Acara Selesai (Tertunggak " . abs($diff) . " Hari)";
+                }
+                fputcsv($out, [
+                    $noUnp++,
+                    $u->client_name ?: 'Klien',
+                    $u->client_wa_number ?: $u->client_phone ?: '-',
+                    $u->event_date ? $u->event_date->format('Y-m-d') : '-',
+                    $u->package_name ?: 'Studio',
+                    $pPrice,
+                    $pPaid,
+                    $pRem,
+                    $due,
+                    $u->lead_source ?: $u->source ?: 'Chat WhatsApp'
+                ]);
+            }
+            if ($noUnp === 1) {
+                fputcsv($out, ['-', 'Tidak ada tagihan klien tertunda (Semua lunas)', '-', '-', '-', 0, 0, 0, '-', '-']);
+            }
+            fputcsv($out, []);
+
+            // 12. Asal Kedatangan Klien (Lead Sources)
+            fputcsv($out, ['12. ASAL KEDATANGAN KLIEN (LEAD SOURCES)']);
+            fputcsv($out, ['No', 'Sumber Channel', 'Jumlah Booking Masuk', 'Closing Rate', 'Pangsa Pasar %', 'Kontribusi Omset (Rp)']);
+            $lSources = $bookings->groupBy(fn($b) => trim($b->lead_source ?: $b->source ?: 'Chat WhatsApp'));
+            $totB = $bookings->count();
+            $noSrc = 1;
+            foreach ($lSources as $srcName => $sBookings) {
+                $cnt = $sBookings->count();
+                $rev = (float) $sBookings->sum('package_price');
+                $pct = $totB > 0 ? round(($cnt / $totB) * 100, 1) . '%' : '0%';
+                fputcsv($out, [
+                    $noSrc++,
+                    $srcName,
+                    $cnt,
+                    '100%',
+                    $pct,
+                    $rev
+                ]);
+            }
+            if ($noSrc === 1) {
+                fputcsv($out, ['-', 'Belum ada data kedatangan klien', 0, '0%', '0%', 0]);
+            }
+            fputcsv($out, []);
+
+            // 13. Distribusi Hari & Jam Teramai Studio
+            fputcsv($out, ['13. DISTRIBUSI HARI & JAM TERAMAI STUDIO']);
+            fputcsv($out, ['No', 'Hari', 'Jumlah Booking', 'Persentase %', 'Status Keramaian']);
+            $dMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+            $dCnts = array_fill(1, 7, 0);
+            foreach ($bookings as $b) {
+                if ($b->event_date) {
+                    $dn = (int) $b->event_date->format('N');
+                    if (isset($dCnts[$dn])) $dCnts[$dn]++;
+                }
+            }
+            $maxD = max($dCnts);
+            for ($di = 1; $di <= 7; $di++) {
+                $dpct = $totB > 0 ? round(($dCnts[$di] / $totB) * 100, 1) . '%' : '0%';
+                $dstatus = ($maxD > 0 && $dCnts[$di] === $maxD) ? 'Hari Paling Ramai' : ($dCnts[$di] === 0 ? 'Sepi' : 'Normal');
+                fputcsv($out, [
+                    $di,
+                    $dMap[$di],
+                    $dCnts[$di],
+                    $dpct,
+                    $dstatus
+                ]);
+            }
+
             fclose($out);
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -788,6 +884,91 @@ class FinanceController extends Controller
         return response()->json(['success' => false, 'message' => 'Add-On tidak ditemukan'], 404);
     }
 
+    public function getOperationalSettings()
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $setting = \App\Models\StudioOperationalSetting::firstOrCreate(
+            ['user_id' => $ownerId],
+            [
+                'daily_quota_sessions' => 5,
+                'open_hour' => '08:00',
+                'close_hour' => '21:00',
+                'slot_duration_hours' => 2.0,
+                'notes' => 'Kapasitas operasional studio reguler'
+            ]
+        );
+
+        return response()->json(['success' => true, 'data' => $setting]);
+    }
+
+    public function saveOperationalSettings(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $validated = $request->validate([
+            'daily_quota_sessions' => 'required|integer|min:1|max:50',
+            'open_hour' => 'required|string',
+            'close_hour' => 'required|string',
+            'slot_duration_hours' => 'nullable|numeric|min:0.5',
+            'notes' => 'nullable|string',
+        ]);
+
+        $setting = \App\Models\StudioOperationalSetting::updateOrCreate(
+            ['user_id' => $ownerId],
+            $validated
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan kuota & kapasitas operasional studio berhasil disimpan!',
+            'data' => $setting
+        ]);
+    }
+
+    public function settlePayment(Request $request, $id)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $booking = Booking::where('user_id', $ownerId)->findOrFail($id);
+        $totalPrice = (float) $booking->package_price * (int) ($booking->package_qty ?: 1);
+        $booking->paid_amount = $totalPrice;
+        $booking->payment_status = 'Lunas';
+        $booking->payment_date = now()->format('Y-m-d');
+        $booking->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => "Pelunasan tagihan klien {$booking->client_name} sebesar Rp " . number_format($totalPrice, 0, ',', '.') . " berhasil dicatat!",
+            'data' => $booking
+        ]);
+    }
+
+    public function updateLeadSource(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $validated = $request->validate([
+            'booking_id' => 'required|integer',
+            'lead_source' => 'required|string|max:100',
+        ]);
+
+        $booking = Booking::where('user_id', $ownerId)->findOrFail($validated['booking_id']);
+        $booking->lead_source = $validated['lead_source'];
+        $booking->source = $validated['lead_source'];
+        $booking->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Asal kedatangan klien berhasil diperbarui!',
+            'data' => $booking
+        ]);
+    }
+
     public function resetSampleData(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
@@ -797,6 +978,7 @@ class FinanceController extends Controller
         \App\Models\HrisEmployee::where('user_id', $ownerId)->delete();
         \App\Models\StudioPackage::where('user_id', $ownerId)->delete();
         \App\Models\StudioAddon::where('user_id', $ownerId)->delete();
+        \App\Models\StudioOperationalSetting::where('user_id', $ownerId)->delete();
         FinancialExpense::where('user_id', $ownerId)->delete();
         FinancialMasterSalary::where('user_id', $ownerId)->delete();
         FinancialMonthlyOperation::where('user_id', $ownerId)->delete();
@@ -1061,36 +1243,169 @@ class FinanceController extends Controller
             ];
         }
 
-        // 3. Studio Operations & Cash Flow
-        $totalReceivables = (float) $bookings->where('payment_status', '!=', 'Lunas')->sum(function($b) {
-            return max(0, (float)$b->package_price - (float)$b->paid_amount);
-        });
+        // 3. Studio Operations & Cash Flow (Pure Database Analytics)
+        $opsSetting = \App\Models\StudioOperationalSetting::firstOrCreate(
+            ['user_id' => $ownerId],
+            [
+                'daily_quota_sessions' => 5,
+                'open_hour' => '08:00',
+                'close_hour' => '21:00',
+                'slot_duration_hours' => 2.0,
+                'notes' => 'Kapasitas operasional reguler studio'
+            ]
+        );
+        $dailyQuota = $opsSetting->daily_quota_sessions ?: 5;
+        $numDays = 30;
+        if ($startDate && $endDate) {
+            try {
+                $sD = \Carbon\Carbon::parse($startDate);
+                $eD = \Carbon\Carbon::parse($endDate);
+                $numDays = max(1, $sD->diffInDays($eD) + 1);
+            } catch (\Throwable $e) {}
+        }
+        $maxCapacity = $numDays * $dailyQuota;
+        $totalBookingsCount = $bookings->count();
+        $utilizationPct = min(100, round(($totalBookingsCount / $maxCapacity) * 100, 1));
+        $utilizationDesc = "{$totalBookingsCount} sesi terisi dari kuota {$maxCapacity} sesi ({$dailyQuota} sesi/hari)";
 
-        $leadSources = $bookings->groupBy('lead_source');
-        $leadSourceData = [];
-        foreach ($leadSources as $src => $srcBookings) {
-            if (!$src) continue;
-            $cnt = $srcBookings->count();
-            $rev = (float) $srcBookings->sum('package_price');
-            $leadSourceData[] = [
-                'channel' => $src,
-                'leads' => $cnt,
-                'closing' => '100%',
-                'revenue' => $rev,
+        // Hari & Jam Teramai
+        $daysMap = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+        $dayCounts = array_fill(1, 7, 0);
+        $timeSlots = [
+            'pagi' => ['name' => 'Pagi (08:00 - 12:00)', 'count' => 0],
+            'siang' => ['name' => 'Siang (12:00 - 15:00)', 'count' => 0],
+            'sore' => ['name' => 'Sore (15:00 - 18:00)', 'count' => 0],
+            'malam' => ['name' => 'Malam (18:00 - 22:00)', 'count' => 0],
+        ];
+
+        foreach ($bookings as $b) {
+            if ($b->event_date) {
+                $dNum = (int) $b->event_date->format('N');
+                if (isset($dayCounts[$dNum])) $dayCounts[$dNum]++;
+            }
+            $time = $b->start_time ?: $b->akad_time ?: $b->reception_time;
+            if ($time) {
+                $h = (int) substr(str_replace(':', '', trim($time)), 0, 2);
+                if ($h >= 8 && $h < 12) $timeSlots['pagi']['count']++;
+                elseif ($h >= 12 && $h < 15) $timeSlots['siang']['count']++;
+                elseif ($h >= 15 && $h < 18) $timeSlots['sore']['count']++;
+                elseif ($h >= 18 && $h <= 23) $timeSlots['malam']['count']++;
+                else $timeSlots['pagi']['count']++;
+            }
+        }
+
+        $busiestDay = null;
+        $maxDayVal = max($dayCounts);
+        if ($maxDayVal > 0) {
+            $busiestKey = array_search($maxDayVal, $dayCounts);
+            $busiestDay = [
+                'name' => $daysMap[$busiestKey],
+                'count' => $maxDayVal,
+                'pct' => $totalBookingsCount > 0 ? round(($maxDayVal / $totalBookingsCount) * 100, 1) : 0,
             ];
         }
 
-        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->take(10)->map(function($b) {
-            return [
-                'client_name' => $b->client_name,
-                'client_phone' => $b->client_wa_number ?: $b->client_phone,
-                'event_date' => $b->event_date ? $b->event_date->format('Y-m-d') : '-',
-                'package_name' => $b->package_name,
-                'package_price' => (float)$b->package_price,
-                'paid_amount' => (float)$b->paid_amount,
-                'remaining' => max(0, (float)$b->package_price - (float)$b->paid_amount),
+        $busiestSlot = null;
+        $maxSlotVal = max(array_column($timeSlots, 'count'));
+        if ($maxSlotVal > 0) {
+            foreach ($timeSlots as $k => $slot) {
+                if ($slot['count'] === $maxSlotVal && !$busiestSlot) {
+                    $busiestSlot = [
+                        'name' => $slot['name'],
+                        'count' => $slot['count'],
+                        'pct' => $totalBookingsCount > 0 ? round(($slot['count'] / $totalBookingsCount) * 100, 1) : 0,
+                    ];
+                }
+            }
+        }
+
+        $dayList = [];
+        for ($d = 1; $d <= 7; $d++) {
+            $dayList[] = [
+                'day' => $daysMap[$d],
+                'count' => $dayCounts[$d],
+                'pct' => $totalBookingsCount > 0 ? round(($dayCounts[$d] / $totalBookingsCount) * 100, 1) : 0,
+                'is_busiest' => ($maxDayVal > 0 && $dayCounts[$d] === $maxDayVal),
             ];
-        });
+        }
+
+        $slotList = [];
+        foreach ($timeSlots as $k => $slot) {
+            $slotList[] = [
+                'slot' => $slot['name'],
+                'count' => $slot['count'],
+                'pct' => $totalBookingsCount > 0 ? round(($slot['count'] / $totalBookingsCount) * 100, 1) : 0,
+                'is_busiest' => ($maxSlotVal > 0 && $slot['count'] === $maxSlotVal),
+            ];
+        }
+
+        // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional, Laba Kas)
+        $grossRevenue = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
+        $cashInflow = (float) $bookings->sum('paid_amount');
+        $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('nominal');
+        $extraExpenses = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('nominal');
+        $totalOutflow = $monthlyOpsCost + $extraExpenses;
+        $netCashFlow = $cashInflow - $totalOutflow;
+        $totalReceivables = max(0, $grossRevenue - $cashInflow);
+
+        // Piutang Klien
+        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->map(function($b) {
+            $pkgPrice = (float) ($b->package_price ?: 0) * (int) ($b->package_qty ?: 1);
+            $paid = (float) ($b->paid_amount ?: 0);
+            $rem = max(0, $pkgPrice - $paid);
+
+            $dueStatus = 'Belum Ditentukan';
+            if ($b->event_date) {
+                $today = \Carbon\Carbon::today();
+                $evDate = $b->event_date->startOfDay();
+                $diff = (int) $today->diffInDays($evDate, false);
+                if ($diff > 0) {
+                    $dueStatus = "H-{$diff} Sebelum Acara";
+                } elseif ($diff === 0) {
+                    $dueStatus = "Hari H Acara (Wajib Pelunasan)";
+                } else {
+                    $absDiff = abs($diff);
+                    $dueStatus = "Acara Selesai (Tertunggak {$absDiff} Hari)";
+                }
+            }
+
+            return [
+                'id' => $b->id,
+                'client_name' => $b->client_name ?: 'Klien',
+                'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
+                'event_date' => $b->event_date ? $b->event_date->format('Y-m-d') : '-',
+                'package_name' => $b->package_name ?: 'Paket Studio',
+                'package_price' => $pkgPrice,
+                'paid_amount' => $paid,
+                'remaining' => $rem,
+                'due_status' => $dueStatus,
+                'lead_source' => $b->lead_source ?: $b->source ?: 'Chat WhatsApp',
+            ];
+        })->values();
+
+        // Asal Kedatangan Klien (Lead Sources)
+        $leadSources = $bookings->groupBy(fn($b) => trim($b->lead_source ?: $b->source ?: 'Chat WhatsApp'));
+        $leadSourceData = [];
+        $topLeadSource = null;
+
+        foreach ($leadSources as $src => $srcBookings) {
+            if (!$src) $src = 'Chat WhatsApp';
+            $cnt = $srcBookings->count();
+            $rev = (float) $srcBookings->sum('package_price');
+            $pct = $totalBookingsCount > 0 ? round(($cnt / $totalBookingsCount) * 100, 1) : 0;
+            $leadSourceData[] = [
+                'channel' => $src,
+                'leads' => $cnt,
+                'closing' => $cnt,
+                'closing_rate' => '100%',
+                'share_pct' => $pct,
+                'revenue' => $rev,
+            ];
+        }
+        usort($leadSourceData, fn($a, $b) => $b['leads'] <=> $a['leads'] ?: $b['revenue'] <=> $a['revenue']);
+        if (!empty($leadSourceData)) {
+            $topLeadSource = $leadSourceData[0];
+        }
 
         return response()->json([
             'success' => true,
@@ -1117,10 +1432,24 @@ class FinanceController extends Controller
                     'low_season' => $lowSeasonInfo,
                 ],
                 'operations' => [
-                    'studio_utilization' => $bookings->count() > 0 ? min(100, round(($bookings->count() / 30) * 100, 1)) . '%' : '0%',
+                    'settings' => $opsSetting,
+                    'studio_utilization' => $utilizationPct . '%',
+                    'studio_utilization_rate' => $utilizationPct,
+                    'studio_utilization_desc' => $utilizationDesc,
+                    'busiest_day' => $busiestDay,
+                    'busiest_slot' => $busiestSlot,
+                    'day_distribution' => $dayList,
+                    'slot_distribution' => $slotList,
+                    'gross_revenue' => $grossRevenue,
+                    'cash_inflow' => $cashInflow,
+                    'monthly_ops_cost' => $monthlyOpsCost,
+                    'extra_expenses' => $extraExpenses,
+                    'total_outflow' => $totalOutflow,
+                    'net_cash_flow' => $netCashFlow,
                     'total_receivables' => $totalReceivables,
-                    'lead_sources' => $leadSourceData,
                     'unpaid_clients' => $unpaidClients,
+                    'lead_sources' => $leadSourceData,
+                    'top_lead_source' => $topLeadSource,
                 ]
             ]
         ]);

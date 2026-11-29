@@ -1259,7 +1259,6 @@ class SpreadsheetMLReportService
         $xml .= '        <Cell ss:MergeAcross="7" ss:StyleID="CellTotalLabel"><Data ss:Type="String">TOTAL GAJI &amp; PAYROLL</Data></Cell>' . "\r\n";
         $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $grandTotal . '</Data></Cell>' . "\r\n";
         $xml .= '      </Row>' . "\r\n";
-        $xml .= '      </Row>' . "\r\n";
 
         $xml .= '    </Table>' . "\r\n";
         $xml .= '  </Worksheet>' . "\r\n";

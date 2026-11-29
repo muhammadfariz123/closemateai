@@ -137,7 +137,7 @@ class BookingController extends Controller
                 'vendor_mua', 'vendor_henna', 'vendor_busana', 'vendor_hiburan',
                 'vendor_mc', 'vendor_dekorasi', 'vendor_wo',
                 'sort_foto', 'dp_amount', 'transport_cost', 'total_dp',
-                'source', 'chat_id',
+                'source', 'lead_source', 'chat_id',
                 // Financial Breakdown Fields
                 'marketing_name',
                 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
@@ -219,6 +219,11 @@ class BookingController extends Controller
             }
             if (empty($booking->payment_status)) {
                 $booking->payment_status = 'DP 1';
+            }
+            if (!empty($booking->lead_source) && empty($booking->source)) {
+                $booking->source = $booking->lead_source;
+            } elseif (!empty($booking->source) && empty($booking->lead_source)) {
+                $booking->lead_source = $booking->source;
             }
             if (empty($booking->production_status)) {
                 $booking->production_status = 'Pre-Event';

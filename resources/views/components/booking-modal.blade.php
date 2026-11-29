@@ -35,9 +35,24 @@
                     </div>
                 </div>
                 
-                <div>
-                    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien / Lokasi Acara</label>
-                    <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien / lokasi acara" rows="2"></textarea>
+                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 10px;">
+                    <div>
+                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien / Lokasi Acara</label>
+                        <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien / lokasi acara" rows="2"></textarea>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;"><i class="fa-solid fa-bullhorn" style="color:#6366f1;"></i> Asal Kedatangan Klien</label>
+                        <select id="b_lead_source" class="form-control" style="height: auto; padding: 9px 12px;">
+                            <option value="Chat WhatsApp">Chat WhatsApp</option>
+                            <option value="Instagram Ads / Medsos">Instagram Ads / Medsos</option>
+                            <option value="Website / Google Search">Website / Google Search</option>
+                            <option value="TikTok">TikTok</option>
+                            <option value="Datang Langsung (Walk-In)">Datang Langsung (Walk-In)</option>
+                            <option value="Rekomendasi Teman / Klien Lama">Rekomendasi Teman / Klien Lama</option>
+                            <option value="Pameran / Vendor Partner">Pameran / Vendor Partner</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
                 </div>
 
                 <!-- RINCIAN WEDDING & FORM PENAPICT -->

@@ -874,95 +874,116 @@
 
         <!-- PANEL 3: LAPORAN KEUANGAN & OPERASIONAL STUDIO -->
         <div id="panel_report_operations" style="display: none; width: 100%; min-width: 0; box-sizing: border-box;">
+            <!-- Top Stat Cards -->
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-title">UTILISASI JADWAL STUDIO</div>
-                    <div class="stat-value" id="stat_ops_utilization">78.5%</div>
-                    <div class="stat-desc">Rata-rata 220 jam terisi dari 280 jam aktif</div>
+                    <div class="stat-value" id="stat_ops_utilization">0%</div>
+                    <div class="stat-desc" id="stat_ops_utilization_desc">0 sesi terisi dari kuota</div>
+                    <button type="button" class="btn btn-outline" onclick="openOpsSettingsModal()" style="font-size: 11px; padding: 4px 10px; margin-top: 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+                        <i class="fa-solid fa-sliders"></i> Atur Kuota &amp; Jam
+                    </button>
                     <div class="stat-icon"><i class="fa-solid fa-clock"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title">HARI TERAMAI</div>
-                    <div class="stat-value" style="font-size: 20px;">Sabtu &amp; Minggu</div>
-                    <div class="stat-desc">Okupansi 96% jadwal studio &amp; kru lapangan</div>
+                    <div class="stat-value" id="stat_ops_busiest_day" style="font-size: 20px;">-</div>
+                    <div class="stat-desc" id="stat_ops_busiest_day_desc">Belum ada booking</div>
                     <div class="stat-icon"><i class="fa-solid fa-calendar-week"></i></div>
                 </div>
                 <div class="stat-card red">
                     <div class="stat-title">SISA PIUTANG TERTUNDA</div>
-                    <div class="stat-value" id="stat_unpaid_receivables">Rp 18.450.000</div>
-                    <div class="stat-desc">Klien yang belum melunasi sisa tagihan</div>
+                    <div class="stat-value" id="stat_unpaid_receivables">Rp 0</div>
+                    <div class="stat-desc" id="stat_unpaid_receivables_desc">Klien yang belum melunasi sisa tagihan</div>
                     <div class="stat-icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-title">LEAD SOURCE TERBESAR</div>
-                    <div class="stat-value" style="font-size: 20px;">Instagram Ads</div>
-                    <div class="stat-desc">Menyumbang 48% dari seluruh booking masuk</div>
-                    <div class="stat-icon"><i class="fa-brands fa-instagram"></i></div>
+                    <div class="stat-value" id="stat_ops_top_lead_source" style="font-size: 20px;">-</div>
+                    <div class="stat-desc" id="stat_ops_top_lead_source_desc">Belum ada data sumber klien</div>
+                    <div class="stat-icon"><i class="fa-solid fa-bullhorn"></i></div>
                 </div>
             </div>
 
-            <!-- Jam Operasional & Utilisasi Studio -->
+            <!-- Ringkasan Arus Kas Masuk & Keluar (Cash Flow Studio) -->
+            <div class="content-section" style="margin-bottom: 24px; border-left: 4px solid var(--primary);">
+                <div class="section-title" style="margin-bottom: 16px;">
+                    <h3>Arus Kas Studio (Cash Flow Overview)</h3>
+                    <p>Total pendapatan kotor, uang masuk aktual, beban operasional bulanan, dan sisa laba bersih kas</p>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px;">
+                        <div style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase;">Total Nilai Kontrak (Omset)</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #0f172a; margin-top: 4px;" id="cf_gross_revenue">Rp 0</div>
+                        <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Akumulasi seluruh paket acara</div>
+                    </div>
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px 16px;">
+                        <div style="font-size: 11px; font-weight: 600; color: #166534; text-transform: uppercase;">Uang Masuk Kas Riil (Inflow)</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #15803d; margin-top: 4px;" id="cf_cash_inflow">Rp 0</div>
+                        <div style="font-size: 11px; color: #166534; margin-top: 2px;">DP &amp; pembayaran yang sudah diterima</div>
+                    </div>
+                    <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 14px 16px;">
+                        <div style="font-size: 11px; font-weight: 600; color: #991b1b; text-transform: uppercase;">Total Biaya &amp; Beban (Outflow)</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #dc2626; margin-top: 4px;" id="cf_total_outflow">Rp 0</div>
+                        <div style="font-size: 11px; color: #991b1b; margin-top: 2px;">Operasional bulanan &amp; beban studio</div>
+                    </div>
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 14px 16px;">
+                        <div style="font-size: 11px; font-weight: 600; color: #1e40af; text-transform: uppercase;">Sisa Keuntungan Kas (Net Cash)</div>
+                        <div style="font-size: 18px; font-weight: 700; color: #2563eb; margin-top: 4px;" id="cf_net_cash_flow">Rp 0</div>
+                        <div style="font-size: 11px; color: #1e40af; margin-top: 2px;">Kas riil tersisa setelah seluruh biaya</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Jam Operasional & Utilisasi Studio + Asal Kedatangan Klien -->
             <div class="grid-two-equal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+                <!-- Jam & Hari Teramai Studio -->
                 <div class="content-section" style="margin-bottom: 0;">
                     <div class="section-title" style="margin-bottom: 16px;">
-                        <h3>Jam &amp; Hari Teramai Studio</h3>
-                        <p>Optimalkan penempatan staf dan promo di jam sepi</p>
+                        <h3>Hari &amp; Jam Teramai Studio</h3>
+                        <p>Analisis jadwal paling sibuk untuk optimasi penugasan kru &amp; promosi di jam sepi</p>
                     </div>
-                    <div style="margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px;">
-                            <span>Sabtu &amp; Minggu (Weekend)</span>
-                            <strong>96% (Penuh)</strong>
-                        </div>
-                        <div style="height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden;">
-                            <div style="width: 96%; height: 100%; background: #10b981;"></div>
-                        </div>
-                    </div>
-                    <div style="margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px;">
-                            <span>Jumat Sore &amp; Malam</span>
-                            <strong>82% (Ramai)</strong>
-                        </div>
-                        <div style="height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden;">
-                            <div style="width: 82%; height: 100%; background: #3b82f6;"></div>
+
+                    <div style="margin-bottom: 16px;">
+                        <h4 style="font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 10px;">
+                            <i class="fa-solid fa-calendar-day" style="color: var(--primary);"></i> Beban Booking Hari (Senin - Minggu)
+                        </h4>
+                        <div id="container_busiest_days">
+                            <!-- Populated dynamically -->
                         </div>
                     </div>
-                    <div style="margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px;">
-                            <span>Senin - Kamis (Siang - Sore)</span>
-                            <strong>54% (Normal)</strong>
-                        </div>
-                        <div style="height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden;">
-                            <div style="width: 54%; height: 100%; background: #f59e0b;"></div>
+
+                    <div style="margin-bottom: 16px;">
+                        <h4 style="font-size: 12px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 10px;">
+                            <i class="fa-solid fa-clock" style="color: var(--primary);"></i> Distribusi Slot Jam Sesi
+                        </h4>
+                        <div id="container_busiest_slots">
+                            <!-- Populated dynamically -->
                         </div>
                     </div>
-                    <div>
-                        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px;">
-                            <span>Selasa - Rabu Pagi (08:00 - 11:00)</span>
-                            <strong>28% (Sepi)</strong>
-                        </div>
-                        <div style="height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden;">
-                            <div style="width: 28%; height: 100%; background: #ef4444;"></div>
-                        </div>
-                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
-                            <i class="fa-solid fa-lightbulb" style="color: #f59e0b;"></i> Tips: Berikan diskon khusus 20% untuk sesi foto studio di hari Selasa &amp; Rabu pagi.
-                        </div>
+
+                    <div id="container_busiest_tips">
+                        <!-- Populated dynamically -->
                     </div>
                 </div>
 
                 <!-- Asal Kedatangan Klien (Lead Sources) -->
                 <div class="content-section" style="margin-bottom: 0;">
-                    <div class="section-title" style="margin-bottom: 16px;">
-                        <h3>Asal Kedatangan Klien (Lead Sources)</h3>
-                        <p>Dari mana calon pengantin &amp; klien mengetahui studio Anda</p>
+                    <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
+                        <div class="section-title">
+                            <h3>Asal Kedatangan Klien (Lead Sources)</h3>
+                            <p>Channel pemasaran yang paling banyak mendatangkan klien ke studio</p>
+                        </div>
                     </div>
                     <div class="table-responsive">
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th>Sumber Channel</th>
-                                    <th style="text-align: center;">Jumlah Leads</th>
+                                    <th>Sumber Pemasaran</th>
+                                    <th style="text-align: center;">Jumlah Klien</th>
                                     <th style="text-align: center;">Closing %</th>
                                     <th>Kontribusi Omset</th>
+                                    <th style="text-align: center;">Pangsa %</th>
                                 </tr>
                             </thead>
                             <tbody id="tbody_lead_sources">
@@ -972,12 +993,12 @@
                 </div>
             </div>
 
-            <!-- Arus Kas & Sisa Tagihan Piutang -->
+            <!-- Arus Kas & Sisa Tagihan Piutang Klien -->
             <div class="content-section">
-                <div class="section-header">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                     <div class="section-title">
-                        <h3>Kesehatan Arus Kas &amp; Piutang Klien</h3>
-                        <p>Monitoring tagihan aktif dan sisa pelunasan sebelum acara berlangsung</p>
+                        <h3>Sisa Tagihan Klien (Piutang Usaha)</h3>
+                        <p>Daftar klien yang belum melunasi pembayaran sebelum atau sesudah acara, lengkap dengan reminder WhatsApp dan opsi catat pelunasan</p>
                     </div>
                 </div>
                 <div class="table-responsive">
@@ -987,11 +1008,12 @@
                                 <th>Klien</th>
                                 <th>Tanggal Acara</th>
                                 <th>Paket Booking</th>
-                                <th>Total Nilai Paket</th>
+                                <th>Asal Klien</th>
+                                <th>Total Nilai</th>
                                 <th>Sudah Dibayar</th>
-                                <th>Sisa Tagihan (Piutang)</th>
+                                <th>Sisa Piutang</th>
                                 <th>Jatuh Tempo</th>
-                                <th>Tindakan Reminder</th>
+                                <th style="text-align: center;">Tindakan</th>
                             </tr>
                         </thead>
                         <tbody id="tbody_unpaid_clients">
@@ -1651,6 +1673,89 @@
                 <div style="display: flex; gap: 10px; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 14px;">
                     <button type="button" class="btn btn-outline" onclick="closeAddonModal()">Batal</button>
                     <button type="submit" class="btn btn-primary" id="btnSaveAddon"><i class="fa-regular fa-floppy-disk"></i> Simpan Add-On</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Atur Kuota & Jam Operasional Studio -->
+    <div class="modal-overlay" id="opsSettingsModal" style="display: none; align-items: center; justify-content: center; z-index: 1060;">
+        <div class="modal-content" style="max-width: 520px; width: 95%;">
+            <div class="modal-header">
+                <div>
+                    <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 4px;">Atur Kuota &amp; Jam Operasional Studio</h2>
+                    <p style="font-size: 13px; color: var(--text-muted); margin: 0;">Pengaturan batas kuota harian untuk mengukur persentase utilisasi jadwal secara akurat.</p>
+                </div>
+                <button onclick="closeOpsSettingsModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveOpsSettings(event)">
+                <div class="modal-body">
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label class="form-label" style="font-weight: 600;">Batas Maksimal Kuota Harian (Sesi / Hari) <span style="color: #ef4444;">*</span></label>
+                        <input type="number" id="ops_daily_quota" class="form-control" min="1" max="50" required placeholder="Contoh: 5">
+                        <small style="font-size: 11px; color: var(--text-muted);">Berapa sesi maksimal yang dapat ditangani studio dalam satu hari.</small>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                        <div class="form-group">
+                            <label class="form-label" style="font-weight: 600;">Jam Buka Studio</label>
+                            <input type="time" id="ops_open_hour" class="form-control" value="08:00" required>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" style="font-weight: 600;">Jam Tutup Studio</label>
+                            <input type="time" id="ops_close_hour" class="form-control" value="21:00" required>
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label class="form-label" style="font-weight: 600;">Estimasi Durasi Per Sesi (Jam)</label>
+                        <input type="number" id="ops_slot_duration" class="form-control" min="1" max="8" value="2" required>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 14px;">
+                        <label class="form-label" style="font-weight: 600;">Catatan Kebijakan Studio</label>
+                        <textarea id="ops_notes" class="form-control" rows="2" placeholder="Contoh: Termasuk 30 menit jeda persiapan antar sesi."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--border-color);">
+                    <button type="button" class="btn btn-outline" onclick="closeOpsSettingsModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btn_save_ops_settings"><i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Ubah Asal Kedatangan Klien -->
+    <div class="modal-overlay" id="updateLeadSourceModal" style="display: none; align-items: center; justify-content: center; z-index: 1060;">
+        <div class="modal-content" style="max-width: 450px; width: 95%;">
+            <div class="modal-header">
+                <div>
+                    <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 4px;">Ubah Asal Kedatangan Klien</h2>
+                    <p style="font-size: 13px; color: var(--text-muted); margin: 0;">Perbarui sumber channel awal klien mengetahui studio.</p>
+                </div>
+                <button onclick="closeUpdateLeadSourceModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form onsubmit="saveUpdateLeadSource(event)">
+                <input type="hidden" id="uls_booking_id">
+                <div class="modal-body">
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px;">
+                        <div style="font-size: 11px; color: var(--text-muted);">Nama Klien:</div>
+                        <strong id="uls_client_name" style="font-size: 14px; color: #0f172a;">-</strong>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600;">Pilih Asal Kedatangan (Lead Source) <span style="color: #ef4444;">*</span></label>
+                        <select id="uls_source_select" class="form-control" required>
+                            <option value="Chat WhatsApp">Chat WhatsApp</option>
+                            <option value="Instagram Ads / Medsos">Instagram Ads / Medsos</option>
+                            <option value="Website / Google Search">Website / Google Search</option>
+                            <option value="TikTok">TikTok</option>
+                            <option value="Datang Langsung (Walk-In)">Datang Langsung (Walk-In)</option>
+                            <option value="Rekomendasi Teman / Klien Lama">Rekomendasi Teman / Klien Lama</option>
+                            <option value="Pameran / Vendor Partner">Pameran / Vendor Partner</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--border-color);">
+                    <button type="button" class="btn btn-outline" onclick="closeUpdateLeadSourceModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btn_save_uls"><i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan</button>
                 </div>
             </form>
         </div>
@@ -2908,47 +3013,362 @@
 
                 // 3. Operations Tab
                 if (d.operations) {
-                    if (document.getElementById('stat_unpaid_receivables')) {
-                        document.getElementById('stat_unpaid_receivables').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(d.operations.total_receivables);
+                    const ops = d.operations;
+
+                    // Top Stat Cards
+                    if (document.getElementById('stat_ops_utilization')) {
+                        document.getElementById('stat_ops_utilization').innerText = ops.studio_utilization || '0%';
+                    }
+                    if (document.getElementById('stat_ops_utilization_desc')) {
+                        document.getElementById('stat_ops_utilization_desc').innerText = ops.studio_utilization_desc || '0 sesi terisi dari kuota';
                     }
 
-                    // Render Unpaid Clients
-                    const tbodyUnpaid = document.getElementById('tbody_unpaid_clients');
-                    if (tbodyUnpaid && Array.isArray(d.operations.unpaid_clients)) {
-                        if (d.operations.unpaid_clients.length === 0) {
-                            tbodyUnpaid.innerHTML = `<tr><td colspan="8" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Tidak ada tagihan klien yang belum lunas. Semua pembayaran telah selesai (lunas).</td></tr>`;
+                    if (document.getElementById('stat_ops_busiest_day')) {
+                        document.getElementById('stat_ops_busiest_day').innerText = (ops.busiest_day && ops.busiest_day.name) ? ops.busiest_day.name : '-';
+                    }
+                    if (document.getElementById('stat_ops_busiest_day_desc')) {
+                        if (ops.busiest_day && ops.busiest_day.name) {
+                            document.getElementById('stat_ops_busiest_day_desc').innerText = `${ops.busiest_day.sessions} Acara (${ops.busiest_day.occupancy_pct}% dari jadwal terisi)`;
                         } else {
-                            tbodyUnpaid.innerHTML = d.operations.unpaid_clients.map(u => `
+                            document.getElementById('stat_ops_busiest_day_desc').innerText = 'Belum ada transaksi booking tercatat';
+                        }
+                    }
+
+                    if (document.getElementById('stat_unpaid_receivables')) {
+                        document.getElementById('stat_unpaid_receivables').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(ops.total_receivables || 0);
+                    }
+                    if (document.getElementById('stat_unpaid_receivables_desc')) {
+                        const unpaidCount = Array.isArray(ops.unpaid_clients) ? ops.unpaid_clients.length : 0;
+                        document.getElementById('stat_unpaid_receivables_desc').innerText = `${unpaidCount} Klien memiliki sisa pembayaran`;
+                    }
+
+                    if (document.getElementById('stat_ops_top_lead_source')) {
+                        document.getElementById('stat_ops_top_lead_source').innerText = (ops.top_lead_source && ops.top_lead_source.channel) ? ops.top_lead_source.channel : '-';
+                    }
+                    if (document.getElementById('stat_ops_top_lead_source_desc')) {
+                        if (ops.top_lead_source && ops.top_lead_source.channel) {
+                            document.getElementById('stat_ops_top_lead_source_desc').innerText = `Menyumbang ${ops.top_lead_source.share_pct}% booking (${ops.top_lead_source.closing} closing)`;
+                        } else {
+                            document.getElementById('stat_ops_top_lead_source_desc').innerText = 'Belum ada data sumber klien';
+                        }
+                    }
+
+                    // Cash Flow Overview
+                    if (document.getElementById('cf_gross_revenue')) {
+                        document.getElementById('cf_gross_revenue').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(ops.gross_revenue || 0);
+                    }
+                    if (document.getElementById('cf_cash_inflow')) {
+                        document.getElementById('cf_cash_inflow').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(ops.cash_inflow || 0);
+                    }
+                    if (document.getElementById('cf_total_outflow')) {
+                        document.getElementById('cf_total_outflow').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(ops.total_outflow || 0);
+                    }
+                    if (document.getElementById('cf_net_cash_flow')) {
+                        const net = ops.net_cash_flow || 0;
+                        const el = document.getElementById('cf_net_cash_flow');
+                        el.innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(net);
+                        el.style.color = net >= 0 ? '#15803d' : '#dc2626';
+                    }
+
+                    // Render Busiest Days (Senin - Minggu)
+                    const containerDays = document.getElementById('container_busiest_days');
+                    if (containerDays && Array.isArray(ops.day_distribution)) {
+                        const totalDaysSessions = ops.day_distribution.reduce((acc, d) => acc + d.count, 0);
+                        if (totalDaysSessions === 0) {
+                            containerDays.innerHTML = `<div style="padding: 12px; background: #f8fafc; border-radius: 8px; color: var(--text-muted); font-size: 12px; text-align: center;"><i class="fa-regular fa-calendar-xmark" style="margin-right: 6px;"></i> Belum ada booking untuk menghitung beban hari studio.</div>`;
+                        } else {
+                            containerDays.innerHTML = ops.day_distribution.map(item => {
+                                let barBg = '#94a3b8';
+                                let statusTag = 'Sepi';
+                                if (item.is_busiest) {
+                                    barBg = '#10b981';
+                                    statusTag = 'Paling Sibuk';
+                                } else if (item.pct >= 30) {
+                                    barBg = '#3b82f6';
+                                    statusTag = 'Ramai';
+                                } else if (item.pct > 0) {
+                                    barBg = '#f59e0b';
+                                    statusTag = 'Normal';
+                                }
+                                return `
+                                    <div style="margin-bottom: 10px;">
+                                        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
+                                            <span><strong>${item.day}</strong> <span style="font-size: 11px; color: #64748b;">(${item.count} Sesi)</span></span>
+                                            <strong style="color: ${barBg};">${item.pct}% (${statusTag})</strong>
+                                        </div>
+                                        <div style="height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden;">
+                                            <div style="width: ${Math.max(item.pct, item.count > 0 ? 5 : 0)}%; height: 100%; background: ${barBg}; border-radius: 4px; transition: width 0.3s;"></div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('');
+                        }
+                    }
+
+                    // Render Busiest Slots (Pagi, Siang, Sore, Malam)
+                    const containerSlots = document.getElementById('container_busiest_slots');
+                    if (containerSlots && Array.isArray(ops.slot_distribution)) {
+                        const totalSlotSessions = ops.slot_distribution.reduce((acc, s) => acc + s.count, 0);
+                        if (totalSlotSessions === 0) {
+                            containerSlots.innerHTML = `<div style="padding: 12px; background: #f8fafc; border-radius: 8px; color: var(--text-muted); font-size: 12px; text-align: center;"><i class="fa-regular fa-clock" style="margin-right: 6px;"></i> Belum ada waktu sesi yang tercatat.</div>`;
+                        } else {
+                            containerSlots.innerHTML = ops.slot_distribution.map(item => {
+                                let slotColor = item.is_busiest ? '#10b981' : (item.pct > 0 ? '#6366f1' : '#cbd5e1');
+                                return `
+                                    <div style="margin-bottom: 8px;">
+                                        <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px;">
+                                            <span>${item.slot}</span>
+                                            <strong style="color: ${slotColor};">${item.count} Sesi (${item.pct}%)</strong>
+                                        </div>
+                                        <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
+                                            <div style="width: ${Math.max(item.pct, item.count > 0 ? 5 : 0)}%; height: 100%; background: ${slotColor}; border-radius: 3px; transition: width 0.3s;"></div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('');
+                        }
+                    }
+
+                    // Tips Penjadwalan Otomatis
+                    const containerTips = document.getElementById('container_busiest_tips');
+                    if (containerTips) {
+                        if (ops.busiest_day && ops.busiest_day.name) {
+                            containerTips.innerHTML = `
+                                <div style="font-size: 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; color: #92400e; margin-top: 10px;">
+                                    <i class="fa-solid fa-lightbulb" style="color: #f59e0b; margin-right: 6px;"></i>
+                                    <strong>Tips Penjadwalan:</strong> Hari <strong>${ops.busiest_day.name}</strong> adalah jadwal terpadat studio. Pastikan kru disiapkan maksimal dan tawarkan promo khusus untuk mengalihkan pemesanan ke hari lain yang sepi.
+                                </div>
+                            `;
+                        } else {
+                            containerTips.innerHTML = '';
+                        }
+                    }
+
+                    // Render Lead Sources Table
+                    const tbodyLeads = document.getElementById('tbody_lead_sources');
+                    if (tbodyLeads && Array.isArray(ops.lead_sources)) {
+                        if (ops.lead_sources.length === 0) {
+                            tbodyLeads.innerHTML = `<tr><td colspan="5" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;"><i class="fa-solid fa-bullhorn" style="font-size: 20px; opacity: 0.35; margin-bottom: 6px; display: block;"></i>Belum ada data asal kedatangan klien. Sumber klien akan otomatis tercatat saat menambah booking baru atau klik "Ubah Asal" pada daftar piutang.</td></tr>`;
+                        } else {
+                            tbodyLeads.innerHTML = ops.lead_sources.map(ls => `
                                 <tr>
-                                    <td><strong>${u.client_name}</strong></td>
-                                    <td>${u.event_date}</td>
-                                    <td>${u.package_name}</td>
-                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
-                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}</td>
-                                    <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
-                                    <td>H-1 Acara</td>
-                                    <td><button class="btn btn-outline" style="padding: 4px 10px; font-size: 11px;" onclick="window.open('https://wa.me/${u.client_phone ? u.client_phone.replace(/[^0-9]/g, '') : ''}?text=Halo%20${encodeURIComponent(u.client_name)}%2C%20ini%20reminder%20pelunasan%20sisa%20tagihan%20booking%20sebesar%20Rp%20${new Intl.NumberFormat('id-ID').format(u.remaining)}%20ya.')"><i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> Kirim Tagihan WA</button></td>
+                                    <td><strong>${ls.channel}</strong></td>
+                                    <td style="text-align: center;">${ls.leads} Klien</td>
+                                    <td style="text-align: center;"><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${ls.closing}</span></td>
+                                    <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(ls.revenue)}</td>
+                                    <td style="text-align: center;"><span class="badge" style="background:#f1f5f9; color:#475569; font-weight:700;">${ls.share_pct}%</span></td>
                                 </tr>
                             `).join('');
                         }
                     }
 
-                    // Render Lead Sources
-                    const tbodyLeads = document.getElementById('tbody_lead_sources');
-                    if (tbodyLeads && Array.isArray(d.operations.lead_sources)) {
-                        tbodyLeads.innerHTML = d.operations.lead_sources.map(ls => `
-                            <tr>
-                                <td><strong>${ls.channel}</strong></td>
-                                <td style="text-align: center;">${ls.leads}</td>
-                                <td style="text-align: center;"><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${ls.closing}</span></td>
-                                <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(ls.revenue)}</td>
-                            </tr>
-                        `).join('');
+                    // Render Unpaid Clients (Sisa Tagihan / Piutang)
+                    const tbodyUnpaid = document.getElementById('tbody_unpaid_clients');
+                    if (tbodyUnpaid && Array.isArray(ops.unpaid_clients)) {
+                        if (ops.unpaid_clients.length === 0) {
+                            tbodyUnpaid.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;"><i class="fa-solid fa-circle-check" style="font-size: 24px; color: #10b981; margin-bottom: 6px; display: block;"></i>Tidak ada sisa tagihan klien yang tertunda. Seluruh pembayaran acara telah lunas (100%).</td></tr>`;
+                        } else {
+                            tbodyUnpaid.innerHTML = ops.unpaid_clients.map(u => {
+                                let badgeDueColor = '#f59e0b';
+                                let badgeDueBg = '#fffbeb';
+                                if (u.is_overdue) {
+                                    badgeDueColor = '#dc2626';
+                                    badgeDueBg = '#fef2f2';
+                                } else if (u.days_diff <= 2) {
+                                    badgeDueColor = '#d97706';
+                                    badgeDueBg = '#fef3c7';
+                                }
+
+                                const safeClient = (u.client_name || '').replace(/'/g, "\\'");
+                                const safeSource = (u.lead_source || '').replace(/'/g, "\\'");
+                                const phoneNum = (u.client_phone || '').replace(/[^0-9]/g, '');
+                                const waMsg = `Halo Kak ${encodeURIComponent(u.client_name)}, kami dari Studio Foto Penapict menginfokan sisa tagihan untuk acara tanggal ${encodeURIComponent(u.event_date)} sebesar Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}. Mohon konfirmasi pelunasan sebelum acara dimulai. Terima kasih!`;
+
+                                return `
+                                    <tr>
+                                        <td><strong>${u.client_name}</strong></td>
+                                        <td>${u.event_date}</td>
+                                        <td><span class="badge" style="background:#f1f5f9; color:#334155; font-size:11px;">${u.package_name}</span></td>
+                                        <td>
+                                            <span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:11px; cursor: pointer;" onclick="openUpdateLeadSourceModal(${u.id}, '${safeClient}', '${safeSource}')" title="Klik untuk ubah asal channel">
+                                                <i class="fa-solid fa-tag" style="margin-right: 3px;"></i>${u.lead_source || 'Belum diisi'}
+                                            </span>
+                                        </td>
+                                        <td style="font-weight: 600;">Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
+                                        <td style="color: #10b981; font-weight: 600;">Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}</td>
+                                        <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
+                                        <td>
+                                            <span class="badge" style="background:${badgeDueBg}; color:${badgeDueColor}; font-weight:700; font-size:11px;">
+                                                ${u.due_status}
+                                            </span>
+                                        </td>
+                                        <td style="text-align: center; white-space: nowrap;">
+                                            <div style="display: inline-flex; gap: 4px;">
+                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #15803d; border-color: #86efac;" onclick="window.open('https://wa.me/${phoneNum}?text=${waMsg}', '_blank')" title="Kirim Reminder WA">
+                                                    <i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> WA
+                                                </button>
+                                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" onclick="settleClientPayment(${u.id}, '${safeClient}')" title="Catat Pelunasan Tagihan Sekarang">
+                                                    <i class="fa-solid fa-check"></i> Lunasi
+                                                </button>
+                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px;" onclick="openUpdateLeadSourceModal(${u.id}, '${safeClient}', '${safeSource}')" title="Ubah Asal Klien">
+                                                    <i class="fa-solid fa-pen" style="color: #6366f1;"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('');
+                        }
                     }
                 }
 
             } catch (e) {
                 console.error("Gagal load analytics data:", e);
+            }
+        }
+
+        // ================= OPERATIONAL SETTINGS & CRUD =================
+        let currentOpsSetting = null;
+
+        async function openOpsSettingsModal() {
+            try {
+                const res = await fetch('/api/finance/operations/settings');
+                const json = await res.json();
+                if (json.success && json.data) {
+                    currentOpsSetting = json.data;
+                    document.getElementById('ops_daily_quota').value = json.data.daily_quota_sessions || 5;
+                    document.getElementById('ops_open_hour').value = json.data.open_hour || '08:00';
+                    document.getElementById('ops_close_hour').value = json.data.close_hour || '21:00';
+                    document.getElementById('ops_slot_duration').value = json.data.slot_duration_hours || 2;
+                    document.getElementById('ops_notes').value = json.data.notes || '';
+                }
+            } catch(e) {
+                console.warn('Gagal load ops settings:', e);
+            }
+            const modal = document.getElementById('opsSettingsModal');
+            modal.style.display = 'flex';
+            modal.style.alignItems = 'center';
+            modal.style.justifyContent = 'center';
+        }
+
+        function closeOpsSettingsModal() {
+            document.getElementById('opsSettingsModal').style.display = 'none';
+        }
+
+        async function saveOpsSettings(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn_save_ops_settings');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+
+            const payload = {
+                daily_quota_sessions: parseInt(document.getElementById('ops_daily_quota').value, 10),
+                open_hour: document.getElementById('ops_open_hour').value,
+                close_hour: document.getElementById('ops_close_hour').value,
+                slot_duration_hours: parseInt(document.getElementById('ops_slot_duration').value, 10),
+                notes: document.getElementById('ops_notes').value,
+            };
+
+            try {
+                const res = await fetch('/api/finance/operations/settings', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Pengaturan kuota & jam studio berhasil disimpan!', 'fa-check');
+                    closeOpsSettingsModal();
+                    loadAnalyticsData();
+                } else {
+                    showToast('Gagal menyimpan: ' + (json.message || 'Terjadi kesalahan'), 'fa-triangle-exclamation');
+                }
+            } catch(err) {
+                showToast('Gagal menghubungi server.', 'fa-triangle-exclamation');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan';
+            }
+        }
+
+        async function settleClientPayment(bookingId, clientName) {
+            if (!confirm(`Konfirmasi pelunasan sisa tagihan untuk klien "${clientName}"?\n\nStatus booking akan diubah menjadi "Lunas" dan sisa piutang menjadi Rp 0.`)) {
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/finance/operations/settle-payment/${bookingId}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast(`Sisa tagihan klien "${clientName}" berhasil dilunasi!`, 'fa-circle-check');
+                    loadAnalyticsData();
+                    if (typeof fetchBookingsFinance === 'function') fetchBookingsFinance();
+                } else {
+                    showToast('Gagal mencatat pelunasan: ' + (json.message || 'Terjadi kesalahan'), 'fa-triangle-exclamation');
+                }
+            } catch(e) {
+                showToast('Gagal menghubungi server.', 'fa-triangle-exclamation');
+            }
+        }
+
+        function openUpdateLeadSourceModal(bookingId, clientName, currentSource) {
+            document.getElementById('uls_booking_id').value = bookingId;
+            document.getElementById('uls_client_name').innerText = clientName;
+            if (currentSource) {
+                document.getElementById('uls_source_select').value = currentSource;
+            }
+            const modal = document.getElementById('updateLeadSourceModal');
+            modal.style.display = 'flex';
+            modal.style.alignItems = 'center';
+            modal.style.justifyContent = 'center';
+        }
+
+        function closeUpdateLeadSourceModal() {
+            document.getElementById('updateLeadSourceModal').style.display = 'none';
+        }
+
+        async function saveUpdateLeadSource(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btn_save_uls');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+
+            const payload = {
+                booking_id: document.getElementById('uls_booking_id').value,
+                lead_source: document.getElementById('uls_source_select').value
+            };
+
+            try {
+                const res = await fetch('/api/finance/operations/update-lead-source', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Asal kedatangan klien berhasil diperbarui!', 'fa-circle-check');
+                    closeUpdateLeadSourceModal();
+                    loadAnalyticsData();
+                } else {
+                    showToast('Gagal memperbarui: ' + (json.message || 'Terjadi kesalahan'), 'fa-triangle-exclamation');
+                }
+            } catch(err) {
+                showToast('Gagal menghubungi server.', 'fa-triangle-exclamation');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
             }
         }
 
