@@ -2853,9 +2853,10 @@
                             `).join('');
                         }
                     }
-                } catch(errTeam) {
-                    console.error("Gagal render Tab Tim:", errTeam);
                 }
+            } catch(errTeam) {
+                console.error("Gagal render Tab Tim:", errTeam);
+            }
 
                 // 2. Packages Tab
                 try {
@@ -3060,9 +3061,10 @@
                             containerTrends.innerHTML = peakHtml + lowHtml + chartHtml;
                         }
                     }
-                } catch(errPkg) {
-                    console.error("Gagal render Tab Paket:", errPkg);
                 }
+            } catch(errPkg) {
+                console.error("Gagal render Tab Paket:", errPkg);
+            }
 
                 // 3. Operations Tab
                 try {
@@ -3276,9 +3278,10 @@
                             }).join('');
                         }
                     }
-                } catch(errOps) {
-                    console.error("Gagal render Tab Operasional:", errOps);
                 }
+            } catch(errOps) {
+                console.error("Gagal render Tab Operasional:", errOps);
+            }
 
             } catch (e) {
                 console.error("Gagal load analytics data:", e);
