@@ -773,35 +773,39 @@
                 <div class="stat-card green">
                     <div class="stat-title">PAKET PALING LAKU</div>
                     <div class="stat-value" id="stat_pkg_most_popular" style="font-size: 18px;">-</div>
-                    <div class="stat-desc">Volume booking tertinggi dalam sistem</div>
+                    <div class="stat-desc" id="stat_pkg_most_popular_desc">Volume booking tertinggi dalam sistem</div>
                     <div class="stat-icon"><i class="fa-solid fa-trophy"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title">PAKET PALING UNTUNG</div>
                     <div class="stat-value" id="stat_pkg_most_profitable" style="font-size: 18px;">-</div>
-                    <div class="stat-desc">Margin keuntungan &amp; laba bersih tertinggi</div>
+                    <div class="stat-desc" id="stat_pkg_most_profitable_desc">Margin keuntungan &amp; laba bersih tertinggi</div>
                     <div class="stat-icon"><i class="fa-solid fa-chart-line"></i></div>
                 </div>
                 <div class="stat-card red">
                     <div class="stat-title">PAKET KURANG LAKU</div>
                     <div class="stat-value" id="stat_pkg_least_popular" style="font-size: 18px;">-</div>
-                    <div class="stat-desc">Peminat rendah (Evaluasi harga / jadikan bonus)</div>
+                    <div class="stat-desc" id="stat_pkg_least_popular_desc">Peminat rendah (Evaluasi harga / jadikan bonus)</div>
                     <div class="stat-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-title">ADD-ON TERLARIS</div>
-                    <div class="stat-value" id="stat_pkg_top_addon" style="font-size: 18px;">Drone Aerial 4K</div>
-                    <div class="stat-desc">24 Klien memilih add-on ini (+Rp 28.8jt)</div>
-                    <div class="stat-icon"><i class="fa-solid fa-helicopter"></i></div>
+                    <div class="stat-value" id="stat_pkg_top_addon" style="font-size: 18px;">-</div>
+                    <div class="stat-desc" id="stat_pkg_top_addon_desc">Produk tambahan paling sering dipesan klien</div>
+                    <div class="stat-icon"><i class="fa-solid fa-layer-group"></i></div>
                 </div>
             </div>
 
             <!-- Tabel Analisis Performa Paket -->
             <div class="content-section">
-                <div class="section-header">
+                <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
                     <div class="section-title">
-                        <h3>Analisis Penjualan &amp; Margin Keuntungan Tiap Paket</h3>
-                        <p>Evaluasi paket terlaris, paling menguntungkan, dan paket yang butuh perbaikan harga</p>
+                        <h3>Analisis Penjualan &amp; Rincian Modal (HPP) Tiap Paket</h3>
+                        <p>Evaluasi paket terlaris, paling menguntungkan, dan rincian biaya langsung (cetak, bingkai, album, honor kru)</p>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn btn-primary" onclick="openPackageModal()"><i class="fa-solid fa-plus"></i> + Tambah Paket &amp; HPP</button>
+                        <button class="btn btn-outline" onclick="openAddonModal()"><i class="fa-solid fa-layer-group"></i> + Tambah Add-On</button>
                     </div>
                 </div>
                 <div class="table-responsive">
@@ -811,12 +815,14 @@
                                 <th>Nama Paket Foto</th>
                                 <th>Kategori</th>
                                 <th>Harga Jual</th>
+                                <th>Rincian Modal HPP</th>
+                                <th>Total HPP</th>
                                 <th style="text-align: center;">Jumlah Terjual</th>
                                 <th>Total Omset</th>
-                                <th>Rata-rata HPP</th>
                                 <th>Profit Bersih</th>
                                 <th>Margin %</th>
                                 <th>Evaluasi &amp; Rekomendasi</th>
+                                <th style="text-align: center;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="tbody_packages_list">
@@ -828,45 +834,28 @@
             <!-- Produk Tambahan & Tren Musiman -->
             <div class="grid-two-equal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
                 <div class="content-section" style="margin-bottom: 0;">
-                    <div class="section-title" style="margin-bottom: 16px;">
-                        <h3>Produk Tambahan (Add-On) Terlaris</h3>
-                        <p>Penghasil keuntungan tambahan di luar paket dasar</p>
+                    <div class="section-header" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+                        <div class="section-title">
+                            <h3>Produk Tambahan (Add-On) Terlaris</h3>
+                            <p>Penghasil keuntungan tambahan di luar paket dasar (cetak, bingkai, album, dll)</p>
+                        </div>
+                        <button class="btn btn-outline" style="font-size: 12px; padding: 6px 12px;" onclick="openAddonModal()"><i class="fa-solid fa-plus"></i> + Tambah Add-On</button>
                     </div>
                     <div class="table-responsive">
                         <table class="data-table">
                             <thead>
                                 <tr>
                                     <th>Item Add-On</th>
+                                    <th>Kategori</th>
                                     <th>Harga Satuan</th>
+                                    <th>Modal HPP</th>
                                     <th style="text-align: center;">Terjual</th>
                                     <th>Total Revenue</th>
+                                    <th>Profit</th>
+                                    <th style="text-align: center;">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="tbody_addons_list">
-                                <tr>
-                                    <td><strong>Drone Aerial 4K</strong></td>
-                                    <td>Rp 1.200.000</td>
-                                    <td style="text-align: center;"><strong>24x</strong></td>
-                                    <td style="color:#10b981; font-weight:700;">Rp 28.800.000</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Cetak Canvas Jumbo 60x90</strong></td>
-                                    <td>Rp 750.000</td>
-                                    <td style="text-align: center;"><strong>19x</strong></td>
-                                    <td style="color:#10b981; font-weight:700;">Rp 14.250.000</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Extra Kru Fotografer</strong></td>
-                                    <td>Rp 800.000</td>
-                                    <td style="text-align: center;"><strong>14x</strong></td>
-                                    <td style="color:#10b981; font-weight:700;">Rp 11.200.000</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>Photobooth Unlimited 3 Jam</strong></td>
-                                    <td>Rp 2.500.000</td>
-                                    <td style="text-align: center;"><strong>8x</strong></td>
-                                    <td style="color:#10b981; font-weight:700;">Rp 20.000.000</td>
-                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -875,21 +864,9 @@
                 <div class="content-section" style="margin-bottom: 0;">
                     <div class="section-title" style="margin-bottom: 16px;">
                         <h3>Tren Penjualan &amp; Pola Musiman</h3>
-                        <p>Antisipasi periode ramai (peak) vs periode sepi (low)</p>
+                        <p>Antisipasi periode ramai (peak) vs periode sepi (low) dihitung dinamis dari tanggal acara booking</p>
                     </div>
-                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                            <strong style="color: #15803d;"><i class="fa-solid fa-fire"></i> PEAK SEASON (Juli, September, Desember)</strong>
-                            <span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">Penuh 95%</span>
-                        </div>
-                        <p style="font-size: 12px; color: #475569; margin: 0;">Musim pernikahan &amp; liburan akhir tahun. Saran: Tambah kru freelance cadangan dan naikkan tarif paket weekend.</p>
-                    </div>
-                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                            <strong style="color: #b45309;"><i class="fa-solid fa-cloud-sun"></i> LOW SEASON (Februari, Maret / Bulan Puasa)</strong>
-                            <span class="badge" style="background:#fef3c7; color:#b45309; font-weight:700;">Pemanfaatan 40%</span>
-                        </div>
-                        <p style="font-size: 12px; color: #475569; margin: 0;">Pernikahan berkurang. Saran: Luncurkan paket Maternity, Newborn, Family Ramadan, dan promo booking lebih awal (Early Bird).</p>
+                    <div id="container_seasonal_trends">
                     </div>
                 </div>
             </div>
@@ -1504,6 +1481,178 @@
                     <i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- Master Paket Foto & Rincian Modal (HPP) Modal -->
+    <div class="modal-overlay" id="packageModal" style="display: none; align-items: center; justify-content: center; z-index: 1060;">
+        <div class="modal-content" style="max-width: 680px; width: 95%; max-height: 90vh; overflow-y: auto; background: white; border-radius: 12px; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+                <div>
+                    <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 4px; color: #0f172a;" id="packageModalTitle">
+                        <i class="fa-solid fa-camera-retro" style="color: #6366f1; margin-right: 6px;"></i> Tambah Paket Foto &amp; Rincian HPP
+                    </h2>
+                    <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Rincian biaya langsung (modal cetak, bingkai, album, honor kru) untuk mengukur profit bersih &amp; margin.</p>
+                </div>
+                <button type="button" onclick="closePackageModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="formPackage" onsubmit="savePackage(event)">
+                <input type="hidden" id="pkg_id">
+                
+                <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 14px;">
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Nama Paket Foto <span style="color:#ef4444;">*</span></label>
+                        <input type="text" id="pkg_name" class="form-control" placeholder="Contoh: Wedding Diamond 1 Day, Prewed Exclusive" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Kategori <span style="color:#ef4444;">*</span></label>
+                        <select id="pkg_category" class="form-control" required>
+                            <option value="Wedding">Wedding</option>
+                            <option value="Prewedding">Prewedding</option>
+                            <option value="Wisuda">Wisuda</option>
+                            <option value="Studio">Studio</option>
+                            <option value="Event / Personal">Event / Personal</option>
+                            <option value="Produk & Komersial">Produk &amp; Komersial</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Harga Jual Paket (Rp) <span style="color:#ef4444;">*</span></label>
+                        <input type="number" id="pkg_price" class="form-control" placeholder="0" min="0" oninput="calcPackageHppPreview()" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Status Penawaran</label>
+                        <select id="pkg_status" class="form-control">
+                            <option value="aktif">Aktif Ditawarkan</option>
+                            <option value="nonaktif">Nonaktif / Diarsipkan</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Fieldset Hitungan HPP Langsung -->
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; margin-bottom: 16px;">
+                    <div style="font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                        <i class="fa-solid fa-calculator" style="color: #0284c7;"></i> Rincian Biaya Modal Langsung (HPP per Sesi)
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 12px; color: #475569;">1. Modal Cetak Foto (Lab)</label>
+                            <input type="number" id="pkg_cost_cetak" class="form-control" placeholder="0" min="0" value="0" oninput="calcPackageHppPreview()">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 12px; color: #475569;">2. Modal Bingkai / Pigura Premium</label>
+                            <input type="number" id="pkg_cost_bingkai" class="form-control" placeholder="0" min="0" value="0" oninput="calcPackageHppPreview()">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 12px; color: #475569;">3. Modal Cetak Album &amp; Box</label>
+                            <input type="number" id="pkg_cost_album" class="form-control" placeholder="0" min="0" value="0" oninput="calcPackageHppPreview()">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" style="font-size: 12px; color: #475569;">4. Honor Kru Sesi (Foto, Video, Kru)</label>
+                            <input type="number" id="pkg_cost_kru" class="form-control" placeholder="0" min="0" value="0" oninput="calcPackageHppPreview()">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label" style="font-size: 12px; color: #475569;">5. Modal Operasional Lainnya (Transport/Properti/Flashdisk)</label>
+                        <input type="number" id="pkg_cost_lainnya" class="form-control" placeholder="0" min="0" value="0" oninput="calcPackageHppPreview()">
+                    </div>
+                </div>
+
+                <!-- Live Summary Kalkulasi -->
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; margin-bottom: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; text-align: center;">
+                    <div>
+                        <div style="font-size: 11px; color: #166534; font-weight: 600;">TOTAL MODAL (HPP)</div>
+                        <div style="font-size: 15px; font-weight: 800; color: #d97706;" id="preview_pkg_hpp">Rp 0</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 11px; color: #166534; font-weight: 600;">ESTIMASI LABA BERSIH</div>
+                        <div style="font-size: 15px; font-weight: 800; color: #15803d;" id="preview_pkg_profit">Rp 0</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 11px; color: #166534; font-weight: 600;">MARGIN KEUNTUNGAN</div>
+                        <div style="font-size: 15px; font-weight: 800; color: #0284c7;" id="preview_pkg_margin">0%</div>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 18px;">
+                    <label class="form-label" style="font-size: 12px; color: #475569;">Keterangan / Fasilitas Paket</label>
+                    <textarea id="pkg_description" class="form-control" rows="2" placeholder="Contoh: 2 Fotografer, 1 Videografer, 1 Album 20x30, 2 Bingkai 16R, Flashdisk file master..."></textarea>
+                </div>
+
+                <div style="display: flex; gap: 10px; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+                    <button type="button" class="btn btn-outline" onclick="closePackageModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btnSavePackage"><i class="fa-regular fa-floppy-disk"></i> Simpan Paket &amp; HPP</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Tambah / Edit Add-On -->
+    <div class="modal-overlay" id="addonModal" style="display: none; align-items: center; justify-content: center; z-index: 1060;">
+        <div class="modal-content" style="max-width: 520px; width: 95%; max-height: 90vh; overflow-y: auto; background: white; border-radius: 12px; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+                <div>
+                    <h2 style="font-size: 18px; font-weight: 700; margin: 0 0 4px; color: #0f172a;" id="addonModalTitle">
+                        <i class="fa-solid fa-layer-group" style="color: #6366f1; margin-right: 6px;"></i> Tambah Produk Tambahan (Add-On)
+                    </h2>
+                    <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Item ekstra penambah omset (cetak foto, pigura, photobook, drone, dll).</p>
+                </div>
+                <button type="button" onclick="closeAddonModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <form id="formAddon" onsubmit="saveAddon(event)">
+                <input type="hidden" id="addon_id">
+                
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label" style="font-weight: 600; font-size: 13px;">Nama Item Add-On <span style="color:#ef4444;">*</span></label>
+                    <input type="text" id="addon_name" class="form-control" placeholder="Contoh: Cetak Canvas Jumbo 60x90, Drone 4K" required>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label" style="font-weight: 600; font-size: 13px;">Kategori Add-On</label>
+                    <select id="addon_category" class="form-control">
+                        <option value="Cetak Foto">Cetak Foto</option>
+                        <option value="Bingkai / Pigura">Bingkai / Pigura</option>
+                        <option value="Cetak Album & Buku">Cetak Album &amp; Buku</option>
+                        <option value="Kru & Peralatan">Kru &amp; Peralatan</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Harga Jual Satuan (Rp) <span style="color:#ef4444;">*</span></label>
+                        <input type="number" id="addon_price" class="form-control" placeholder="0" min="0" oninput="calcAddonProfitPreview()" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Modal HPP Satuan (Rp) <span style="color:#ef4444;">*</span></label>
+                        <input type="number" id="addon_hpp_amount" class="form-control" placeholder="0" min="0" oninput="calcAddonProfitPreview()" required>
+                    </div>
+                </div>
+
+                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12px; color: #475569; font-weight: 600;">Estimasi Laba per Item:</span>
+                    <strong style="color: #10b981; font-size: 14px;" id="preview_addon_profit">Rp 0</strong>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 18px;">
+                    <label class="form-label" style="font-size: 12px; color: #475569;">Keterangan Tambahan</label>
+                    <textarea id="addon_description" class="form-control" rows="2" placeholder="Contoh: Vendor Lab Warna Jaya, termasuk packaging kotak kayu..."></textarea>
+                </div>
+
+                <div style="display: flex; gap: 10px; justify-content: flex-end; border-top: 1px solid #e2e8f0; padding-top: 14px;">
+                    <button type="button" class="btn btn-outline" onclick="closeAddonModal()">Batal</button>
+                    <button type="submit" class="btn btn-primary" id="btnSaveAddon"><i class="fa-regular fa-floppy-disk"></i> Simpan Add-On</button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -2555,35 +2704,204 @@
 
                 // 2. Packages Tab
                 if (d.packages) {
-                    if (d.packages.most_popular && document.getElementById('stat_pkg_most_popular')) {
-                        document.getElementById('stat_pkg_most_popular').innerText = d.packages.most_popular.name;
-                    }
-                    if (d.packages.most_profitable && document.getElementById('stat_pkg_most_profitable')) {
-                        document.getElementById('stat_pkg_most_profitable').innerText = d.packages.most_profitable.name;
-                    }
-                    if (d.packages.least_popular && document.getElementById('stat_pkg_least_popular')) {
-                        document.getElementById('stat_pkg_least_popular').innerText = d.packages.least_popular.name;
+                    const elMostPop = document.getElementById('stat_pkg_most_popular');
+                    const elMostPopDesc = document.getElementById('stat_pkg_most_popular_desc');
+                    if (elMostPop) {
+                        if (d.packages.most_popular && d.packages.most_popular.sold > 0) {
+                            elMostPop.innerText = d.packages.most_popular.name;
+                            if (elMostPopDesc) elMostPopDesc.innerText = `${d.packages.most_popular.sold}x Terjual (Omset: Rp ${new Intl.NumberFormat('id-ID').format(d.packages.most_popular.omset)})`;
+                        } else {
+                            elMostPop.innerText = '-';
+                            if (elMostPopDesc) elMostPopDesc.innerText = 'Belum ada transaksi booking tercatat';
+                        }
                     }
 
-                    // Render Packages List
+                    const elMostProf = document.getElementById('stat_pkg_most_profitable');
+                    const elMostProfDesc = document.getElementById('stat_pkg_most_profitable_desc');
+                    if (elMostProf) {
+                        if (d.packages.most_profitable && (d.packages.most_profitable.profit > 0 || d.packages.most_profitable.margin > 0)) {
+                            elMostProf.innerText = d.packages.most_profitable.name;
+                            if (elMostProfDesc) elMostProfDesc.innerText = `Margin ${d.packages.most_profitable.margin}% (Laba: Rp ${new Intl.NumberFormat('id-ID').format(d.packages.most_profitable.profit)})`;
+                        } else {
+                            elMostProf.innerText = '-';
+                            if (elMostProfDesc) elMostProfDesc.innerText = 'Belum ada data profit paket';
+                        }
+                    }
+
+                    const elLeastPop = document.getElementById('stat_pkg_least_popular');
+                    const elLeastPopDesc = document.getElementById('stat_pkg_least_popular_desc');
+                    if (elLeastPop) {
+                        if (d.packages.least_popular) {
+                            elLeastPop.innerText = d.packages.least_popular.name;
+                            if (elLeastPopDesc) elLeastPopDesc.innerText = `${d.packages.least_popular.sold}x Terjual (Evaluasi harga / jadikan bonus)`;
+                        } else {
+                            elLeastPop.innerText = '-';
+                            if (elLeastPopDesc) elLeastPopDesc.innerText = 'Belum ada paket yang terdaftar';
+                        }
+                    }
+
+                    const elTopAddon = document.getElementById('stat_pkg_top_addon');
+                    const elTopAddonDesc = document.getElementById('stat_pkg_top_addon_desc');
+                    if (elTopAddon) {
+                        if (d.packages.top_addon && d.packages.top_addon.sold > 0) {
+                            elTopAddon.innerText = d.packages.top_addon.item;
+                            if (elTopAddonDesc) elTopAddonDesc.innerText = `${d.packages.top_addon.sold} Klien memilih add-on ini (+Rp ${new Intl.NumberFormat('id-ID').format(d.packages.top_addon.revenue)})`;
+                        } else {
+                            elTopAddon.innerText = '-';
+                            if (elTopAddonDesc) elTopAddonDesc.innerText = 'Belum ada add-on yang dipesan';
+                        }
+                    }
+
+                    // Render Packages List Table
                     const tbodyPkgs = document.getElementById('tbody_packages_list');
                     if (tbodyPkgs && Array.isArray(d.packages.list)) {
                         if (d.packages.list.length === 0) {
-                            tbodyPkgs.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Belum ada data booking untuk analisis paket.</td></tr>`;
+                            tbodyPkgs.innerHTML = `<tr><td colspan="11" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;">Belum ada master paket foto. Klik <strong>"+ Tambah Paket & HPP"</strong> untuk mendaftarkan paket dan rincian biaya modalnya.</td></tr>`;
                         } else {
-                            tbodyPkgs.innerHTML = d.packages.list.map(p => `
+                            tbodyPkgs.innerHTML = d.packages.list.map(p => {
+                                const jsonStr = encodeURIComponent(JSON.stringify(p));
+                                let badgeMargin = 'background:#dcfce7; color:#15803d;';
+                                if (p.margin < 30) badgeMargin = 'background:#fee2e2; color:#dc2626;';
+                                else if (p.margin < 50) badgeMargin = 'background:#fef3c7; color:#b45309;';
+
+                                let evalHtml = '';
+                                if (p.sold === 0) {
+                                    evalHtml = `<span class="badge" style="background:#fee2e2; color:#dc2626; font-size:10px;"><i class="fa-solid fa-triangle-exclamation"></i> Belum Ada Peminat (0 Order)</span><div style="font-size:10px; color:#64748b; margin-top:2px;">Saran: Beri promo launching / perbaiki harga</div>`;
+                                } else if (p.margin >= 60) {
+                                    evalHtml = `<span class="badge" style="background:#dcfce7; color:#15803d; font-size:10px;"><i class="fa-solid fa-circle-check"></i> Margin Sehat (High Profit)</span><div style="font-size:10px; color:#15803d; margin-top:2px;">Paket sangat menguntungkan</div>`;
+                                } else if (p.margin < 35) {
+                                    evalHtml = `<span class="badge" style="background:#fef3c7; color:#b45309; font-size:10px;"><i class="fa-solid fa-arrow-trend-down"></i> Margin Tipis (<35%)</span><div style="font-size:10px; color:#64748b; margin-top:2px;">Saran: Nego vendor atau naikkan harga</div>`;
+                                } else {
+                                    evalHtml = `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:10px;"><i class="fa-solid fa-thumbs-up"></i> Performa Standar</span>`;
+                                }
+
+                                const actionBtn = p.id ? `
+                                    <div style="display:flex; gap:4px; justify-content:center;">
+                                        <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px;" title="Edit Paket" onclick="editPackage('${jsonStr}')"><i class="fa-solid fa-pen"></i></button>
+                                        <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; color:#ef4444; border-color:#fca5a5;" title="Hapus Paket" onclick="deletePackage(${p.id})"><i class="fa-solid fa-trash"></i></button>
+                                    </div>
+                                ` : `<span style="font-size:10px; color:var(--text-muted);">-</span>`;
+
+                                return `
                                 <tr>
                                     <td><strong>${p.name}</strong></td>
-                                    <td>${p.category}</td>
-                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(p.price)}</td>
-                                    <td style="text-align: center;"><strong>${p.sold}</strong></td>
+                                    <td><span class="badge" style="background:#f1f5f9; color:#334155;">${p.category}</span></td>
+                                    <td style="font-weight:600;">Rp ${new Intl.NumberFormat('id-ID').format(p.price)}</td>
+                                    <td style="font-size: 11px; color: #475569; line-height: 1.4;">
+                                        <div>• Cetak: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_cetak || 0)}</div>
+                                        <div>• Bingkai: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_bingkai || 0)}</div>
+                                        <div>• Album: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_album || 0)}</div>
+                                        <div>• Kru: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_kru || 0)}</div>
+                                    </td>
+                                    <td style="font-weight:700; color:#d97706;">Rp ${new Intl.NumberFormat('id-ID').format(p.hpp)}</td>
+                                    <td style="text-align: center;"><span class="badge" style="background:#f8fafc; border:1px solid #e2e8f0; font-weight:700;">${p.sold}x</span></td>
                                     <td>Rp ${new Intl.NumberFormat('id-ID').format(p.omset)}</td>
-                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(p.hpp)}</td>
                                     <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(p.profit)}</td>
-                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${p.margin}%</span></td>
-                                    <td><span style="font-size: 11px; color:#15803d;"><i class="fa-solid fa-circle-check"></i> ${p.margin > 60 ? 'Margin Sehat' : 'Evaluasi Biaya'}</span></td>
+                                    <td><span class="badge" style="${badgeMargin}; font-weight:700;">${p.margin}%</span></td>
+                                    <td>${evalHtml}</td>
+                                    <td style="text-align:center;">${actionBtn}</td>
                                 </tr>
-                            `).join('');
+                                `;
+                            }).join('');
+                        }
+                    }
+
+                    // Render Add-Ons Table
+                    const tbodyAddons = document.getElementById('tbody_addons_list');
+                    if (tbodyAddons && Array.isArray(d.packages.addons)) {
+                        if (d.packages.addons.length === 0) {
+                            tbodyAddons.innerHTML = `<tr><td colspan="8" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 20px;">Belum ada data produk tambahan (Add-On). Klik <strong>"+ Tambah Add-On"</strong> untuk menambahkan.</td></tr>`;
+                        } else {
+                            tbodyAddons.innerHTML = d.packages.addons.map(a => {
+                                const jsonStr = encodeURIComponent(JSON.stringify(a));
+                                const actionBtn = a.id ? `
+                                    <div style="display:flex; gap:4px; justify-content:center;">
+                                        <button class="btn btn-outline" style="padding: 3px 6px; font-size: 10px;" title="Edit Add-On" onclick="editAddon('${jsonStr}')"><i class="fa-solid fa-pen"></i></button>
+                                        <button class="btn btn-outline" style="padding: 3px 6px; font-size: 10px; color:#ef4444; border-color:#fca5a5;" title="Hapus Add-On" onclick="deleteAddon(${a.id})"><i class="fa-solid fa-trash"></i></button>
+                                    </div>
+                                ` : `<span style="font-size:10px; color:var(--text-muted);">-</span>`;
+
+                                return `
+                                <tr>
+                                    <td><strong>${a.item}</strong></td>
+                                    <td><span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px;">${a.category}</span></td>
+                                    <td>Rp ${new Intl.NumberFormat('id-ID').format(a.price)}</td>
+                                    <td style="color:#d97706;">Rp ${new Intl.NumberFormat('id-ID').format(a.hpp)}</td>
+                                    <td style="text-align: center;"><strong>${a.sold}x</strong></td>
+                                    <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(a.revenue)}</td>
+                                    <td style="color:#0284c7; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(a.profit)}</td>
+                                    <td style="text-align: center;">${actionBtn}</td>
+                                </tr>
+                                `;
+                            }).join('');
+                        }
+                    }
+
+                    // Render Seasonal Trends Container
+                    const containerTrends = document.getElementById('container_seasonal_trends');
+                    if (containerTrends) {
+                        if (!d.packages.peak_season && !d.packages.low_season) {
+                            containerTrends.innerHTML = `
+                                <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">
+                                    <i class="fa-regular fa-calendar-xmark" style="font-size: 24px; margin-bottom: 8px; color: #94a3b8; display: block;"></i>
+                                    Belum ada transaksi booking tercatat untuk menganalisis pola musiman.
+                                    <div style="font-size: 11px; margin-top: 4px; color: #94a3b8;">Sistem akan mendeteksi tren musim ramai (Peak) dan sepi (Low) secara otomatis saat jadwal booking terisi.</div>
+                                </div>
+                            `;
+                        } else {
+                            let peakHtml = '';
+                            if (d.packages.peak_season) {
+                                peakHtml = `
+                                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                            <strong style="color: #15803d; font-size: 13px;"><i class="fa-solid fa-fire"></i> PEAK SEASON (Bulan ${d.packages.peak_season.month_name})</strong>
+                                            <span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${d.packages.peak_season.count} Acara (${d.packages.peak_season.pct}%)</span>
+                                        </div>
+                                        <p style="font-size: 12px; color: #166534; margin: 0;">${d.packages.peak_season.message}</p>
+                                    </div>
+                                `;
+                            }
+                            let lowHtml = '';
+                            if (d.packages.low_season) {
+                                lowHtml = `
+                                    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;">
+                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                            <strong style="color: #b45309; font-size: 13px;"><i class="fa-solid fa-cloud-sun"></i> LOW SEASON (Bulan ${d.packages.low_season.month_name})</strong>
+                                            <span class="badge" style="background:#fef3c7; color:#b45309; font-weight:700;">${d.packages.low_season.count} Acara</span>
+                                        </div>
+                                        <p style="font-size: 12px; color: #92400e; margin: 0;">${d.packages.low_season.message}</p>
+                                    </div>
+                                `;
+                            }
+
+                            // 12 Months Mini Bar Distribution
+                            let chartHtml = '';
+                            if (Array.isArray(d.packages.seasonal_chart)) {
+                                const maxMonthCount = Math.max(...d.packages.seasonal_chart.map(m => m.count), 1);
+                                const barsHtml = d.packages.seasonal_chart.map(m => {
+                                    const heightPct = Math.max(10, Math.round((m.count / maxMonthCount) * 100));
+                                    const isPeak = d.packages.peak_season && d.packages.peak_season.month_name === m.full_name;
+                                    const barColor = isPeak ? '#10b981' : (m.count > 0 ? '#6366f1' : '#cbd5e1');
+                                    return `
+                                        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;" title="${m.full_name}: ${m.count} Acara (Rp ${new Intl.NumberFormat('id-ID').format(m.revenue)})">
+                                            <div style="font-size: 10px; font-weight: 700; color: ${barColor};">${m.count > 0 ? m.count : ''}</div>
+                                            <div style="width: 100%; height: 50px; display: flex; align-items: flex-end; justify-content: center; background: #f1f5f9; border-radius: 4px;">
+                                                <div style="width: 80%; height: ${heightPct}%; background: ${barColor}; border-radius: 4px 4px 0 0; transition: height 0.3s;"></div>
+                                            </div>
+                                            <div style="font-size: 9px; color: #64748b; font-weight: 600;">${m.name}</div>
+                                        </div>
+                                    `;
+                                }).join('');
+
+                                chartHtml = `
+                                    <div style="background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-top: 10px;">
+                                        <div style="font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 8px;"><i class="fa-solid fa-chart-column" style="color: #6366f1;"></i> Distribusi Booking Per Bulan (Jan - Des)</div>
+                                        <div style="display: flex; gap: 6px; align-items: flex-end;">${barsHtml}</div>
+                                    </div>
+                                `;
+                            }
+
+                            containerTrends.innerHTML = peakHtml + lowHtml + chartHtml;
                         }
                     }
                 }
@@ -2787,6 +3105,238 @@
             if (json.success) {
                 showToast('Ulasan klien berhasil dihapus', 'success');
                 loadAnalyticsData();
+            }
+        }
+
+        // ==========================================
+        // CRUD MASTER PAKET FOTO & RINCIAN HPP
+        // ==========================================
+        function calcPackageHppPreview() {
+            const price = parseFloat(document.getElementById('pkg_price').value) || 0;
+            const cCetak = parseFloat(document.getElementById('pkg_cost_cetak').value) || 0;
+            const cBingkai = parseFloat(document.getElementById('pkg_cost_bingkai').value) || 0;
+            const cAlbum = parseFloat(document.getElementById('pkg_cost_album').value) || 0;
+            const cKru = parseFloat(document.getElementById('pkg_cost_kru').value) || 0;
+            const cLainnya = parseFloat(document.getElementById('pkg_cost_lainnya').value) || 0;
+
+            const hppTotal = cCetak + cBingkai + cAlbum + cKru + cLainnya;
+            const profit = Math.max(0, price - hppTotal);
+            const margin = price > 0 ? Math.round((profit / price) * 100) : 0;
+
+            const nf = new Intl.NumberFormat('id-ID');
+            document.getElementById('preview_pkg_hpp').innerText = 'Rp ' + nf.format(hppTotal);
+            document.getElementById('preview_pkg_profit').innerText = 'Rp ' + nf.format(profit);
+            document.getElementById('preview_pkg_margin').innerText = margin + '%';
+        }
+
+        function openPackageModal() {
+            document.getElementById('packageModalTitle').innerHTML = '<i class="fa-solid fa-camera-retro" style="color: #6366f1; margin-right: 6px;"></i> Tambah Paket Foto &amp; Rincian HPP';
+            document.getElementById('pkg_id').value = '';
+            document.getElementById('pkg_name').value = '';
+            document.getElementById('pkg_category').value = 'Wedding';
+            document.getElementById('pkg_price').value = '';
+            document.getElementById('pkg_status').value = 'aktif';
+            document.getElementById('pkg_cost_cetak').value = '0';
+            document.getElementById('pkg_cost_bingkai').value = '0';
+            document.getElementById('pkg_cost_album').value = '0';
+            document.getElementById('pkg_cost_kru').value = '0';
+            document.getElementById('pkg_cost_lainnya').value = '0';
+            document.getElementById('pkg_description').value = '';
+            calcPackageHppPreview();
+            document.getElementById('packageModal').style.display = 'flex';
+        }
+
+        function closePackageModal() {
+            document.getElementById('packageModal').style.display = 'none';
+        }
+
+        function editPackage(pkgEncoded) {
+            let pkg = pkgEncoded;
+            if (typeof pkgEncoded === 'string') {
+                try { pkg = JSON.parse(decodeURIComponent(pkgEncoded)); } catch(e) { try { pkg = JSON.parse(pkgEncoded); } catch(err){} }
+            }
+            document.getElementById('packageModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: #6366f1; margin-right: 6px;"></i> Edit Paket Foto &amp; Rincian HPP';
+            document.getElementById('pkg_id').value = pkg.id || '';
+            document.getElementById('pkg_name').value = pkg.name || '';
+            document.getElementById('pkg_category').value = pkg.category || 'Wedding';
+            document.getElementById('pkg_price').value = pkg.price || '';
+            document.getElementById('pkg_status').value = pkg.status || 'aktif';
+            document.getElementById('pkg_cost_cetak').value = pkg.cost_cetak || 0;
+            document.getElementById('pkg_cost_bingkai').value = pkg.cost_bingkai || 0;
+            document.getElementById('pkg_cost_album').value = pkg.cost_album || 0;
+            document.getElementById('pkg_cost_kru').value = pkg.cost_kru || 0;
+            document.getElementById('pkg_cost_lainnya').value = pkg.cost_lainnya || 0;
+            document.getElementById('pkg_description').value = pkg.description || '';
+            calcPackageHppPreview();
+            document.getElementById('packageModal').style.display = 'flex';
+        }
+
+        async function savePackage(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSavePackage');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                const payload = {
+                    id: document.getElementById('pkg_id').value || null,
+                    name: document.getElementById('pkg_name').value,
+                    category: document.getElementById('pkg_category').value,
+                    price: parseFloat(document.getElementById('pkg_price').value) || 0,
+                    status: document.getElementById('pkg_status').value,
+                    cost_cetak: parseFloat(document.getElementById('pkg_cost_cetak').value) || 0,
+                    cost_bingkai: parseFloat(document.getElementById('pkg_cost_bingkai').value) || 0,
+                    cost_album: parseFloat(document.getElementById('pkg_cost_album').value) || 0,
+                    cost_kru: parseFloat(document.getElementById('pkg_cost_kru').value) || 0,
+                    cost_lainnya: parseFloat(document.getElementById('pkg_cost_lainnya').value) || 0,
+                    description: document.getElementById('pkg_description').value,
+                };
+
+                const res = await fetch('/api/finance/packages', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Master paket foto & rincian HPP berhasil disimpan!', 'success');
+                    closePackageModal();
+                    loadAnalyticsData();
+                } else {
+                    alert('Gagal menyimpan paket: ' + (json.message || 'Terjadi kesalahan sistem.'));
+                }
+            } catch(err) {
+                console.error('Error saving package:', err);
+                alert('Gagal menyimpan paket. Silakan coba lagi.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-regular fa-floppy-disk"></i> Simpan Paket &amp; HPP';
+            }
+        }
+
+        async function deletePackage(id) {
+            if (!confirm('Yakin ingin menghapus master paket foto ini?')) return;
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                const res = await fetch('/api/finance/packages/' + id, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Paket foto berhasil dihapus', 'success');
+                    loadAnalyticsData();
+                }
+            } catch(e) {
+                console.error('Error deleting package:', e);
+            }
+        }
+
+        // ==========================================
+        // CRUD PRODUK TAMBAHAN (ADD-ON)
+        // ==========================================
+        function calcAddonProfitPreview() {
+            const price = parseFloat(document.getElementById('addon_price').value) || 0;
+            const hpp = parseFloat(document.getElementById('addon_hpp_amount').value) || 0;
+            const profit = price - hpp;
+            document.getElementById('preview_addon_profit').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(profit);
+        }
+
+        function openAddonModal() {
+            document.getElementById('addonModalTitle').innerHTML = '<i class="fa-solid fa-layer-group" style="color: #6366f1; margin-right: 6px;"></i> Tambah Produk Tambahan (Add-On)';
+            document.getElementById('addon_id').value = '';
+            document.getElementById('addon_name').value = '';
+            document.getElementById('addon_category').value = 'Cetak Foto';
+            document.getElementById('addon_price').value = '';
+            document.getElementById('addon_hpp_amount').value = '';
+            document.getElementById('addon_description').value = '';
+            calcAddonProfitPreview();
+            document.getElementById('addonModal').style.display = 'flex';
+        }
+
+        function closeAddonModal() {
+            document.getElementById('addonModal').style.display = 'none';
+        }
+
+        function editAddon(addonEncoded) {
+            let add = addonEncoded;
+            if (typeof addonEncoded === 'string') {
+                try { add = JSON.parse(decodeURIComponent(addonEncoded)); } catch(e) { try { add = JSON.parse(addonEncoded); } catch(err){} }
+            }
+            document.getElementById('addonModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: #6366f1; margin-right: 6px;"></i> Edit Produk Tambahan (Add-On)';
+            document.getElementById('addon_id').value = add.id || '';
+            document.getElementById('addon_name').value = add.item || add.name || '';
+            document.getElementById('addon_category').value = add.category || 'Cetak Foto';
+            document.getElementById('addon_price').value = add.price || '';
+            document.getElementById('addon_hpp_amount').value = add.hpp || add.hpp_amount || 0;
+            document.getElementById('addon_description').value = add.description || '';
+            calcAddonProfitPreview();
+            document.getElementById('addonModal').style.display = 'flex';
+        }
+
+        async function saveAddon(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSaveAddon');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                const payload = {
+                    id: document.getElementById('addon_id').value || null,
+                    name: document.getElementById('addon_name').value,
+                    category: document.getElementById('addon_category').value,
+                    price: parseFloat(document.getElementById('addon_price').value) || 0,
+                    hpp_amount: parseFloat(document.getElementById('addon_hpp_amount').value) || 0,
+                    description: document.getElementById('addon_description').value,
+                };
+
+                const res = await fetch('/api/finance/addons', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Produk tambahan (Add-On) berhasil disimpan!', 'success');
+                    closeAddonModal();
+                    loadAnalyticsData();
+                } else {
+                    alert('Gagal menyimpan add-on: ' + (json.message || 'Terjadi kesalahan sistem.'));
+                }
+            } catch(err) {
+                console.error('Error saving addon:', err);
+                alert('Gagal menyimpan add-on. Silakan coba lagi.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-regular fa-floppy-disk"></i> Simpan Add-On';
+            }
+        }
+
+        async function deleteAddon(id) {
+            if (!confirm('Yakin ingin menghapus item Add-On ini?')) return;
+            try {
+                const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+                const res = await fetch('/api/finance/addons/' + id, {
+                    method: 'DELETE',
+                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                });
+                const json = await res.json();
+                if (json.success) {
+                    showToast('Item Add-On berhasil dihapus', 'success');
+                    loadAnalyticsData();
+                }
+            } catch(e) {
+                console.error('Error deleting addon:', e);
             }
         }
 

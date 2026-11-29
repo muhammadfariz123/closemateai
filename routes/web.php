@@ -173,6 +173,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/api/finance/employees', [\App\Http\Controllers\FinanceController::class, 'getEmployees']);
         Route::post('/api/finance/employees', [\App\Http\Controllers\FinanceController::class, 'storeEmployee']);
         Route::delete('/api/finance/employees/{id}', [\App\Http\Controllers\FinanceController::class, 'deleteEmployee']);
+        Route::get('/api/finance/packages', [\App\Http\Controllers\FinanceController::class, 'getPackages']);
+        Route::post('/api/finance/packages', [\App\Http\Controllers\FinanceController::class, 'storePackage']);
+        Route::delete('/api/finance/packages/{id}', [\App\Http\Controllers\FinanceController::class, 'deletePackage']);
+        Route::get('/api/finance/addons', [\App\Http\Controllers\FinanceController::class, 'getAddons']);
+        Route::post('/api/finance/addons', [\App\Http\Controllers\FinanceController::class, 'storeAddon']);
+        Route::delete('/api/finance/addons/{id}', [\App\Http\Controllers\FinanceController::class, 'deleteAddon']);
         Route::post('/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
 
         Route::get('/team', [\App\Http\Controllers\TeamController::class, 'index']);

@@ -91,10 +91,12 @@ class FinanceController extends Controller
         $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
         $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('created_at')->get();
         $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('created_at')->get();
+        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
 
         $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
 
-        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $officeEvals, $reviews, $ownerId, $startDate, $endDate) {
+        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $officeEvals, $reviews, $definedPackages, $definedAddons, $ownerId, $startDate, $endDate) {
             $out = fopen('php://output', 'w');
             // Write UTF-8 BOM so Microsoft Excel renders accents and currency properly
             fwrite($out, "\xEF\xBB\xBF");
@@ -304,6 +306,129 @@ class FinanceController extends Controller
             }
             if ($noMkt === 1) {
                 fputcsv($out, ['-', 'Belum ada data marketing atau booking', 0, 0, '0%', 0, 0]);
+            }
+            fputcsv($out, []);
+
+            // 8. Analisis Performa Paket & Rincian Biaya Modal (HPP)
+            fputcsv($out, ['8. ANALISIS PERFORMA PAKET FOTO & RINCIAN BIAYA MODAL (HPP)']);
+            fputcsv($out, ['No', 'Nama Paket', 'Kategori', 'Harga Jual', 'Modal Cetak', 'Modal Bingkai', 'Modal Album', 'Honor Kru', 'Biaya Lainnya', 'Total HPP', 'Terjual', 'Total Omset', 'Profit Bersih', 'Margin %', 'Evaluasi']);
+            $noPkg = 1;
+            if ($definedPackages->isNotEmpty()) {
+                foreach ($definedPackages as $pkg) {
+                    $matchedBookings = $bookings->filter(fn($b) => strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0);
+                    $sold = $matchedBookings->count();
+                    $omset = $sold > 0 ? (float)$matchedBookings->sum('package_price') : 0;
+                    if ($omset === 0.0 && $sold > 0) $omset = $sold * (float)$pkg->price;
+                    $totalHpp = $sold * (float)$pkg->hpp_total;
+                    $profit = max(0, $omset - $totalHpp);
+                    $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) . '%' : ($pkg->price > 0 ? round((max(0, $pkg->price - $pkg->hpp_total) / $pkg->price) * 100, 1) . '%' : '0%');
+                    $eval = $sold === 0 ? 'Kurang Laku (Evaluasi Harga/Bonus)' : ($profit > 10000000 ? 'Paket Paling Untung' : 'Reguler');
+
+                    fputcsv($out, [
+                        $noPkg++,
+                        $pkg->name,
+                        $pkg->category,
+                        $pkg->price,
+                        $pkg->cost_cetak,
+                        $pkg->cost_bingkai,
+                        $pkg->cost_album,
+                        $pkg->cost_kru,
+                        $pkg->cost_lainnya,
+                        $pkg->hpp_total,
+                        $sold,
+                        $omset,
+                        $profit,
+                        $margin,
+                        $eval
+                    ]);
+                }
+            } else {
+                $pkgGroups = $bookings->groupBy('package_name');
+                foreach ($pkgGroups as $pName => $pBookings) {
+                    if (!$pName) continue;
+                    $sold = $pBookings->count();
+                    $omset = (float)$pBookings->sum('package_price');
+                    $hpp = (float)$pBookings->sum('hpp_amount');
+                    $profit = max(0, $omset - $hpp);
+                    $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) . '%' : '0%';
+                    fputcsv($out, [
+                        $noPkg++,
+                        $pName,
+                        'Studio',
+                        $sold > 0 ? ($omset / $sold) : 0,
+                        0, 0, 0, 0, 0,
+                        $sold > 0 ? ($hpp / $sold) : 0,
+                        $sold,
+                        $omset,
+                        $profit,
+                        $margin,
+                        'Dari Booking'
+                    ]);
+                }
+            }
+            if ($noPkg === 1) {
+                fputcsv($out, ['-', 'Belum ada data paket foto atau booking', '-', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '0%', '-']);
+            }
+            fputcsv($out, []);
+
+            // 9. Produk Tambahan (Add-On) Terlaris
+            fputcsv($out, ['9. PRODUK TAMBAHAN (ADD-ON) TERLARIS']);
+            fputcsv($out, ['No', 'Item Add-On', 'Kategori', 'Harga Satuan', 'Biaya Modal HPP', 'Terjual', 'Total Revenue', 'Profit']);
+            $noAdd = 1;
+            if ($definedAddons->isNotEmpty()) {
+                foreach ($definedAddons as $add) {
+                    $sold = 0;
+                    foreach ($bookings as $b) {
+                        $details = strtolower(($b->addons ? json_encode($b->addons) : '') . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                        if (stripos($details, strtolower($add->name)) !== false) $sold++;
+                    }
+                    $rev = $sold * (float)$add->price;
+                    $profit = $rev - ($sold * (float)$add->hpp_amount);
+                    fputcsv($out, [
+                        $noAdd++,
+                        $add->name,
+                        $add->category,
+                        $add->price,
+                        $add->hpp_amount,
+                        $sold,
+                        $rev,
+                        $profit
+                    ]);
+                }
+            }
+            if ($noAdd === 1) {
+                fputcsv($out, ['-', 'Belum ada data add-on terdaftar atau terjual', '-', 0, 0, 0, 0, 0]);
+            }
+            fputcsv($out, []);
+
+            // 10. Tren Penjualan & Pola Musiman
+            fputcsv($out, ['10. TREN PENJUALAN & POLA MUSIMAN (PEAK VS LOW SEASON)']);
+            fputcsv($out, ['No', 'Bulan Acara', 'Jumlah Event / Booking', 'Total Omset Dihasilkan', 'Status Periode']);
+            $monthFullNames = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+            $mCounts = array_fill(1, 12, 0);
+            $mRevs = array_fill(1, 12, 0.0);
+            foreach ($bookings as $b) {
+                if ($b->event_date) {
+                    $mn = (int)$b->event_date->format('n');
+                    $mCounts[$mn]++;
+                    $mRevs[$mn] += (float)($b->package_price ?: 0);
+                }
+            }
+            $maxMCount = max($mCounts);
+            for ($mn = 1; $mn <= 12; $mn++) {
+                $status = 'Normal';
+                if ($maxMCount > 0 && $mCounts[$mn] === $maxMCount) {
+                    $status = 'Peak Season (Musim Paling Ramai)';
+                } elseif ($bookings->count() > 0 && $mCounts[$mn] === min($mCounts)) {
+                    $status = 'Low Season (Musim Sepi)';
+                }
+                fputcsv($out, [
+                    $mn,
+                    $monthFullNames[$mn],
+                    $mCounts[$mn],
+                    $mRevs[$mn],
+                    $status
+                ]);
             }
 
             fclose($out);
@@ -544,6 +669,126 @@ class FinanceController extends Controller
         return response()->json(['success' => false, 'message' => 'Data kru tidak ditemukan'], 404);
     }
 
+    public function getPackages(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+        $packages = \App\Models\StudioPackage::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        return response()->json(['success' => true, 'data' => $packages]);
+    }
+
+    public function storePackage(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'category' => 'required|string|max:100',
+            'price' => 'required|numeric|min:0',
+            'cost_cetak' => 'nullable|numeric|min:0',
+            'cost_bingkai' => 'nullable|numeric|min:0',
+            'cost_album' => 'nullable|numeric|min:0',
+            'cost_kru' => 'nullable|numeric|min:0',
+            'cost_lainnya' => 'nullable|numeric|min:0',
+            'description' => 'nullable|string',
+        ]);
+
+        $costCetak = (float) ($validated['cost_cetak'] ?? 0);
+        $costBingkai = (float) ($validated['cost_bingkai'] ?? 0);
+        $costAlbum = (float) ($validated['cost_album'] ?? 0);
+        $costKru = (float) ($validated['cost_kru'] ?? 0);
+        $costLainnya = (float) ($validated['cost_lainnya'] ?? 0);
+        $hppTotal = $costCetak + $costBingkai + $costAlbum + $costKru + $costLainnya;
+
+        $data = array_merge($validated, [
+            'user_id' => $ownerId,
+            'cost_cetak' => $costCetak,
+            'cost_bingkai' => $costBingkai,
+            'cost_album' => $costAlbum,
+            'cost_kru' => $costKru,
+            'cost_lainnya' => $costLainnya,
+            'hpp_total' => $hppTotal,
+            'status' => 'active',
+        ]);
+
+        if ($request->filled('id') && is_numeric($request->id)) {
+            $pkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($request->id);
+            if ($pkg) {
+                $pkg->update($data);
+                return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP berhasil diperbarui', 'data' => $pkg]);
+            }
+        }
+
+        $pkg = \App\Models\StudioPackage::create($data);
+        return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP baru berhasil disimpan ke database', 'data' => $pkg]);
+    }
+
+    public function deletePackage(Request $request, $id)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $pkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($id);
+        if ($pkg) {
+            $pkg->delete();
+            return response()->json(['success' => true, 'message' => 'Paket foto berhasil dihapus']);
+        }
+        return response()->json(['success' => false, 'message' => 'Paket tidak ditemukan'], 404);
+    }
+
+    public function getAddons(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+        $addons = \App\Models\StudioAddon::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        return response()->json(['success' => true, 'data' => $addons]);
+    }
+
+    public function storeAddon(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'category' => 'nullable|string|max:100',
+            'price' => 'required|numeric|min:0',
+            'hpp_amount' => 'nullable|numeric|min:0',
+            'description' => 'nullable|string',
+        ]);
+
+        $data = array_merge($validated, [
+            'user_id' => $ownerId,
+            'category' => $validated['category'] ?? 'Cetak & Bingkai',
+            'hpp_amount' => (float) ($validated['hpp_amount'] ?? 0),
+        ]);
+
+        if ($request->filled('id') && is_numeric($request->id)) {
+            $addon = \App\Models\StudioAddon::where('user_id', $ownerId)->find($request->id);
+            if ($addon) {
+                $addon->update($data);
+                return response()->json(['success' => true, 'message' => 'Item Add-On berhasil diperbarui', 'data' => $addon]);
+            }
+        }
+
+        $addon = \App\Models\StudioAddon::create($data);
+        return response()->json(['success' => true, 'message' => 'Item Add-On baru berhasil disimpan ke database', 'data' => $addon]);
+    }
+
+    public function deleteAddon(Request $request, $id)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+
+        $addon = \App\Models\StudioAddon::where('user_id', $ownerId)->find($id);
+        if ($addon) {
+            $addon->delete();
+            return response()->json(['success' => true, 'message' => 'Item Add-On berhasil dihapus']);
+        }
+        return response()->json(['success' => false, 'message' => 'Add-On tidak ditemukan'], 404);
+    }
+
     public function resetSampleData(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
@@ -551,6 +796,8 @@ class FinanceController extends Controller
 
         Booking::where('user_id', $ownerId)->delete();
         \App\Models\HrisEmployee::where('user_id', $ownerId)->delete();
+        \App\Models\StudioPackage::where('user_id', $ownerId)->delete();
+        \App\Models\StudioAddon::where('user_id', $ownerId)->delete();
         FinancialExpense::where('user_id', $ownerId)->delete();
         FinancialMasterSalary::where('user_id', $ownerId)->delete();
         FinancialMonthlyOperation::where('user_id', $ownerId)->delete();
@@ -668,54 +915,204 @@ class FinanceController extends Controller
             }
         }
 
-        // 2. Packages & Sales Performance
-        $packageGroups = $bookings->groupBy('package_name');
+        // 2. Packages & Sales Performance (Pure Real Data from StudioPackage & Bookings)
+        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
         $packageStats = [];
-        foreach ($packageGroups as $pkgName => $pkgBookings) {
-            $count = $pkgBookings->count();
-            $omset = (float) $pkgBookings->sum('package_price');
-            $avgPrice = $count > 0 ? ($omset / $count) : 0;
-            $hpp = (float) ($pkgBookings->sum('hpp_amount') ?: ($omset * 0.35));
-            $profit = max(0, $omset - $hpp);
-            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
 
-            $packageStats[] = [
-                'name' => $pkgName ?: 'Paket Reguler',
-                'category' => (stripos($pkgName, 'wedding') !== false ? 'Wedding' : (stripos($pkgName, 'prewed') !== false ? 'Prewedding' : 'Studio')),
-                'price' => $avgPrice,
-                'sold' => $count,
-                'omset' => $omset,
-                'hpp' => $hpp,
-                'profit' => $profit,
-                'margin' => $margin,
-            ];
+        if ($definedPackages->isNotEmpty()) {
+            foreach ($definedPackages as $pkg) {
+                $matchedBookings = $bookings->filter(function($b) use ($pkg) {
+                    return strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0;
+                });
+                $soldCount = $matchedBookings->count();
+                $pkgPrice = (float) $pkg->price;
+                $omset = $soldCount > 0 ? (float) $matchedBookings->sum('package_price') : 0;
+                if ($omset === 0.0 && $soldCount > 0) {
+                    $omset = $soldCount * $pkgPrice;
+                }
+                $hppUnit = (float) $pkg->hpp_total;
+                $totalHpp = $soldCount * $hppUnit;
+                $profit = max(0, $omset - $totalHpp);
+                $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0);
+
+                $packageStats[] = [
+                    'id' => $pkg->id,
+                    'name' => $pkg->name,
+                    'category' => $pkg->category ?: 'Studio',
+                    'price' => $pkgPrice,
+                    'sold' => $soldCount,
+                    'omset' => $omset,
+                    'hpp' => $hppUnit,
+                    'cost_cetak' => (float) $pkg->cost_cetak,
+                    'cost_bingkai' => (float) $pkg->cost_bingkai,
+                    'cost_album' => (float) $pkg->cost_album,
+                    'cost_kru' => (float) $pkg->cost_kru,
+                    'cost_lainnya' => (float) $pkg->cost_lainnya,
+                    'total_hpp' => $totalHpp,
+                    'profit' => $profit,
+                    'margin' => $margin,
+                ];
+            }
+        } else {
+            $packageGroups = $bookings->groupBy('package_name');
+            foreach ($packageGroups as $pkgName => $pkgBookings) {
+                if (!$pkgName) continue;
+                $count = $pkgBookings->count();
+                $omset = (float) $pkgBookings->sum('package_price');
+                $avgPrice = $count > 0 ? ($omset / $count) : 0;
+                $hpp = (float) $pkgBookings->sum('hpp_amount');
+                $profit = max(0, $omset - $hpp);
+                $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
+
+                $packageStats[] = [
+                    'id' => null,
+                    'name' => $pkgName,
+                    'category' => (stripos($pkgName, 'wedding') !== false ? 'Wedding' : (stripos($pkgName, 'prewed') !== false ? 'Prewedding' : (stripos($pkgName, 'wisuda') !== false ? 'Wisuda' : 'Studio'))),
+                    'price' => $avgPrice,
+                    'sold' => $count,
+                    'omset' => $omset,
+                    'hpp' => $count > 0 ? ($hpp / $count) : 0,
+                    'cost_cetak' => 0,
+                    'cost_bingkai' => 0,
+                    'cost_album' => 0,
+                    'cost_kru' => 0,
+                    'cost_lainnya' => 0,
+                    'total_hpp' => $hpp,
+                    'profit' => $profit,
+                    'margin' => $margin,
+                ];
+            }
         }
-        usort($packageStats, fn($a, $b) => $b['sold'] <=> $a['sold']);
-        $mostPopular = $packageStats[0] ?? null;
-        usort($packageStats, fn($a, $b) => $b['profit'] <=> $a['profit']);
-        $mostProfitable = $packageStats[0] ?? null;
-        usort($packageStats, fn($a, $b) => $a['sold'] <=> $b['sold']);
-        $leastPopular = $packageStats[0] ?? null;
 
-        // Addons from bookings
-        $addonsMap = [];
-        foreach ($bookings as $b) {
-            if ($b->extras_detail) {
-                $extras = is_array($b->extras_detail) ? $b->extras_detail : json_decode($b->extras_detail, true);
-                if (is_array($extras)) {
-                    foreach ($extras as $ex) {
-                        $itemName = $ex['name'] ?? $ex['item'] ?? 'Addon';
-                        $price = (float)($ex['price'] ?? 0);
-                        if (!isset($addonsMap[$itemName])) {
-                            $addonsMap[$itemName] = ['item' => $itemName, 'price' => $price, 'sold' => 0, 'revenue' => 0];
+        $mostPopular = null;
+        $mostProfitable = null;
+        $leastPopular = null;
+
+        if (!empty($packageStats)) {
+            $soldSorted = $packageStats;
+            usort($soldSorted, fn($a, $b) => $b['sold'] <=> $a['sold']);
+            if ($soldSorted[0]['sold'] > 0) {
+                $mostPopular = $soldSorted[0];
+            }
+
+            $profitSorted = $packageStats;
+            usort($profitSorted, fn($a, $b) => $b['profit'] <=> $a['profit'] ?: $b['margin'] <=> $a['margin']);
+            if ($profitSorted[0]['profit'] > 0 || $profitSorted[0]['margin'] > 0) {
+                $mostProfitable = $profitSorted[0];
+            }
+
+            $leastSorted = $packageStats;
+            usort($leastSorted, fn($a, $b) => $a['sold'] <=> $b['sold']);
+            $leastPopular = $leastSorted[0];
+        }
+
+        // Addons: from StudioAddon and Bookings
+        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->get();
+        $addonsList = [];
+        $topAddon = null;
+
+        if ($definedAddons->isNotEmpty()) {
+            foreach ($definedAddons as $add) {
+                $soldCount = 0;
+                foreach ($bookings as $b) {
+                    $details = strtolower(($b->addons ? json_encode($b->addons) : '') . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                    if (stripos($details, strtolower($add->name)) !== false) {
+                        $soldCount++;
+                    }
+                }
+                $rev = $soldCount * (float) $add->price;
+                $profit = $rev - ($soldCount * (float) $add->hpp_amount);
+                $addonsList[] = [
+                    'id' => $add->id,
+                    'item' => $add->name,
+                    'category' => $add->category,
+                    'price' => (float) $add->price,
+                    'hpp' => (float) $add->hpp_amount,
+                    'sold' => $soldCount,
+                    'revenue' => $rev,
+                    'profit' => $profit,
+                ];
+            }
+        } else {
+            $addonsMap = [];
+            foreach ($bookings as $b) {
+                if ($b->extras_detail) {
+                    $extras = is_array($b->extras_detail) ? $b->extras_detail : json_decode($b->extras_detail, true);
+                    if (is_array($extras)) {
+                        foreach ($extras as $ex) {
+                            $itemName = $ex['name'] ?? $ex['item'] ?? 'Addon';
+                            $price = (float) ($ex['price'] ?? 0);
+                            $hpp = (float) ($ex['hpp'] ?? 0);
+                            if (!isset($addonsMap[$itemName])) {
+                                $addonsMap[$itemName] = ['id' => null, 'item' => $itemName, 'category' => 'Cetak & Ekstra', 'price' => $price, 'hpp' => $hpp, 'sold' => 0, 'revenue' => 0, 'profit' => 0];
+                            }
+                            $addonsMap[$itemName]['sold']++;
+                            $addonsMap[$itemName]['revenue'] += $price;
+                            $addonsMap[$itemName]['profit'] += ($price - $hpp);
                         }
-                        $addonsMap[$itemName]['sold']++;
-                        $addonsMap[$itemName]['revenue'] += $price;
                     }
                 }
             }
+            $addonsList = array_values($addonsMap);
         }
-        $addons = array_values($addonsMap);
+
+        if (!empty($addonsList)) {
+            $sortedAddons = $addonsList;
+            usort($sortedAddons, fn($a, $b) => $b['sold'] <=> $a['sold'] ?: $b['revenue'] <=> $a['revenue']);
+            if ($sortedAddons[0]['sold'] > 0) {
+                $topAddon = $sortedAddons[0];
+            }
+        }
+
+        // Seasonal Trends: calculate dynamically from bookings
+        $monthNames = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        $monthFullNames = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+        $monthlyCounts = array_fill(1, 12, 0);
+        $monthlyRevenues = array_fill(1, 12, 0.0);
+
+        foreach ($bookings as $b) {
+            if ($b->event_date) {
+                $m = (int) $b->event_date->format('n');
+                $monthlyCounts[$m]++;
+                $monthlyRevenues[$m] += (float) ($b->package_price ?: 0);
+            }
+        }
+
+        $seasonalChart = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $seasonalChart[] = [
+                'month' => $m,
+                'name' => $monthNames[$m],
+                'full_name' => $monthFullNames[$m],
+                'count' => $monthlyCounts[$m],
+                'revenue' => $monthlyRevenues[$m],
+            ];
+        }
+
+        $totalEventBookings = $bookings->count();
+        $peakSeasonInfo = null;
+        $lowSeasonInfo = null;
+
+        if ($totalEventBookings > 0) {
+            $maxCount = max($monthlyCounts);
+            if ($maxCount > 0) {
+                $peakMonthKey = array_search($maxCount, $monthlyCounts);
+                $peakSeasonInfo = [
+                    'month_name' => $monthFullNames[$peakMonthKey],
+                    'count' => $maxCount,
+                    'pct' => round(($maxCount / $totalEventBookings) * 100, 1),
+                    'message' => "Bulan {$monthFullNames[$peakMonthKey]} adalah periode puncak (Peak Season) dengan {$maxCount} acara. Rekomendasi: Siapkan tim lapangan cadangan dan pertahankan tarif optimal.",
+                ];
+            }
+
+            $minCount = min($monthlyCounts);
+            $lowMonthKey = array_search($minCount, $monthlyCounts);
+            $lowSeasonInfo = [
+                'month_name' => $monthFullNames[$lowMonthKey],
+                'count' => $minCount,
+                'message' => "Bulan {$monthFullNames[$lowMonthKey]} adalah periode sepi (Low Season) dengan {$minCount} acara. Rekomendasi: Buat paket promo Early Bird atau diskon bundling add-on.",
+            ];
+        }
 
         // 3. Studio Operations & Cash Flow
         $totalReceivables = (float) $bookings->where('payment_status', '!=', 'Lunas')->sum(function($b) {
@@ -766,7 +1163,11 @@ class FinanceController extends Controller
                     'most_popular' => $mostPopular,
                     'most_profitable' => $mostProfitable,
                     'least_popular' => $leastPopular,
-                    'addons' => $addons,
+                    'addons' => $addonsList,
+                    'top_addon' => $topAddon,
+                    'seasonal_chart' => $seasonalChart,
+                    'peak_season' => $peakSeasonInfo,
+                    'low_season' => $lowSeasonInfo,
                 ],
                 'operations' => [
                     'studio_utilization' => $bookings->count() > 0 ? min(100, round(($bookings->count() / 30) * 100, 1)) . '%' : '0%',
