@@ -91,8 +91,7 @@ class FinanceController extends Controller
         $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
         $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('created_at')->get();
         $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('created_at')->get();
-        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
-        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        [$definedPackages, $definedAddons] = $this->syncPackagesAndAddonsFromBookings($ownerId, $bookings);
 
         $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
 
@@ -915,73 +914,45 @@ class FinanceController extends Controller
             }
         }
 
-        // 2. Packages & Sales Performance (Pure Real Data from StudioPackage & Bookings)
-        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
+        // 2. Packages & Sales Performance (Auto-syncs existing booking packages into database + pure real data)
+        [$definedPackages, $definedAddons] = $this->syncPackagesAndAddonsFromBookings($ownerId, $bookings);
+
         $packageStats = [];
-
-        if ($definedPackages->isNotEmpty()) {
-            foreach ($definedPackages as $pkg) {
-                $matchedBookings = $bookings->filter(function($b) use ($pkg) {
-                    return strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0;
-                });
-                $soldCount = $matchedBookings->count();
-                $pkgPrice = (float) $pkg->price;
-                $omset = $soldCount > 0 ? (float) $matchedBookings->sum('package_price') : 0;
-                if ($omset === 0.0 && $soldCount > 0) {
-                    $omset = $soldCount * $pkgPrice;
-                }
-                $hppUnit = (float) $pkg->hpp_total;
-                $totalHpp = $soldCount * $hppUnit;
-                $profit = max(0, $omset - $totalHpp);
-                $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0);
-
-                $packageStats[] = [
-                    'id' => $pkg->id,
-                    'name' => $pkg->name,
-                    'category' => $pkg->category ?: 'Studio',
-                    'price' => $pkgPrice,
-                    'sold' => $soldCount,
-                    'omset' => $omset,
-                    'hpp' => $hppUnit,
-                    'cost_cetak' => (float) $pkg->cost_cetak,
-                    'cost_bingkai' => (float) $pkg->cost_bingkai,
-                    'cost_album' => (float) $pkg->cost_album,
-                    'cost_kru' => (float) $pkg->cost_kru,
-                    'cost_lainnya' => (float) $pkg->cost_lainnya,
-                    'total_hpp' => $totalHpp,
-                    'profit' => $profit,
-                    'margin' => $margin,
-                ];
+        foreach ($definedPackages as $pkg) {
+            $matchedBookings = $bookings->filter(function($b) use ($pkg) {
+                return strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0;
+            });
+            $soldCount = $matchedBookings->count();
+            $pkgPrice = (float) $pkg->price;
+            $omset = $soldCount > 0 ? (float) $matchedBookings->sum('package_price') : 0;
+            if ($omset === 0.0 && $soldCount > 0) {
+                $omset = $soldCount * $pkgPrice;
             }
-        } else {
-            $packageGroups = $bookings->groupBy('package_name');
-            foreach ($packageGroups as $pkgName => $pkgBookings) {
-                if (!$pkgName) continue;
-                $count = $pkgBookings->count();
-                $omset = (float) $pkgBookings->sum('package_price');
-                $avgPrice = $count > 0 ? ($omset / $count) : 0;
-                $hpp = (float) $pkgBookings->sum('hpp_amount');
-                $profit = max(0, $omset - $hpp);
-                $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
-
-                $packageStats[] = [
-                    'id' => null,
-                    'name' => $pkgName,
-                    'category' => (stripos($pkgName, 'wedding') !== false ? 'Wedding' : (stripos($pkgName, 'prewed') !== false ? 'Prewedding' : (stripos($pkgName, 'wisuda') !== false ? 'Wisuda' : 'Studio'))),
-                    'price' => $avgPrice,
-                    'sold' => $count,
-                    'omset' => $omset,
-                    'hpp' => $count > 0 ? ($hpp / $count) : 0,
-                    'cost_cetak' => 0,
-                    'cost_bingkai' => 0,
-                    'cost_album' => 0,
-                    'cost_kru' => 0,
-                    'cost_lainnya' => 0,
-                    'total_hpp' => $hpp,
-                    'profit' => $profit,
-                    'margin' => $margin,
-                ];
+            $hppUnit = (float) $pkg->hpp_total;
+            if ($hppUnit === 0.0 && $soldCount > 0 && $matchedBookings->sum('hpp_amount') > 0) {
+                $hppUnit = (float) ($matchedBookings->sum('hpp_amount') / $soldCount);
             }
+            $totalHpp = $soldCount * $hppUnit;
+            $profit = max(0, $omset - $totalHpp);
+            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0);
+
+            $packageStats[] = [
+                'id' => $pkg->id,
+                'name' => $pkg->name,
+                'category' => $pkg->category ?: 'Studio',
+                'price' => $pkgPrice,
+                'sold' => $soldCount,
+                'omset' => $omset,
+                'hpp' => $hppUnit,
+                'cost_cetak' => (float) $pkg->cost_cetak,
+                'cost_bingkai' => (float) $pkg->cost_bingkai,
+                'cost_album' => (float) $pkg->cost_album,
+                'cost_kru' => (float) $pkg->cost_kru,
+                'cost_lainnya' => (float) $pkg->cost_lainnya,
+                'total_hpp' => $totalHpp,
+                'profit' => $profit,
+                'margin' => $margin,
+            ];
         }
 
         $mostPopular = null;
@@ -1006,54 +977,30 @@ class FinanceController extends Controller
             $leastPopular = $leastSorted[0];
         }
 
-        // Addons: from StudioAddon and Bookings
-        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->get();
+        // Addons: calculated from synchronized StudioAddon database records
         $addonsList = [];
         $topAddon = null;
 
-        if ($definedAddons->isNotEmpty()) {
-            foreach ($definedAddons as $add) {
-                $soldCount = 0;
-                foreach ($bookings as $b) {
-                    $details = strtolower(($b->addons ? json_encode($b->addons) : '') . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
-                    if (stripos($details, strtolower($add->name)) !== false) {
-                        $soldCount++;
-                    }
-                }
-                $rev = $soldCount * (float) $add->price;
-                $profit = $rev - ($soldCount * (float) $add->hpp_amount);
-                $addonsList[] = [
-                    'id' => $add->id,
-                    'item' => $add->name,
-                    'category' => $add->category,
-                    'price' => (float) $add->price,
-                    'hpp' => (float) $add->hpp_amount,
-                    'sold' => $soldCount,
-                    'revenue' => $rev,
-                    'profit' => $profit,
-                ];
-            }
-        } else {
-            $addonsMap = [];
+        foreach ($definedAddons as $add) {
+            $soldCount = 0;
             foreach ($bookings as $b) {
-                if ($b->extras_detail) {
-                    $extras = is_array($b->extras_detail) ? $b->extras_detail : json_decode($b->extras_detail, true);
-                    if (is_array($extras)) {
-                        foreach ($extras as $ex) {
-                            $itemName = $ex['name'] ?? $ex['item'] ?? 'Addon';
-                            $price = (float) ($ex['price'] ?? 0);
-                            $hpp = (float) ($ex['hpp'] ?? 0);
-                            if (!isset($addonsMap[$itemName])) {
-                                $addonsMap[$itemName] = ['id' => null, 'item' => $itemName, 'category' => 'Cetak & Ekstra', 'price' => $price, 'hpp' => $hpp, 'sold' => 0, 'revenue' => 0, 'profit' => 0];
-                            }
-                            $addonsMap[$itemName]['sold']++;
-                            $addonsMap[$itemName]['revenue'] += $price;
-                            $addonsMap[$itemName]['profit'] += ($price - $hpp);
-                        }
-                    }
+                $details = strtolower(($b->addons ? json_encode($b->addons) : '') . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                if (stripos($details, strtolower($add->name)) !== false) {
+                    $soldCount++;
                 }
             }
-            $addonsList = array_values($addonsMap);
+            $rev = $soldCount * (float) $add->price;
+            $profit = $rev - ($soldCount * (float) $add->hpp_amount);
+            $addonsList[] = [
+                'id' => $add->id,
+                'item' => $add->name,
+                'category' => $add->category,
+                'price' => (float) $add->price,
+                'hpp' => (float) $add->hpp_amount,
+                'sold' => $soldCount,
+                'revenue' => $rev,
+                'profit' => $profit,
+            ];
         }
 
         if (!empty($addonsList)) {
@@ -1177,6 +1124,109 @@ class FinanceController extends Controller
                 ]
             ]
         ]);
+    }
+
+    private function syncPackagesAndAddonsFromBookings($ownerId, $bookings): array
+    {
+        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
+        $existingPkgNames = $definedPackages->pluck('name')->map(fn($n) => strtolower(trim($n)))->toArray();
+        $distinctBookingPackages = $bookings->pluck('package_name')->filter()->unique();
+
+        foreach ($distinctBookingPackages as $bpName) {
+            $trimmedBp = trim($bpName);
+            if ($trimmedBp !== '' && !in_array(strtolower($trimmedBp), $existingPkgNames)) {
+                $bForPkg = $bookings->filter(fn($b) => strcasecmp(trim($b->package_name ?? ''), $trimmedBp) === 0);
+                $avgPrice = (float) ($bForPkg->avg('package_price') ?: 0);
+                $cat = 'Studio';
+                $lowerName = strtolower($trimmedBp);
+                if (str_contains($lowerName, 'wedding') || str_contains($lowerName, 'nikah') || str_contains($lowerName, 'akad')) {
+                    $cat = 'Wedding';
+                } elseif (str_contains($lowerName, 'prewed')) {
+                    $cat = 'Prewedding';
+                } elseif (str_contains($lowerName, 'wisuda') || str_contains($lowerName, 'graduat')) {
+                    $cat = 'Wisuda';
+                } elseif (str_contains($lowerName, 'event') || str_contains($lowerName, 'ulang tahun') || str_contains($lowerName, 'birthday')) {
+                    $cat = 'Event / Personal';
+                }
+
+                $newPkg = \App\Models\StudioPackage::create([
+                    'user_id' => $ownerId,
+                    'name' => $trimmedBp,
+                    'category' => $cat,
+                    'price' => $avgPrice,
+                    'cost_cetak' => 0,
+                    'cost_bingkai' => 0,
+                    'cost_album' => 0,
+                    'cost_kru' => 0,
+                    'cost_lainnya' => 0,
+                    'hpp_total' => 0,
+                    'status' => 'aktif',
+                    'description' => 'Otomatis ditarik dari data transaksi booking'
+                ]);
+                $definedPackages->push($newPkg);
+                $existingPkgNames[] = strtolower($trimmedBp);
+            }
+        }
+
+        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->get();
+        $existingAddonNames = $definedAddons->pluck('name')->map(fn($n) => strtolower(trim($n)))->toArray();
+
+        foreach ($bookings as $b) {
+            $extractedItems = [];
+            if ($b->extras_detail) {
+                $extras = is_array($b->extras_detail) ? $b->extras_detail : json_decode($b->extras_detail, true);
+                if (is_array($extras)) {
+                    foreach ($extras as $ex) {
+                        $itemName = trim($ex['name'] ?? $ex['item'] ?? '');
+                        $price = (float) ($ex['price'] ?? 0);
+                        $hpp = (float) ($ex['hpp'] ?? 0);
+                        if ($itemName !== '') {
+                            $extractedItems[] = ['name' => $itemName, 'price' => $price, 'hpp' => $hpp];
+                        }
+                    }
+                }
+            }
+            if ($b->addons) {
+                $bAddons = is_array($b->addons) ? $b->addons : json_decode($b->addons, true);
+                if (is_array($bAddons)) {
+                    foreach ($bAddons as $key => $val) {
+                        if (is_string($val) && trim($val) !== '') {
+                            $extractedItems[] = ['name' => trim($val), 'price' => 0, 'hpp' => 0];
+                        } elseif (is_array($val) && !empty($val['name'])) {
+                            $extractedItems[] = ['name' => trim($val['name']), 'price' => (float)($val['price'] ?? 0), 'hpp' => (float)($val['hpp'] ?? 0)];
+                        }
+                    }
+                }
+            }
+
+            foreach ($extractedItems as $item) {
+                $itemName = $item['name'];
+                if ($itemName !== '' && !in_array(strtolower($itemName), $existingAddonNames)) {
+                    $cat = 'Cetak Foto';
+                    $lowerItem = strtolower($itemName);
+                    if (str_contains($lowerItem, 'frame') || str_contains($lowerItem, 'bingkai') || str_contains($lowerItem, 'pigura')) {
+                        $cat = 'Bingkai / Pigura';
+                    } elseif (str_contains($lowerItem, 'album') || str_contains($lowerItem, 'buku') || str_contains($lowerItem, 'photobook')) {
+                        $cat = 'Cetak Album & Buku';
+                    } elseif (str_contains($lowerItem, 'drone') || str_contains($lowerItem, 'kru') || str_contains($lowerItem, 'lighting') || str_contains($lowerItem, 'alat')) {
+                        $cat = 'Kru & Peralatan';
+                    }
+
+                    $newAddon = \App\Models\StudioAddon::create([
+                        'user_id' => $ownerId,
+                        'name' => $itemName,
+                        'category' => $cat,
+                        'price' => $item['price'] ?: 0,
+                        'hpp_amount' => $item['hpp'] ?: 0,
+                        'description' => 'Otomatis ditarik dari data transaksi booking'
+                    ]);
+                    $definedAddons->push($newAddon);
+                    $existingAddonNames[] = strtolower($itemName);
+                }
+            }
+        }
+
+        return [$definedPackages, $definedAddons];
     }
 }
 

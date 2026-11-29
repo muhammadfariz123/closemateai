@@ -1297,6 +1297,30 @@
                 return [];
             }
         }
+
+        async function fetchMasterPackages() {
+            try {
+                const res = await fetch('/api/finance/packages');
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
+                        let localPkgs = getSavedPackages();
+                        json.data.forEach(p => {
+                            const idx = localPkgs.findIndex(lp => lp.name.toLowerCase() === p.name.toLowerCase());
+                            if (idx >= 0) {
+                                localPkgs[idx].price = p.price;
+                            } else {
+                                localPkgs.push({ name: p.name, price: p.price });
+                            }
+                        });
+                        localStorage.setItem('savedPackages', JSON.stringify(localPkgs));
+                    }
+                }
+            } catch (e) {
+                console.warn('Failed to fetch master packages:', e);
+            }
+        }
+        document.addEventListener('DOMContentLoaded', fetchMasterPackages);
         
         function savePackageToLocal() {
             const name = packageInput.value.trim();

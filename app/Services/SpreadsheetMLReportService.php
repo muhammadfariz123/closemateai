@@ -83,6 +83,7 @@ class SpreadsheetMLReportService
         $xml .= $this->buildDanuMarketingSheet($bookings);
         $xml .= $this->buildAlbumSheet($albums);
         $xml .= $this->buildPayrollSummarySheet();
+        $xml .= $this->buildPackagesPerformanceSheet($bookings);
 
         $xml .= '</Workbook>';
 
@@ -1259,6 +1260,165 @@ class SpreadsheetMLReportService
         $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $grandTotal . '</Data></Cell>' . "\r\n";
         $xml .= '      </Row>' . "\r\n";
         $xml .= '      </Row>' . "\r\n";
+
+        $xml .= '    </Table>' . "\r\n";
+        $xml .= '  </Worksheet>' . "\r\n";
+
+        return $xml;
+    }
+
+    protected function buildPackagesPerformanceSheet($bookings): string
+    {
+        $definedPackages = \App\Models\StudioPackage::where('user_id', $this->userId)->get();
+        $definedAddons = \App\Models\StudioAddon::where('user_id', $this->userId)->get();
+
+        $xml = '  <Worksheet ss:Name="PERFORMA PAKET &amp; HPP">' . "\r\n";
+        $xml .= '    <Table ss:DefaultRowHeight="20">' . "\r\n";
+        $xml .= '      <Column ss:Width="30"/>' . "\r\n";  // No
+        $xml .= '      <Column ss:Width="180"/>' . "\r\n"; // Nama Paket
+        $xml .= '      <Column ss:Width="100"/>' . "\r\n"; // Kategori
+        $xml .= '      <Column ss:Width="110"/>' . "\r\n"; // Harga Jual
+        $xml .= '      <Column ss:Width="95"/>' . "\r\n";  // Modal Cetak
+        $xml .= '      <Column ss:Width="95"/>' . "\r\n";  // Modal Bingkai
+        $xml .= '      <Column ss:Width="95"/>' . "\r\n";  // Modal Album
+        $xml .= '      <Column ss:Width="95"/>' . "\r\n";  // Honor Kru
+        $xml .= '      <Column ss:Width="95"/>' . "\r\n";  // Biaya Lainnya
+        $xml .= '      <Column ss:Width="105"/>' . "\r\n"; // Total HPP
+        $xml .= '      <Column ss:Width="65"/>' . "\r\n";  // Terjual
+        $xml .= '      <Column ss:Width="120"/>' . "\r\n"; // Total Omset
+        $xml .= '      <Column ss:Width="120"/>' . "\r\n"; // Profit Bersih
+        $xml .= '      <Column ss:Width="75"/>' . "\r\n";  // Margin %
+        $xml .= '      <Column ss:Width="170"/>' . "\r\n"; // Evaluasi Rekomendasi
+
+        // Title
+        $xml .= '      <Row ss:Height="28">' . "\r\n";
+        $xml .= '        <Cell ss:MergeAcross="14" ss:StyleID="TitleBanner"><Data ss:Type="String">LAPORAN ANALISIS PERFORMA PAKET FOTO &amp; RINCIAN MODAL (HPP)</Data></Cell>' . "\r\n";
+        $xml .= '      </Row>' . "\r\n";
+        $xml .= '      <Row ss:Height="12"><Cell ss:MergeAcross="14"/></Row>' . "\r\n";
+
+        // Headers
+        $xml .= '      <Row ss:Height="24">' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">No</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Nama Paket Foto</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Kategori</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Harga Jual</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Modal Cetak</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Modal Bingkai</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Modal Album</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Honor Kru</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Biaya Lainnya</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Total HPP</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Terjual</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Total Omset</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Profit Bersih</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Margin %</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Evaluasi Rekomendasi</Data></Cell>' . "\r\n";
+        $xml .= '      </Row>' . "\r\n";
+
+        $no = 1;
+        $grandOmset = 0;
+        $grandHpp = 0;
+        $grandProfit = 0;
+        $totalSoldAll = 0;
+
+        foreach ($definedPackages as $pkg) {
+            $matched = $bookings->filter(fn($b) => strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0);
+            $sold = $matched->count();
+            $omset = $sold > 0 ? (float)$matched->sum('package_price') : 0;
+            if ($omset === 0.0 && $sold > 0) $omset = $sold * (float)$pkg->price;
+            $totalHpp = $sold * (float)$pkg->hpp_total;
+            $profit = max(0, $omset - $totalHpp);
+            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkg->price > 0 ? round((max(0, $pkg->price - $pkg->hpp_total) / $pkg->price) * 100, 1) : 0);
+            $eval = $sold === 0 ? 'Kurang Laku (Evaluasi Harga/Bonus)' : ($margin >= 60 ? 'Margin Sehat (Paket Menguntungkan)' : ($margin < 35 ? 'Margin Tipis (Nego Vendor)' : 'Performa Standar'));
+
+            $grandOmset += $omset;
+            $grandHpp += $totalHpp;
+            $grandProfit += $profit;
+            $totalSoldAll += $sold;
+
+            $xml .= '      <Row ss:Height="20">' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">' . $no++ . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellText"><Data ss:Type="String">' . $this->xmlEscape($pkg->name) . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="String">' . $this->xmlEscape($pkg->category) . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->price . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->cost_cetak . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->cost_bingkai . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->cost_album . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->cost_kru . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->cost_lainnya . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$pkg->hpp_total . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">' . $sold . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . $omset . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . $profit . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="String">' . $margin . '%</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellText"><Data ss:Type="String">' . $this->xmlEscape($eval) . '</Data></Cell>' . "\r\n";
+            $xml .= '      </Row>' . "\r\n";
+        }
+
+        if ($definedPackages->isEmpty()) {
+            $xml .= '      <Row ss:Height="22"><Cell ss:MergeAcross="14" ss:StyleID="CellCenter"><Data ss:Type="String">Belum ada paket foto yang terdaftar</Data></Cell></Row>' . "\r\n";
+        } else {
+            $xml .= '      <Row ss:Height="24">' . "\r\n";
+            $xml .= '        <Cell ss:MergeAcross="9" ss:StyleID="CellTotalLabel"><Data ss:Type="String">TOTAL KESELURUHAN PAKET</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">' . $totalSoldAll . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $grandOmset . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $grandProfit . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:MergeAcross="1" ss:StyleID="CellCenter"/>' . "\r\n";
+            $xml .= '      </Row>' . "\r\n";
+        }
+
+        // Section Add-Ons
+        $xml .= '      <Row ss:Height="16"><Cell ss:MergeAcross="14"/></Row>' . "\r\n";
+        $xml .= '      <Row ss:Height="26">' . "\r\n";
+        $xml .= '        <Cell ss:MergeAcross="7" ss:StyleID="TitleBanner"><Data ss:Type="String">PRODUK TAMBAHAN (ADD-ON) TERLARIS</Data></Cell>' . "\r\n";
+        $xml .= '      </Row>' . "\r\n";
+        $xml .= '      <Row ss:Height="22">' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">No</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Item Add-On</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Kategori</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Harga Satuan</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Modal HPP</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Terjual</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Total Revenue</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Profit Bersih</Data></Cell>' . "\r\n";
+        $xml .= '      </Row>' . "\r\n";
+
+        $noAdd = 1;
+        $totAddRev = 0;
+        $totAddProf = 0;
+
+        foreach ($definedAddons as $add) {
+            $sold = 0;
+            foreach ($bookings as $b) {
+                $details = strtolower(($b->addons ? json_encode($b->addons) : '') . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                if (stripos($details, strtolower($add->name)) !== false) $sold++;
+            }
+            $rev = $sold * (float)$add->price;
+            $profit = $rev - ($sold * (float)$add->hpp_amount);
+            $totAddRev += $rev;
+            $totAddProf += $profit;
+
+            $xml .= '      <Row ss:Height="20">' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">' . $noAdd++ . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellText"><Data ss:Type="String">' . $this->xmlEscape($add->name) . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="String">' . $this->xmlEscape($add->category) . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$add->price . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . (float)$add->hpp_amount . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">' . $sold . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . $rev . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellCurrency"><Data ss:Type="Number">' . $profit . '</Data></Cell>' . "\r\n";
+            $xml .= '      </Row>' . "\r\n";
+        }
+
+        if ($definedAddons->isEmpty()) {
+            $xml .= '      <Row ss:Height="22"><Cell ss:MergeAcross="7" ss:StyleID="CellCenter"><Data ss:Type="String">Belum ada item add-on terdaftar</Data></Cell></Row>' . "\r\n";
+        } else {
+            $xml .= '      <Row ss:Height="24">' . "\r\n";
+            $xml .= '        <Cell ss:MergeAcross="5" ss:StyleID="CellTotalLabel"><Data ss:Type="String">TOTAL ADD-ON</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $totAddRev . '</Data></Cell>' . "\r\n";
+            $xml .= '        <Cell ss:StyleID="CellTotalCurrency"><Data ss:Type="Number">' . $totAddProf . '</Data></Cell>' . "\r\n";
+            $xml .= '      </Row>' . "\r\n";
+        }
 
         $xml .= '    </Table>' . "\r\n";
         $xml .= '  </Worksheet>' . "\r\n";
