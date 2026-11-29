@@ -148,12 +148,8 @@
         
         .select-filter { padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 8px; font-size: 13px; color: var(--text-dark); outline: none; background: white; cursor: pointer; }
 
-        @media (max-width: 1100px) {
-            .grid-two-col {
-                grid-template-columns: 1fr !important;
-            }
-        }
-        @media (max-width: 900px) {
+        @media (max-width: 1200px) {
+            .grid-two-col,
             .grid-two-equal {
                 grid-template-columns: 1fr !important;
             }
@@ -831,43 +827,42 @@
                 </div>
             </div>
 
-            <!-- Produk Tambahan & Tren Musiman -->
-            <div class="grid-two-equal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
-                <div class="content-section" style="margin-bottom: 0;">
-                    <div class="section-header" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
-                        <div class="section-title">
-                            <h3>Produk Tambahan (Add-On) Terlaris</h3>
-                            <p>Penghasil keuntungan tambahan di luar paket dasar (cetak, bingkai, album, dll)</p>
-                        </div>
-                        <button class="btn btn-outline" style="font-size: 12px; padding: 6px 12px;" onclick="openAddonModal()"><i class="fa-solid fa-plus"></i> + Tambah Add-On</button>
+            <!-- Produk Tambahan (Add-On) Terlaris -->
+            <div class="content-section" style="margin-bottom: 24px; width: 100%; box-sizing: border-box;">
+                <div class="section-header" style="margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div class="section-title">
+                        <h3>Produk Tambahan (Add-On) Terlaris</h3>
+                        <p>Penghasil keuntungan tambahan di luar paket dasar (cetak, bingkai, album, dll)</p>
                     </div>
-                    <div class="table-responsive">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Item Add-On</th>
-                                    <th>Kategori</th>
-                                    <th>Harga Satuan</th>
-                                    <th>Modal HPP</th>
-                                    <th style="text-align: center;">Terjual</th>
-                                    <th>Total Revenue</th>
-                                    <th>Profit</th>
-                                    <th style="text-align: center;">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody id="tbody_addons_list">
-                            </tbody>
-                        </table>
-                    </div>
+                    <button class="btn btn-outline" style="font-size: 12px; padding: 6px 14px;" onclick="openAddonModal()"><i class="fa-solid fa-plus"></i> + Tambah Add-On</button>
                 </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Item Add-On</th>
+                                <th>Kategori</th>
+                                <th>Harga Satuan</th>
+                                <th>Modal HPP</th>
+                                <th style="text-align: center;">Terjual</th>
+                                <th>Total Revenue</th>
+                                <th>Profit</th>
+                                <th style="text-align: center;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody_addons_list">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
-                <div class="content-section" style="margin-bottom: 0;">
-                    <div class="section-title" style="margin-bottom: 16px;">
-                        <h3>Tren Penjualan &amp; Pola Musiman</h3>
-                        <p>Antisipasi periode ramai (peak) vs periode sepi (low) dihitung dinamis dari tanggal acara booking</p>
-                    </div>
-                    <div id="container_seasonal_trends">
-                    </div>
+            <!-- Tren Penjualan & Pola Musiman -->
+            <div class="content-section" style="margin-bottom: 24px; width: 100%; box-sizing: border-box;">
+                <div class="section-title" style="margin-bottom: 16px;">
+                    <h3>Tren Penjualan &amp; Pola Musiman</h3>
+                    <p>Antisipasi periode ramai (peak) vs periode sepi (low) dihitung dinamis dari tanggal acara booking</p>
+                </div>
+                <div id="container_seasonal_trends">
                 </div>
             </div>
         </div>
@@ -936,9 +931,9 @@
             </div>
 
             <!-- Jam Operasional & Utilisasi Studio + Asal Kedatangan Klien -->
-            <div class="grid-two-equal" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+            <div class="grid-two-equal" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; margin-bottom: 24px; width: 100%; box-sizing: border-box;">
                 <!-- Jam & Hari Teramai Studio -->
-                <div class="content-section" style="margin-bottom: 0;">
+                <div class="content-section" style="margin-bottom: 0; min-width: 0; box-sizing: border-box;">
                     <div class="section-title" style="margin-bottom: 16px;">
                         <h3>Hari &amp; Jam Teramai Studio</h3>
                         <p>Analisis jadwal paling sibuk untuk optimasi penugasan kru &amp; promosi di jam sepi</p>
@@ -968,7 +963,7 @@
                 </div>
 
                 <!-- Asal Kedatangan Klien (Lead Sources) -->
-                <div class="content-section" style="margin-bottom: 0;">
+                <div class="content-section" style="margin-bottom: 0; min-width: 0; box-sizing: border-box;">
                     <div class="section-header" style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
                         <div class="section-title">
                             <h3>Asal Kedatangan Klien (Lead Sources)</h3>
