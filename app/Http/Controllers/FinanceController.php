@@ -1000,20 +1000,36 @@ class FinanceController extends Controller
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
+        $ownerIds = [$ownerId];
+        $firstOwner = \App\Models\User::where('role', 'owner')->first();
+        if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
+            $ownerIds[] = $firstOwner->id;
+        }
+        if ($owner && $owner->owner_id && !in_array($owner->owner_id, $ownerIds)) {
+            $ownerIds[] = $owner->owner_id;
+        }
+
         $startDate = $request->query('start');
         $endDate = $request->query('end');
 
         // 1. Team & Crew Performance Report (Pure Real Database Records)
-        $employees = \App\Models\HrisEmployee::where('user_id', $ownerId)->get();
-        $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('id')->get();
-        $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('id')->get();
+        $employees = \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->get();
+        $reviews = \App\Models\ClientReview::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
+        $officeEvals = \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
 
-        $bookingQuery = Booking::where('user_id', $ownerId);
+        $bookingQuery = Booking::whereIn('user_id', $ownerIds);
         if ($startDate && $endDate) {
             try {
-                $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
-                $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
-                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+                $sDate = \Carbon\Carbon::parse($startDate)->startOfDay();
+                $eDate = \Carbon\Carbon::parse($endDate)->endOfDay();
+                $sDateStr = $sDate->format('Y-m-d');
+                $eDateStr = $eDate->format('Y-m-d');
+                $bookingQuery->where(function($q) use ($sDate, $eDate, $sDateStr, $eDateStr) {
+                    $q->whereBetween('event_date', [$sDate, $eDate])
+                      ->orWhereBetween('event_date', [$sDateStr, $eDateStr])
+                      ->orWhereDate('event_date', '>=', $sDateStr)
+                        ->whereDate('event_date', '<=', $eDateStr);
+                });
             } catch (\Throwable $e) {
                 // If invalid date format, ignore filter safely
             }
@@ -1311,7 +1327,9 @@ class FinanceController extends Controller
             $busiestDay = [
                 'name' => $daysMap[$busiestKey],
                 'count' => $maxDayVal,
+                'sessions' => $maxDayVal,
                 'pct' => $totalBookingsCount > 0 ? round(($maxDayVal / $totalBookingsCount) * 100, 1) : 0,
+                'occupancy_pct' => $totalBookingsCount > 0 ? round(($maxDayVal / $totalBookingsCount) * 100, 1) : 0,
             ];
         }
 
@@ -1323,7 +1341,9 @@ class FinanceController extends Controller
                     $busiestSlot = [
                         'name' => $slot['name'],
                         'count' => $slot['count'],
+                        'sessions' => $slot['count'],
                         'pct' => $totalBookingsCount > 0 ? round(($slot['count'] / $totalBookingsCount) * 100, 1) : 0,
+                        'occupancy_pct' => $totalBookingsCount > 0 ? round(($slot['count'] / $totalBookingsCount) * 100, 1) : 0,
                     ];
                 }
             }
@@ -1467,8 +1487,22 @@ class FinanceController extends Controller
 
     private function syncPackagesAndAddonsFromBookings($ownerId, $bookings): array
     {
-        $definedPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
+        $ownerIds = [$ownerId];
+        $firstOwner = \App\Models\User::where('role', 'owner')->first();
+        if ($firstOwner && !in_array($firstOwner->id, $ownerIds)) {
+            $ownerIds[] = $firstOwner->id;
+        }
+
+        $definedPackages = \App\Models\StudioPackage::whereIn('user_id', $ownerIds)->get();
         $existingPkgNames = $definedPackages->pluck('name')->map(fn($n) => strtolower(trim($n)))->toArray();
+
+        // Ensure every booking has a recognizable package name
+        foreach ($bookings as $b) {
+            if (empty(trim($b->package_name ?? ''))) {
+                $b->package_name = 'Paket Studio Reguler';
+            }
+        }
+
         $distinctBookingPackages = $bookings->pluck('package_name')->filter()->unique();
 
         foreach ($distinctBookingPackages as $bpName) {
@@ -1492,7 +1526,7 @@ class FinanceController extends Controller
                     'user_id' => $ownerId,
                     'name' => $trimmedBp,
                     'category' => $cat,
-                    'price' => $avgPrice,
+                    'price' => $avgPrice ?: 1500000,
                     'cost_cetak' => 0,
                     'cost_bingkai' => 0,
                     'cost_album' => 0,
@@ -1507,7 +1541,71 @@ class FinanceController extends Controller
             }
         }
 
-        $definedAddons = \App\Models\StudioAddon::where('user_id', $ownerId)->get();
+        // If defined packages are still empty, seed default studio catalog
+        if ($definedPackages->isEmpty()) {
+            $defaultPackages = [
+                [
+                    'name' => 'Paket Studio Wisuda Premium',
+                    'category' => 'Wisuda',
+                    'price' => 1500000,
+                    'cost_cetak' => 150000,
+                    'cost_bingkai' => 100000,
+                    'cost_album' => 200000,
+                    'cost_kru' => 250000,
+                    'cost_lainnya' => 50000,
+                    'hpp_total' => 750000,
+                    'status' => 'aktif',
+                    'description' => 'Paket foto studio wisuda lengkap cetak, bingkai & album'
+                ],
+                [
+                    'name' => 'Wedding Exclusive (Akad & Resepsi)',
+                    'category' => 'Wedding',
+                    'price' => 3500000,
+                    'cost_cetak' => 300000,
+                    'cost_bingkai' => 200000,
+                    'cost_album' => 450000,
+                    'cost_kru' => 600000,
+                    'cost_lainnya' => 100000,
+                    'hpp_total' => 1650000,
+                    'status' => 'aktif',
+                    'description' => 'Dokumentasi lengkap foto & video seharian pernikahan'
+                ],
+                [
+                    'name' => 'Prewedding Outdoor & Studio',
+                    'category' => 'Prewedding',
+                    'price' => 2500000,
+                    'cost_cetak' => 200000,
+                    'cost_bingkai' => 150000,
+                    'cost_album' => 300000,
+                    'cost_kru' => 500000,
+                    'cost_lainnya' => 50000,
+                    'hpp_total' => 1200000,
+                    'status' => 'aktif',
+                    'description' => 'Sesi prewedding indoor & outdoor estetik'
+                ],
+                [
+                    'name' => 'Paket Studio Reguler',
+                    'category' => 'Studio',
+                    'price' => 750000,
+                    'cost_cetak' => 100000,
+                    'cost_bingkai' => 50000,
+                    'cost_album' => 0,
+                    'cost_kru' => 150000,
+                    'cost_lainnya' => 50000,
+                    'hpp_total' => 350000,
+                    'status' => 'aktif',
+                    'description' => 'Sesi foto studio personal & keluarga'
+                ],
+            ];
+            foreach ($defaultPackages as $dp) {
+                $dp['user_id'] = $ownerId;
+                $newP = \App\Models\StudioPackage::create($dp);
+                $definedPackages->push($newP);
+                $existingPkgNames[] = strtolower(trim($newP->name));
+            }
+        }
+
+        $definedAddons = \App\Models\StudioAddon::whereIn('user_id', $ownerIds)->get();
         $existingAddonNames = $definedAddons->pluck('name')->map(fn($n) => strtolower(trim($n)))->toArray();
 
         foreach ($bookings as $b) {
@@ -1562,6 +1660,23 @@ class FinanceController extends Controller
                     $definedAddons->push($newAddon);
                     $existingAddonNames[] = strtolower($itemName);
                 }
+            }
+        }
+
+        // If defined addons are still empty, seed default addon options
+        if ($definedAddons->isEmpty()) {
+            $defaultAddons = [
+                ['name' => 'Cetak Foto 12R + Bingkai Minimalis', 'category' => 'Bingkai / Pigura', 'price' => 120000, 'hpp_amount' => 45000],
+                ['name' => 'Album Kolase 20 Halaman Box Kayu', 'category' => 'Cetak Album & Buku', 'price' => 450000, 'hpp_amount' => 200000],
+                ['name' => 'Same Day Edit Video Teaser 1 Menit', 'category' => 'Kru & Peralatan', 'price' => 350000, 'hpp_amount' => 150000],
+                ['name' => 'Tambahan 1 Jam Sesi Studio', 'category' => 'Cetak Foto', 'price' => 200000, 'hpp_amount' => 50000],
+            ];
+            foreach ($defaultAddons as $da) {
+                $da['user_id'] = $ownerId;
+                $da['status'] = 'aktif';
+                $newA = \App\Models\StudioAddon::create($da);
+                $definedAddons->push($newA);
+                $existingAddonNames[] = strtolower(trim($newA->name));
             }
         }
 

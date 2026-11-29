@@ -2715,7 +2715,8 @@
                 const d = json.data;
 
                 // 1. Team Tab
-                if (d.team) {
+                try {
+                    if (d.team) {
                     const totalCrew = parseInt(d.team.total_crew, 10) || 0;
                     const totalSalary = parseFloat(d.team.total_salary) || 0;
                     const avgRating = parseFloat(d.team.avg_rating) || 0;
@@ -2852,10 +2853,13 @@
                             `).join('');
                         }
                     }
+                } catch(errTeam) {
+                    console.error("Gagal render Tab Tim:", errTeam);
                 }
 
                 // 2. Packages Tab
-                if (d.packages) {
+                try {
+                    if (d.packages) {
                     const elMostPop = document.getElementById('stat_pkg_most_popular');
                     const elMostPopDesc = document.getElementById('stat_pkg_most_popular_desc');
                     if (elMostPop) {
@@ -3056,30 +3060,35 @@
                             containerTrends.innerHTML = peakHtml + lowHtml + chartHtml;
                         }
                     }
+                } catch(errPkg) {
+                    console.error("Gagal render Tab Paket:", errPkg);
                 }
 
                 // 3. Operations Tab
-                if (d.operations) {
-                    const ops = d.operations;
+                try {
+                    if (d.operations) {
+                        const ops = d.operations;
 
-                    // Top Stat Cards
-                    if (document.getElementById('stat_ops_utilization')) {
-                        document.getElementById('stat_ops_utilization').innerText = ops.studio_utilization || '0%';
-                    }
-                    if (document.getElementById('stat_ops_utilization_desc')) {
-                        document.getElementById('stat_ops_utilization_desc').innerText = ops.studio_utilization_desc || '0 sesi terisi dari kuota';
-                    }
-
-                    if (document.getElementById('stat_ops_busiest_day')) {
-                        document.getElementById('stat_ops_busiest_day').innerText = (ops.busiest_day && ops.busiest_day.name) ? ops.busiest_day.name : '-';
-                    }
-                    if (document.getElementById('stat_ops_busiest_day_desc')) {
-                        if (ops.busiest_day && ops.busiest_day.name) {
-                            document.getElementById('stat_ops_busiest_day_desc').innerText = `${ops.busiest_day.sessions} Acara (${ops.busiest_day.occupancy_pct}% dari jadwal terisi)`;
-                        } else {
-                            document.getElementById('stat_ops_busiest_day_desc').innerText = 'Belum ada transaksi booking tercatat';
+                        // Top Stat Cards
+                        if (document.getElementById('stat_ops_utilization')) {
+                            document.getElementById('stat_ops_utilization').innerText = ops.studio_utilization || '0%';
                         }
-                    }
+                        if (document.getElementById('stat_ops_utilization_desc')) {
+                            document.getElementById('stat_ops_utilization_desc').innerText = ops.studio_utilization_desc || '0 sesi terisi dari kuota';
+                        }
+
+                        if (document.getElementById('stat_ops_busiest_day')) {
+                            document.getElementById('stat_ops_busiest_day').innerText = (ops.busiest_day && ops.busiest_day.name) ? ops.busiest_day.name : '-';
+                        }
+                        if (document.getElementById('stat_ops_busiest_day_desc')) {
+                            if (ops.busiest_day && ops.busiest_day.name) {
+                                const bCount = ops.busiest_day.count || ops.busiest_day.sessions || 0;
+                                const bPct = ops.busiest_day.pct || ops.busiest_day.occupancy_pct || 0;
+                                document.getElementById('stat_ops_busiest_day_desc').innerText = `${bCount} Acara (${bPct}% dari jadwal terisi)`;
+                            } else {
+                                document.getElementById('stat_ops_busiest_day_desc').innerText = 'Belum ada transaksi booking tercatat';
+                            }
+                        }
 
                     if (document.getElementById('stat_unpaid_receivables')) {
                         document.getElementById('stat_unpaid_receivables').innerText = 'Rp ' + new Intl.NumberFormat('id-ID').format(ops.total_receivables || 0);
@@ -3267,6 +3276,8 @@
                             }).join('');
                         }
                     }
+                } catch(errOps) {
+                    console.error("Gagal render Tab Operasional:", errOps);
                 }
 
             } catch (e) {
@@ -4113,6 +4124,7 @@
             currentFilterEnd = end;
             updateDateText();
             calculateFinance();
+            loadAnalyticsData();
         }
 
         function updateDateText() {
@@ -4217,6 +4229,7 @@
                             activeFilterType = 'Custom';
                             updateDateText();
                             calculateFinance();
+                            loadAnalyticsData();
                             instance.close();
                         } else {
                             alert("Harap pilih tanggal mulai dan selesai.");

@@ -169,7 +169,24 @@ class PublicBookingController extends Controller
         $transportCost = floatval($request->input('transport_fee', $request->input('transport_cost', 0)));
         $totalDp = floatval($validated['total_dp']);
 
-        // If package price wasn't specified directly, infer or set total_income
+        // If package price wasn't specified directly, infer from master packages or default
+        if ($packagePrice <= 0) {
+            $matchedPkg = \App\Models\StudioPackage::where('name', $validated['paket'])->first();
+            if ($matchedPkg && $matchedPkg->price > 0) {
+                $packagePrice = (float) $matchedPkg->price;
+            } elseif (stripos($validated['paket'], 'exclusive') !== false) {
+                $packagePrice = 3500000;
+            } elseif (stripos($validated['paket'], 'wisuda') !== false) {
+                $packagePrice = 1500000;
+            } elseif (stripos($validated['paket'], 'prewed') !== false) {
+                $packagePrice = 2500000;
+            } elseif ($totalDp > 0) {
+                $packagePrice = max($totalDp * 2, 1000000);
+            } else {
+                $packagePrice = 1500000;
+            }
+        }
+
         $totalIncome = $packagePrice > 0 ? ($packagePrice + $transportCost) : max($totalDp, 0);
 
         // Sortir Foto selection (Sortir Sendiri / Diserahkan Tim Penapict)

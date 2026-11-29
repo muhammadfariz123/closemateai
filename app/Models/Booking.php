@@ -94,6 +94,15 @@ class Booking extends Model
             if (empty($model->production_status)) {
                 $model->production_status = 'Pre-Event';
             }
+            if ($model->package_price === null) {
+                $model->package_price = 0;
+            }
+            if ($model->paid_amount === null) {
+                $model->paid_amount = 0;
+            }
+            if (empty($model->package_qty)) {
+                $model->package_qty = 1;
+            }
         });
 
         static::saving(function ($model) {
@@ -108,6 +117,15 @@ class Booking extends Model
             }
             if (empty($model->client_wa_number)) {
                 $model->client_wa_number = '-';
+            }
+            if ($model->package_price === null) {
+                $model->package_price = 0;
+            }
+            if ($model->paid_amount === null) {
+                $model->paid_amount = 0;
+            }
+            if (empty($model->package_qty)) {
+                $model->package_qty = 1;
             }
         });
     }

@@ -1192,7 +1192,7 @@
                 event_date: document.getElementById('b_event_date').value,
                 start_time: document.getElementById('b_start_time').value,
                 end_time: document.getElementById('b_end_time').value,
-                package_name: document.getElementById('b_package_name').value,
+                package_name: (document.getElementById('b_package_name').value || '').trim() || 'Paket Studio Reguler',
                 package_price: packagePrice,
                 package_qty: packageQty,
                 paid_amount: parseRupiah(document.getElementById('b_paid_amount').value),

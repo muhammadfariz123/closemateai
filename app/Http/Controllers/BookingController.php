@@ -210,6 +210,22 @@ class BookingController extends Controller
                 }
             }
             
+            if (empty($booking->package_name)) {
+                $booking->package_name = 'Paket Studio Reguler';
+            }
+            if (empty($booking->package_price) || $booking->package_price == 0) {
+                $matchedPkg = \App\Models\StudioPackage::where('name', $booking->package_name)->first();
+                if ($matchedPkg && $matchedPkg->price > 0) {
+                    $booking->package_price = (float) $matchedPkg->price;
+                }
+            }
+            if (empty($booking->lead_source)) {
+                $booking->lead_source = 'Chat WhatsApp';
+            }
+            if (empty($booking->source)) {
+                $booking->source = $booking->lead_source;
+            }
+
             // Ensure not-null required columns in Postgres
             if (empty($booking->client_name)) {
                 $booking->client_name = 'Klien Baru';
