@@ -30,40 +30,52 @@ class PublicBookingController extends Controller
         // Available packages
         $packages = [
             [
-                'id' => 'pkg-wedding',
-                'name' => 'Wedding Exclusive Package',
+                'id' => 'pkg-wedding-exclusive',
+                'name' => 'Wedding Exclusive (Akad & Resepsi)',
                 'price' => 3500000,
-                'desc' => 'Liputan Full Day Akad + Resepsi, 2 Fotografer, 1 Videografer Cinematic, Album Magnetic 20 Hal, All Master File Flashdisk',
+                'desc' => 'Liputan Lengkap Hari H, 2 Fotografer, 1 Videografer Cinematic, Album Magnetic, Flashdisk Master & Cetak',
+            ],
+            [
+                'id' => 'pkg-wedding-akad',
+                'name' => 'Wedding Intimate (Akad Saja / Resepsi Saja)',
+                'price' => 2000000,
+                'desc' => 'Liputan 4-5 Jam Acara, 1 Fotografer, 1 Videografer, Album Standar & All Edited Files',
             ],
             [
                 'id' => 'pkg-prewed',
                 'name' => 'Pre-Wedding Studio & Outdoor',
-                'price' => 2000000,
-                'desc' => '3 Jam Sesi Foto, 2 Kostum, 10 Retouched Photos, Cetak 16RS + Pigura Premium, Video Teaser 1 Menit',
+                'price' => 1750000,
+                'desc' => '3 Jam Sesi Foto, 2 Kostum, 10 Retouched Photos, Cetak 16RS + Pigura Premium, Video Teaser',
             ],
             [
-                'id' => 'pkg-wisuda',
+                'id' => 'pkg-engagement',
+                'name' => 'Lamaran / Engagement Session',
+                'price' => 1500000,
+                'desc' => 'Liputan Acara Tunangan / Lamaran, 1 Fotografer, 1 Videografer Highlight, All High-Res Files',
+            ],
+            [
+                'id' => 'pkg-wisuda-family',
                 'name' => 'Wisuda & Family Studio',
                 'price' => 750000,
-                'desc' => '1 Jam Sesi Studio AC, Max 8 Orang, 5 Edited Photos, Cetak 12R + Frame Minimalis, Semua File Mentah',
+                'desc' => '1 Jam Sesi Studio AC, Max 8 Orang, 5 Edited Photos, Cetak 12R + Frame Minimalis',
+            ],
+        ];
+
+        // Bank payment accounts
+        $bankAccounts = [
+            [
+                'bank' => 'BNI',
+                'account_number' => '0431063867',
+                'account_name' => 'Umi Salamah',
             ],
             [
-                'id' => 'pkg-personal',
-                'name' => 'Personal / Maternity Shoot',
-                'price' => 850000,
-                'desc' => '1.5 Jam Sesi Foto, 2 Pilihan Background, 8 Edited Photos, Cetak 10R + Stand Frame',
+                'bank' => 'BRI',
+                'account_number' => '003201028500532',
+                'account_name' => 'Umi Salamah',
             ],
         ];
 
-        // Add-ons list
-        $addons = [
-            ['id' => 'addon-album', 'name' => 'Album Kolase 20x30 Hardcover', 'price' => 450000],
-            ['id' => 'addon-sameday', 'name' => 'Fast Same Day Edit Video (Teaser)', 'price' => 350000],
-            ['id' => 'addon-pigura', 'name' => 'Cetak 16RS + Pigura Gold/Hitam Minimalis', 'price' => 250000],
-            ['id' => 'addon-drone', 'name' => 'Drone Aerial Coverage (Pilot & Footage)', 'price' => 600000],
-        ];
-
-        return view('public_booking', compact('owner', 'packages', 'addons', 'token'));
+        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token'));
     }
 
     /**
@@ -79,65 +91,154 @@ class PublicBookingController extends Controller
             $owner = User::where('role', 'owner')->first() ?: User::first();
         }
 
+        // Validate strictly according to client instructions:
+        // Wajib diisi:
+        // 1. paket yang dipilih
+        // 2. nama mempelai laki laki
+        // 3. nama mempelai perempuan
+        // 4. nama ortu
+        // 5. tanggal acara
+        // 6. Email
+        // 7. instagram
+        // 8. Total dp
         $validated = $request->validate([
-            'client_name' => 'required|string|max:255',
-            'client_phone' => 'required|string|max:50',
+            'paket' => 'required|string|max:255',
+            'groom_name' => 'required|string|max:255',
+            'bride_name' => 'required|string|max:255',
+            'parents_name' => 'required|string|max:255',
             'event_date' => 'required|date',
-            'package_name' => 'required|string',
-            'package_price' => 'required|numeric',
+            'email' => 'required|email|max:255',
+            'instagram' => 'required|string|max:255',
+            'total_dp' => 'required|numeric|min:0',
+        ], [
+            'paket.required' => 'Paket yang dipilih wajib diisi.',
+            'groom_name.required' => 'Nama mempelai laki-laki wajib diisi.',
+            'bride_name.required' => 'Nama mempelai perempuan wajib diisi.',
+            'parents_name.required' => 'Nama orang tua wajib diisi.',
+            'event_date.required' => 'Tanggal acara wajib diisi.',
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'instagram.required' => 'Akun Instagram wajib diisi.',
+            'total_dp.required' => 'Total DP yang dibayarkan wajib diisi.',
         ]);
 
         $uuid = (string) Str::uuid();
-        $selectedAddons = $request->input('addons', []);
-        $addonTotal = 0;
-        if (is_array($selectedAddons)) {
-            foreach ($selectedAddons as $a) {
-                if (isset($a['price'])) $addonTotal += floatval($a['price']);
-            }
-        }
 
-        $pkgPrice = floatval($validated['package_price']);
-        $totalPrice = $pkgPrice + $addonTotal;
+        // Groom & Bride combined into client_name for dashboard & calendar display
+        $groomName = trim($validated['groom_name']);
+        $brideName = trim($validated['bride_name']);
+        $clientName = "{$groomName} & {$brideName}";
 
-        $booking = Booking::create([
-            'user_id' => $owner ? $owner->id : 1,
-            'uuid' => $uuid,
-            'client_name' => $validated['client_name'],
-            'client_wa_number' => $validated['client_phone'],
-            'client_email' => $request->input('client_email'),
-            'client_address' => $request->input('location', 'Studio Foto Utama'),
-            'package_name' => $validated['package_name'],
-            'package_price' => $pkgPrice,
-            'package_qty' => 1,
-            'add_on_items' => is_array($selectedAddons) ? json_encode($selectedAddons) : $selectedAddons,
-            'add_on_amount' => $addonTotal,
-            'total_income' => $totalPrice,
-            'paid_amount' => 0,
-            'event_date' => $validated['event_date'],
-            'start_time' => $request->input('event_time', '10:00'),
-            'production_status' => 'Pre-Event',
-            'payment_status' => 'Belum DP',
-            'lead_source' => 'Website Link Form',
-            'notes' => $request->input('notes'),
-            'source' => 'Web Public Form',
-        ]);
-
-        // WhatsApp confirmation URL
-        $ownerPhone = $owner ? ($owner->business_wa_number ?: $owner->wa_number) : '';
-        $cleanPhone = preg_replace('/[^0-9]/', '', $ownerPhone);
-        if (str_starts_with($cleanPhone, '0')) {
+        // WhatsApp Contact (optional or filled)
+        $clientPhone = $request->input('client_phone') ?: ($request->input('whatsapp') ?: '-');
+        $cleanPhone = preg_replace('/[^0-9]/', '', $clientPhone);
+        if ($cleanPhone && str_starts_with($cleanPhone, '0')) {
             $cleanPhone = '62' . substr($cleanPhone, 1);
         }
 
-        $waText = urlencode("Halo {$owner->business_name}, saya {$booking->client_name} baru saja mengisi Form Booking di Website untuk paket {$booking->package_name} tanggal {$booking->event_date->format('d M Y')}. Mohon konfirmasinya ya!");
-        $waUrl = $cleanPhone ? "https://wa.me/{$cleanPhone}?text={$waText}" : null;
+        // Time fields
+        $akadTime = $request->input('akad_time');
+        $receptionTime = $request->input('reception_time');
+        $startTime = $akadTime ?: ($receptionTime ?: '08:00');
+
+        // Financial fields
+        $packagePrice = floatval($request->input('package_price', 0));
+        $dpAmount = floatval($request->input('dp_amount', 0));
+        $transportCost = floatval($request->input('transport_fee', $request->input('transport_cost', 0)));
+        $totalDp = floatval($validated['total_dp']);
+
+        // If package price wasn't specified directly, infer or set total_income
+        $totalIncome = $packagePrice > 0 ? ($packagePrice + $transportCost) : max($totalDp, 0);
+
+        // Sortir Foto selection (Sortir Sendiri / Diserahkan Tim Penapict)
+        $photoSortOption = $request->input('photo_sort_option', 'Diserahkan Tim Penapict');
+
+        // Create booking record
+        $booking = Booking::create([
+            'user_id' => $owner ? $owner->id : 1,
+            'uuid' => $uuid,
+            'client_name' => $clientName,
+            'groom_name' => $groomName,
+            'bride_name' => $brideName,
+            'parents_name' => $validated['parents_name'],
+            'client_wa_number' => $clientPhone ?: '-',
+            'client_email' => $validated['email'],
+            'client_instagram' => $validated['instagram'],
+            'event_date' => $validated['event_date'],
+            'start_time' => $startTime,
+            'akad_time' => $akadTime,
+            'reception_time' => $receptionTime,
+            'client_address' => $request->input('event_address', ''),
+            'event_address' => $request->input('event_address', ''),
+            'maps_link' => $request->input('maps_link'),
+            'package_name' => $validated['paket'],
+            'package_price' => $packagePrice,
+            'package_qty' => 1,
+            'vendor_mua' => $request->input('vendor_mua'),
+            'vendor_henna' => $request->input('vendor_henna'),
+            'vendor_busana' => $request->input('vendor_busana'),
+            'vendor_hiburan' => $request->input('vendor_hiburan'),
+            'vendor_mc' => $request->input('vendor_mc'),
+            'vendor_dekorasi' => $request->input('vendor_dekorasi'),
+            'vendor_wo' => $request->input('vendor_wo'),
+            'notes' => $request->input('special_request', $request->input('notes')),
+            'sort_foto' => $photoSortOption,
+            'dp_amount' => $dpAmount,
+            'transport_cost' => $transportCost,
+            'total_dp' => $totalDp,
+            'paid_amount' => $totalDp,
+            'total_income' => $totalIncome,
+            'lead_source' => 'Form Booking Website Penapict',
+            'source' => 'Form Booking Website Penapict',
+            'payment_status' => $totalDp > 0 ? 'DP 1' : 'Belum DP',
+            'production_status' => 'Pre-Event',
+            'wa_form_filled_at' => Carbon::now(),
+        ]);
+
+        // Record Activity Feed on Dashboard
+        try {
+            if (class_exists(\App\Models\SystemActivity::class)) {
+                \App\Models\SystemActivity::create([
+                    'user_id' => $owner ? $owner->id : 1,
+                    'type' => 'booking_created',
+                    'title' => "Booking Baru: {$clientName}",
+                    'description' => "Paket {$booking->package_name} tgl {$booking->event_date->format('d/m/Y')}. DP Rp " . number_format($totalDp, 0, ',', '.'),
+                    'icon' => 'fa-calendar-check',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            // Non-critical, ignore if table differs
+        }
+
+        // WhatsApp Confirmation Link to Studio Admin/Owner
+        $ownerPhone = $owner ? ($owner->business_wa_number ?: $owner->wa_number) : '';
+        $ownerCleanPhone = preg_replace('/[^0-9]/', '', $ownerPhone);
+        if (str_starts_with($ownerCleanPhone, '0')) {
+            $ownerCleanPhone = '62' . substr($ownerCleanPhone, 1);
+        }
+
+        $formattedDate = Carbon::parse($booking->event_date)->translatedFormat('d F Y');
+        $formattedDp = number_format($totalDp, 0, ',', '.');
+        $studioName = $owner->business_name ?? 'Penapict';
+
+        $waMessage = "Halo Kak Admin {$studioName}, saya telah mengisi Form Booking PENAPICT:\n\n"
+            . "📋 *Data Booking:*\n"
+            . "• Mempelai: {$clientName}\n"
+            . "• Paket: {$booking->package_name}\n"
+            . "• Tanggal: {$formattedDate}\n"
+            . "• Sortir Foto: {$booking->sort_foto}\n"
+            . "• Total DP: Rp {$formattedDp}\n\n"
+            . "Berikut saya lampirkan bukti transfer DP agar tanggal acara dapat segera diamankan. Terima kasih! 📅💌";
+
+        $waUrl = $ownerCleanPhone ? "https://wa.me/{$ownerCleanPhone}?text=" . rawurlencode($waMessage) : null;
 
         return response()->json([
             'success' => true,
-            'message' => 'Booking berhasil dikirim! Tim studio kami akan segera menghubungi Anda.',
-            'booking' => $booking,
+            'message' => 'Formulir Booking PENAPICT berhasil dikirim dan tersimpan di sistem!',
+            'booking_id' => $booking->id,
+            'uuid' => $booking->uuid,
+            'client_name' => $clientName,
             'wa_url' => $waUrl,
         ]);
     }
 }
-

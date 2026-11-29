@@ -499,6 +499,12 @@
                 </div>
                 
                 <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-bottom: 16px;">
+                    <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;"><i class="fa-solid fa-heart" style="color: var(--primary);"></i> Rincian Mempelai, Keluarga &amp; Vendor Acara</div>
+                    <div id="ws_penapict_details" style="font-size: 13px; line-height: 1.6;">
+                    </div>
+                </div>
+                
+                <div style="border-top: 1px solid var(--border-color); padding-top: 16px; margin-bottom: 16px;">
                     <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">Add-on</div>
                     <div id="ws_addons_list">
                     </div>
@@ -754,6 +760,23 @@
                     document.getElementById('b_result_link').value = b.result_link || '';
                     document.getElementById('b_notes').value = b.notes || '';
 
+                    // Wedding & Penapict Fields
+                    if (document.getElementById('b_groom_name')) document.getElementById('b_groom_name').value = b.groom_name || '';
+                    if (document.getElementById('b_bride_name')) document.getElementById('b_bride_name').value = b.bride_name || '';
+                    if (document.getElementById('b_parents_name')) document.getElementById('b_parents_name').value = b.parents_name || '';
+                    if (document.getElementById('b_client_instagram')) document.getElementById('b_client_instagram').value = b.client_instagram || '';
+                    if (document.getElementById('b_akad_time')) document.getElementById('b_akad_time').value = b.akad_time || '';
+                    if (document.getElementById('b_reception_time')) document.getElementById('b_reception_time').value = b.reception_time || '';
+                    if (document.getElementById('b_sort_foto')) document.getElementById('b_sort_foto').value = b.sort_foto || '';
+                    if (document.getElementById('b_vendor_mua')) document.getElementById('b_vendor_mua').value = b.vendor_mua || '';
+                    if (document.getElementById('b_vendor_henna')) document.getElementById('b_vendor_henna').value = b.vendor_henna || '';
+                    if (document.getElementById('b_vendor_busana')) document.getElementById('b_vendor_busana').value = b.vendor_busana || '';
+                    if (document.getElementById('b_vendor_mc')) document.getElementById('b_vendor_mc').value = b.vendor_mc || '';
+                    if (document.getElementById('b_vendor_dekorasi')) document.getElementById('b_vendor_dekorasi').value = b.vendor_dekorasi || '';
+                    if (document.getElementById('b_vendor_wo')) document.getElementById('b_vendor_wo').value = b.vendor_wo || '';
+                    if (document.getElementById('b_transport_cost')) document.getElementById('b_transport_cost').value = b.transport_cost ? formatRupiah(b.transport_cost) : '';
+                    if (document.getElementById('b_maps_link')) document.getElementById('b_maps_link').value = b.maps_link || '';
+
                     // Marketing
                     if (document.getElementById('b_marketing_name')) {
                         document.getElementById('b_marketing_name').value = b.marketing_name || 'Danu';
@@ -847,6 +870,13 @@
                 document.getElementById('b_custom_status_input').value = '';
                 document.getElementById('b_result_link').value = '';
                 document.getElementById('b_notes').value = '';
+
+                // Reset Wedding & Penapict fields
+                const penapictInputs = ['b_groom_name', 'b_bride_name', 'b_parents_name', 'b_client_instagram', 'b_akad_time', 'b_reception_time', 'b_sort_foto', 'b_vendor_mua', 'b_vendor_henna', 'b_vendor_busana', 'b_vendor_mc', 'b_vendor_dekorasi', 'b_vendor_wo', 'b_transport_cost', 'b_maps_link'];
+                penapictInputs.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
 
                 // Reset financial fields
                 if (document.getElementById('b_marketing_name')) {
@@ -1157,6 +1187,22 @@
                 result_link: document.getElementById('b_result_link').value,
                 team_members: teamData,
                 notes: document.getElementById('b_notes').value,
+                // Wedding & Penapict Fields
+                groom_name: document.getElementById('b_groom_name')?.value || null,
+                bride_name: document.getElementById('b_bride_name')?.value || null,
+                parents_name: document.getElementById('b_parents_name')?.value || null,
+                client_instagram: document.getElementById('b_client_instagram')?.value || null,
+                akad_time: document.getElementById('b_akad_time')?.value || null,
+                reception_time: document.getElementById('b_reception_time')?.value || null,
+                sort_foto: document.getElementById('b_sort_foto')?.value || null,
+                vendor_mua: document.getElementById('b_vendor_mua')?.value || null,
+                vendor_henna: document.getElementById('b_vendor_henna')?.value || null,
+                vendor_busana: document.getElementById('b_vendor_busana')?.value || null,
+                vendor_mc: document.getElementById('b_vendor_mc')?.value || null,
+                vendor_dekorasi: document.getElementById('b_vendor_dekorasi')?.value || null,
+                vendor_wo: document.getElementById('b_vendor_wo')?.value || null,
+                transport_cost: parseRupiah(document.getElementById('b_transport_cost')?.value),
+                maps_link: document.getElementById('b_maps_link')?.value || null,
                 // Financial breakdown fields
                 marketing_name: document.getElementById('b_marketing_name')?.value || 'Danu',
                 cost_crew_foto: costCrewFoto,
@@ -1834,6 +1880,45 @@
             
             const ownerName = '{{ auth()->check() ? auth()->user()->name : 'Penapict' }}';
             document.getElementById('ws_handler').innerText = ownerName;
+
+            // Render Penapict Wedding & Vendor Details
+            let penapictInfo = [];
+            if (b.groom_name || b.bride_name) {
+                penapictInfo.push(`<b>Mempelai:</b> ${b.groom_name || '-'} & ${b.bride_name || '-'}`);
+            }
+            if (b.parents_name) {
+                penapictInfo.push(`<b>Orang Tua:</b> ${b.parents_name}`);
+            }
+            if (b.client_instagram) {
+                penapictInfo.push(`<b>Instagram:</b> ${b.client_instagram}`);
+            }
+            if (b.akad_time || b.reception_time) {
+                penapictInfo.push(`<b>Jadwal:</b> Akad: ${b.akad_time || '-'} · Resepsi: ${b.reception_time || '-'}`);
+            }
+            if (b.sort_foto) {
+                penapictInfo.push(`<b>Sortir Foto:</b> ${b.sort_foto}`);
+            }
+            if (b.total_dp) {
+                penapictInfo.push(`<b>Total DP Ditransfer:</b> Rp ${new Intl.NumberFormat('id-ID').format(b.total_dp)}`);
+            }
+            if (b.maps_link) {
+                penapictInfo.push(`<b>Lokasi Maps:</b> <a href="${b.maps_link}" target="_blank" style="color: var(--primary); text-decoration: underline;">Buka Google Maps</a>`);
+            }
+
+            let vendors = [];
+            if (b.vendor_mua) vendors.push(`MUA: ${b.vendor_mua}`);
+            if (b.vendor_henna) vendors.push(`Henna: ${b.vendor_henna}`);
+            if (b.vendor_busana) vendors.push(`Busana: ${b.vendor_busana}`);
+            if (b.vendor_hiburan) vendors.push(`Hiburan: ${b.vendor_hiburan}`);
+            if (b.vendor_mc) vendors.push(`MC: ${b.vendor_mc}`);
+            if (b.vendor_dekorasi) vendors.push(`Dekorasi: ${b.vendor_dekorasi}`);
+            if (b.vendor_wo) vendors.push(`WO: ${b.vendor_wo}`);
+
+            if (vendors.length > 0) {
+                penapictInfo.push(`<b>Vendor Partner:</b> ${vendors.join(' · ')}`);
+            }
+
+            document.getElementById('ws_penapict_details').innerHTML = penapictInfo.length > 0 ? penapictInfo.join('<br>') : '<span style="color: var(--text-muted);">-</span>';
             
             document.getElementById('ws_addons_list').innerHTML = addonsHtml;
             

@@ -3,212 +3,829 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Form Booking Sesi Foto - {{ $owner->business_name ?? 'Studio Foto' }}</title>
+    <title>📋 Form Booking PENAPICT - {{ $owner->business_name ?? 'Penapict Studio' }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     @include('components.theme-styles')
     <style>
         :root {
             --primary: {{ $owner->theme_color ?? '#4472c4' }};
-            --primary-dark: #2a4c8a;
-            --bg: #f8fafc;
+            --primary-light: rgba(68, 114, 196, 0.08);
+            --primary-glow: rgba(68, 114, 196, 0.25);
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --border-color: #e2e8f0;
             --surface: #ffffff;
-            --border: #e2e8f0;
+            --bg-page: #0f172a;
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
-        body { background: #0f172a; color: #1e293b; min-height: 100vh; padding: 20px 14px; display: flex; justify-content: center; align-items: flex-start; }
-        .booking-card { width: 100%; max-width: 540px; background: #ffffff; border-radius: 28px; padding: 26px 20px 35px; box-shadow: 0 20px 45px rgba(0,0,0,0.3); }
-        .header { text-align: center; margin-bottom: 24px; }
-        .logo-circle { width: 62px; height: 62px; border-radius: 50%; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto 12px; box-shadow: 0 6px 16px rgba(68,114,196,0.35); }
-        .title { font-size: 20px; font-weight: 800; color: #0f172a; }
-        .sub { font-size: 13px; color: #64748b; margin-top: 4px; line-height: 1.4; }
-        
-        .section-label { font-size: 13px; font-weight: 800; color: #0f172a; margin: 18px 0 10px; display: flex; align-items: center; gap: 6px; }
-        
-        /* Package Cards */
-        .pkg-grid { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
-        .pkg-card { border: 2px solid var(--border); border-radius: 16px; padding: 14px; cursor: pointer; transition: all 0.2s; position: relative; background: #f8fafc; }
-        .pkg-card.selected { border-color: var(--primary); background: #eff6ff; }
-        .pkg-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-        .pkg-name { font-size: 14px; font-weight: 800; color: #0f172a; }
-        .pkg-price { font-size: 14px; font-weight: 800; color: var(--primary); }
-        .pkg-desc { font-size: 11px; color: #64748b; line-height: 1.4; }
 
-        /* Form elements */
-        .form-group { margin-bottom: 12px; }
-        .form-label { display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 6px; }
-        .form-control { width: 100%; padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border); font-size: 13px; outline: none; background: #f8fafc; }
-        .form-control:focus { border-color: var(--primary); background: #fff; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
 
-        /* Add-ons checkboxes */
-        .addon-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; font-size: 12px; cursor: pointer; }
-        .addon-item input { accent-color: var(--primary); width: 16px; height: 16px; margin-right: 8px; }
+        body {
+            background: linear-gradient(135deg, #0b1120 0%, #1e293b 100%);
+            color: var(--text-main);
+            min-height: 100vh;
+            padding: 24px 14px 48px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
 
-        /* Total estimation */
-        .total-box { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); color: #fff; border-radius: 16px; padding: 16px 18px; margin: 20px 0 16px; display: flex; justify-content: space-between; align-items: center; }
-        .total-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; opacity: 0.8; }
-        .total-amount { font-size: 20px; font-weight: 800; color: #60a5fa; }
+        .booking-container {
+            width: 100%;
+            max-width: 680px;
+            background: var(--surface);
+            border-radius: 28px;
+            padding: 32px 26px 40px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            animation: fadeIn 0.35s ease;
+        }
 
-        .btn-submit { width: 100%; background: var(--primary); color: #fff; border: none; padding: 15px; border-radius: 16px; font-size: 15px; font-weight: 800; cursor: pointer; box-shadow: 0 6px 20px rgba(68,114,196,0.35); transition: all 0.2s; }
-        .btn-submit:active { transform: scale(0.98); }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
 
-        .success-box { display: none; text-align: center; padding: 20px 10px; }
-        .btn-wa-confirm { display: inline-flex; align-items: center; gap: 8px; background: #25d366; color: #fff; text-decoration: none; padding: 14px 24px; border-radius: 50px; font-weight: 800; font-size: 14px; margin-top: 18px; box-shadow: 0 6px 18px rgba(37,211,102,0.35); }
+        /* Header */
+        .brand-header {
+            text-align: center;
+            margin-bottom: 24px;
+            padding-bottom: 20px;
+            border-bottom: 1px dashed var(--border-color);
+        }
+
+        .brand-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--primary-light);
+            color: var(--primary);
+            padding: 6px 14px;
+            border-radius: 50px;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+
+        .main-title {
+            font-size: 22px;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.5px;
+            line-height: 1.3;
+        }
+
+        .sub-greeting {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-top: 8px;
+            line-height: 1.5;
+        }
+
+        /* Notice Banner */
+        .notice-banner {
+            background: #fffbeb;
+            border: 1px solid #fef3c7;
+            border-left: 4px solid #f59e0b;
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 12px;
+            color: #92400e;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            line-height: 1.5;
+        }
+
+        /* Section Cards */
+        .form-section {
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 18px 18px 20px;
+            margin-bottom: 20px;
+        }
+
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            font-size: 14px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .section-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            background: var(--primary);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+        }
+
+        /* Form Controls */
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .form-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .req-badge {
+            color: #ef4444;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .opt-badge {
+            color: #94a3b8;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .form-control, .form-select {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+            font-size: 13px;
+            color: #0f172a;
+            background: #ffffff;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px var(--primary-glow);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        @media (max-width: 520px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+            .booking-container {
+                padding: 24px 16px 32px;
+                border-radius: 20px;
+            }
+        }
+
+        /* Radio Pill Options for Sortir Foto */
+        .sortir-options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 6px;
+        }
+
+        .sortir-card {
+            border: 2px solid var(--border-color);
+            background: #fff;
+            padding: 12px 14px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .sortir-card input {
+            accent-color: var(--primary);
+            width: 16px;
+            height: 16px;
+        }
+
+        .sortir-card.selected {
+            border-color: var(--primary);
+            background: #f0f7ff;
+            color: var(--primary);
+        }
+
+        /* Bank Account Box */
+        .bank-card {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            color: #fff;
+            border-radius: 16px;
+            padding: 18px 20px;
+            margin: 20px 0;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.4);
+        }
+
+        .bank-title {
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+            color: #93c5fd;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .bank-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        @media (max-width: 480px) {
+            .bank-list {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .bank-item {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 12px 14px;
+            border-radius: 12px;
+            position: relative;
+        }
+
+        .bank-name {
+            font-size: 11px;
+            font-weight: 700;
+            color: #94a3b8;
+            margin-bottom: 2px;
+        }
+
+        .bank-number {
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .bank-holder {
+            font-size: 11px;
+            color: #cbd5e1;
+            margin-top: 2px;
+        }
+
+        .btn-copy-acc {
+            background: transparent;
+            border: none;
+            color: #93c5fd;
+            cursor: pointer;
+            font-size: 13px;
+            padding: 4px;
+        }
+
+        .btn-copy-acc:hover {
+            color: #ffffff;
+        }
+
+        /* Important Notes */
+        .notes-card {
+            background: #f1f5f9;
+            border-radius: 14px;
+            padding: 14px 16px;
+            font-size: 12px;
+            color: #475569;
+            line-height: 1.55;
+            margin-bottom: 24px;
+        }
+
+        .notes-title {
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .notes-list {
+            padding-left: 18px;
+        }
+
+        .notes-list li {
+            margin-bottom: 6px;
+        }
+
+        .notes-list li:last-child {
+            margin-bottom: 0;
+        }
+
+        /* Submit Button */
+        .btn-submit-main {
+            width: 100%;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            padding: 16px;
+            border-radius: 16px;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 8px 24px var(--primary-glow);
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn-submit-main:hover {
+            opacity: 0.95;
+            transform: translateY(-1px);
+        }
+
+        .btn-submit-main:active {
+            transform: translateY(1px);
+        }
+
+        /* Success View */
+        .success-box {
+            display: none;
+            text-align: center;
+            padding: 24px 10px 10px;
+        }
+
+        .success-icon-wrap {
+            width: 76px;
+            height: 76px;
+            background: #ecfdf5;
+            color: #10b981;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            margin: 0 auto 18px;
+            box-shadow: 0 10px 25px rgba(16, 185, 129, 0.2);
+        }
+
+        .btn-wa-confirm {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: #25d366;
+            color: #fff;
+            text-decoration: none;
+            padding: 15px 28px;
+            border-radius: 50px;
+            font-weight: 800;
+            font-size: 14px;
+            margin-top: 22px;
+            box-shadow: 0 8px 20px rgba(37, 211, 102, 0.35);
+            transition: all 0.2s;
+        }
+
+        .btn-wa-confirm:hover {
+            opacity: 0.95;
+            transform: translateY(-2px);
+        }
     </style>
 </head>
 <body>
 
-<div class="booking-card">
+<div class="booking-container">
     <div id="bookingFormContainer">
-        <div class="header">
-            <div class="logo-circle"><i class="fa-solid fa-camera-retro"></i></div>
-            <h1 class="title">{{ $owner->business_name ?? 'Studio Foto' }}</h1>
-            <p class="sub">Formulir Booking Resmi Jadwal Sesi Pemotretan & Event</p>
+        <!-- Header Section -->
+        <div class="brand-header">
+            <div class="brand-badge">
+                <i class="fa-solid fa-camera"></i>
+                <span>{{ $owner->business_name ?? 'PENAPICT' }}</span>
+            </div>
+            <h1 class="main-title">📋 Form Booking PENAPICT</h1>
+            <p class="sub-greeting">Mohon diisi dengan lengkap ya Kak, kosongkan jika tidak diperlukan 😊</p>
         </div>
 
-        <form id="publicBookingForm" onsubmit="submitClientBooking(event)">
-            <!-- 1. Pilih Paket -->
-            <div class="section-label"><i class="fa-solid fa-box-open" style="color: var(--primary);"></i> 1. Pilih Paket Layanan</div>
-            <div class="pkg-grid">
-                @foreach($packages as $idx => $pkg)
-                <div class="pkg-card {{ $idx === 0 ? 'selected' : '' }}" onclick="selectPackage(this, '{{ $pkg['name'] }}', {{ $pkg['price'] }})">
-                    <div class="pkg-header">
-                        <span class="pkg-name">{{ $pkg['name'] }}</span>
-                        <span class="pkg-price">Rp {{ number_format($pkg['price'], 0, ',', '.') }}</span>
+        <div class="notice-banner">
+            <i class="fa-solid fa-circle-info" style="font-size: 15px; margin-top: 1px;"></i>
+            <div>
+                <b>Tanda (<span style="color:#ef4444">*</span>) Wajib Diisi:</b> Paket, Nama Mempelai Laki-laki & Perempuan, Nama Orang Tua, Tanggal Acara, Email, Instagram, dan Total DP. Field lainnya bersifat opsional.
+            </div>
+        </div>
+
+        <form id="penapictBookingForm" onsubmit="submitPenapictBooking(event)">
+            @csrf
+
+            <!-- 1. PAKET & TANGGAL ACARA -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-gem"></i></div>
+                    <span>1. Paket & Jadwal Acara</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span>Paket yang Dipilih</span>
+                        <span class="req-badge">* Wajib</span>
+                    </label>
+                    <select class="form-select" id="inputPaket" required onchange="handlePackageChange(this)">
+                        <option value="" disabled selected>-- Pilih Paket Foto & Video --</option>
+                        @foreach($packages as $pkg)
+                            <option value="{{ $pkg['name'] }}" data-price="{{ $pkg['price'] }}">
+                                {{ $pkg['name'] }} (Rp {{ number_format($pkg['price'], 0, ',', '.') }})
+                            </option>
+                        @endforeach
+                        <option value="Paket Custom / Lainnya" data-price="0">Paket Custom / Lainnya (Ketik di Request Khusus)</option>
+                    </select>
+                    <input type="hidden" id="packagePrice" value="0">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span>Tanggal Acara</span>
+                        <span class="req-badge">* Wajib</span>
+                    </label>
+                    <input type="date" class="form-control" id="inputEventDate" required min="{{ date('Y-m-d') }}">
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Jam Akad</span>
+                            <span class="opt-badge">Opsional</span>
+                        </label>
+                        <input type="time" class="form-control" id="inputAkadTime" placeholder="Contoh: 08:00">
                     </div>
-                    <div class="pkg-desc">{{ $pkg['desc'] }}</div>
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Jam Resepsi</span>
+                            <span class="opt-badge">Opsional</span>
+                        </label>
+                        <input type="time" class="form-control" id="inputReceptionTime" placeholder="Contoh: 11:00">
+                    </div>
                 </div>
-                @endforeach
             </div>
-            <input type="hidden" id="selectedPkgName" value="{{ $packages[0]['name'] }}">
-            <input type="hidden" id="selectedPkgPrice" value="{{ $packages[0]['price'] }}">
 
-            <!-- 2. Tanggal & Jam -->
-            <div class="section-label"><i class="fa-solid fa-calendar-day" style="color: var(--primary);"></i> 2. Tanggal & Waktu Acara</div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <!-- 2. DATA MEMPELAI & ORANG TUA -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-heart"></i></div>
+                    <span>2. Data Mempelai & Orang Tua</span>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Nama Mempelai Laki-laki</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="text" class="form-control" id="inputGroomName" placeholder="Contoh: Muhammad Fariz" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Nama Mempelai Perempuan</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="text" class="form-control" id="inputBrideName" placeholder="Contoh: Sarah Angelina" required>
+                    </div>
+                </div>
+
                 <div class="form-group">
-                    <label class="form-label">Tanggal Pelaksanaan</label>
-                    <input type="date" class="form-control" id="bookingDate" required min="{{ date('Y-m-d') }}">
+                    <label class="form-label">
+                        <span>Nama Orang Tua</span>
+                        <span class="req-badge">* Wajib</span>
+                    </label>
+                    <input type="text" class="form-control" id="inputParentsName" placeholder="Contoh: Bpk. Bambang & Ibu Siti / Kedua Mempelai" required>
                 </div>
+            </div>
+
+            <!-- 3. KONTAK & MEDIA SOSIAL -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-address-book"></i></div>
+                    <span>3. Kontak & Media Sosial</span>
+                </div>
+
                 <div class="form-group">
-                    <label class="form-label">Perkiraan Jam</label>
-                    <input type="time" class="form-control" id="bookingTime" value="10:00" required>
+                    <label class="form-label">
+                        <span>Kontak WhatsApp Aktif</span>
+                        <span class="opt-badge">Sangat Disarankan</span>
+                    </label>
+                    <input type="tel" class="form-control" id="inputWhatsApp" placeholder="Contoh: 081234567890">
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Email</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="email" class="form-control" id="inputEmail" placeholder="mempelai@email.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Instagram</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="text" class="form-control" id="inputInstagram" placeholder="@akun_instagram" required>
+                    </div>
                 </div>
             </div>
 
-            <!-- 3. Add-on Tambahan -->
-            <div class="section-label"><i class="fa-solid fa-plus-circle" style="color: var(--primary);"></i> 3. Tambahan Item (Opsional)</div>
-            @foreach($addons as $addon)
-            <label class="addon-item">
-                <div style="display: flex; align-items: center;">
-                    <input type="checkbox" class="addon-check" value="{{ $addon['name'] }}" data-price="{{ $addon['price'] }}" onchange="updateTotal()">
-                    <span>{{ $addon['name'] }}</span>
+            <!-- 4. LOKASI ACARA -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-map-location-dot"></i></div>
+                    <span>4. Lokasi Pelaksanaan Acara</span>
                 </div>
-                <b style="color: var(--primary);">+ Rp {{ number_format($addon['price'], 0, ',', '.') }}</b>
-            </label>
-            @endforeach
 
-            <!-- 4. Data Klien -->
-            <div class="section-label"><i class="fa-solid fa-user-check" style="color: var(--primary);"></i> 4. Informasi Kontak Klien</div>
-            <div class="form-group">
-                <label class="form-label">Nama Lengkap</label>
-                <input type="text" class="form-control" id="clientName" placeholder="Contoh: Sarah Angelina" required>
-            </div>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div class="form-group">
-                    <label class="form-label">Nomor WhatsApp Aktif</label>
-                    <input type="tel" class="form-control" id="clientPhone" placeholder="08xxxxxxxxxx" required>
+                    <label class="form-label">
+                        <span>Alamat Lengkap Acara</span>
+                        <span class="opt-badge">Opsional</span>
+                    </label>
+                    <textarea class="form-control" id="inputEventAddress" rows="2" placeholder="Nama Gedung / Hotel / Alamat Lengkap Rumah..."></textarea>
                 </div>
+
                 <div class="form-group">
-                    <label class="form-label">Email (Opsional)</label>
-                    <input type="email" class="form-control" id="clientEmail" placeholder="nama@email.com">
+                    <label class="form-label">
+                        <span>Link Maps Lokasi</span>
+                        <span class="opt-badge">Opsional</span>
+                    </label>
+                    <input type="url" class="form-control" id="inputMapsLink" placeholder="https://maps.app.goo.gl/...">
                 </div>
             </div>
-            <div class="form-group">
-                <label class="form-label">Lokasi Sesi / Alamat Acara</label>
-                <input type="text" class="form-control" id="clientLocation" placeholder="Studio Utama / Hotel / Gedung / Rumah...">
-            </div>
-            <div class="form-group">
-                <label class="form-label">Catatan Tambahan (Opsional)</label>
-                <textarea class="form-control" id="clientNotes" rows="2" placeholder="Konsep foto yang diinginkan, tema warna, dll..."></textarea>
-            </div>
 
-            <!-- Total Estimation Box -->
-            <div class="total-box">
-                <div>
-                    <div class="total-label">Estimasi Total Biaya:</div>
-                    <div style="font-size: 11px; opacity: 0.8; margin-top: 2px;">Paket + Add-on terpilih</div>
+            <!-- 5. DAFTAR VENDOR PARTNER -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-handshake"></i></div>
+                    <span>5. Vendor Pendukung (Opsional)</span>
                 </div>
-                <div class="total-amount" id="totalAmountDisplay">Rp 3.500.000</div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor MUA</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorMua" placeholder="Nama / IG Vendor MUA">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor Henna</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorHenna" placeholder="Nama / IG Vendor Henna">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor Busana</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorBusana" placeholder="Nama / IG Vendor Busana">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor Hiburan</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorHiburan" placeholder="Nama / Band / Sound">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor MC</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorMc" placeholder="Nama / IG MC Acara">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label"><span>Vendor Dekorasi</span><span class="opt-badge">Opsional</span></label>
+                        <input type="text" class="form-control" id="vendorDekorasi" placeholder="Nama / IG Dekorasi">
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 10px;">
+                    <label class="form-label"><span>Vendor WO (Wedding Organizer)</span><span class="opt-badge">Opsional</span></label>
+                    <input type="text" class="form-control" id="vendorWo" placeholder="Nama / IG Wedding Organizer">
+                </div>
             </div>
 
-            <button type="submit" class="btn-submit" id="btnSubmitBooking">
-                Kirim Formulir Booking
+            <!-- 6. REQUEST & SORTIR FOTO -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-sliders"></i></div>
+                    <span>6. Preferensi & Request Khusus</span>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span>Request Khusus</span>
+                        <span class="opt-badge">Opsional</span>
+                    </label>
+                    <textarea class="form-control" id="inputSpecialRequest" rows="2" placeholder="Pose khusus, detail keluarga, konsep foto, dll..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">
+                        <span>Pilihan Sortir Foto</span>
+                        <span class="opt-badge">Pilih salah satu</span>
+                    </label>
+                    <div class="sortir-options">
+                        <label class="sortir-card selected" onclick="toggleSortirCard(this)">
+                            <input type="radio" name="photo_sort" value="Sortir Sendiri" checked>
+                            <span>Sortir Sendiri</span>
+                        </label>
+                        <label class="sortir-card" onclick="toggleSortirCard(this)">
+                            <input type="radio" name="photo_sort" value="Diserahkan Tim Penapict">
+                            <span>Diserahkan Tim Penapict</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 7. PEMBAYARAN & DP -->
+            <div class="form-section">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-receipt"></i></div>
+                    <span>7. Pembayaran DP (Down Payment)</span>
+                </div>
+
+                <div class="grid-2">
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>DP 20% (Estimasi)</span>
+                            <span class="opt-badge">Opsional</span>
+                        </label>
+                        <input type="number" class="form-control" id="inputDpAmount" placeholder="Contoh: 700000" oninput="calculateTotalDp()">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">
+                            <span>Biaya Transport (Jika Luar Kota)</span>
+                            <span class="opt-badge">Opsional</span>
+                        </label>
+                        <input type="number" class="form-control" id="inputTransportFee" placeholder="Contoh: 150000" oninput="calculateTotalDp()">
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 10px;">
+                    <label class="form-label">
+                        <span>Total DP Dibayarkan</span>
+                        <span class="req-badge">* Wajib</span>
+                    </label>
+                    <input type="number" class="form-control" id="inputTotalDp" placeholder="Nominal DP yang akan ditransfer (Rp)" required style="font-size: 15px; font-weight: 700; color: var(--primary);">
+                </div>
+            </div>
+
+            <!-- Rekening Pembayaran Banner -->
+            <div class="bank-card">
+                <div class="bank-title">
+                    <i class="fa-solid fa-building-columns"></i>
+                    <span>Transfer ke Rekening Resmi:</span>
+                </div>
+                <div class="bank-list">
+                    <div class="bank-item">
+                        <div class="bank-name">BANK BNI</div>
+                        <div class="bank-number">
+                            <span>0431063867</span>
+                            <button type="button" class="btn-copy-acc" onclick="copyToClipboard('0431063867', this)" title="Salin No Rekening">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                        <div class="bank-holder">a.n. Umi Salamah</div>
+                    </div>
+
+                    <div class="bank-item">
+                        <div class="bank-name">BANK BRI</div>
+                        <div class="bank-number">
+                            <span>003201028500532</span>
+                            <button type="button" class="btn-copy-acc" onclick="copyToClipboard('003201028500532', this)" title="Salin No Rekening">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                        <div class="bank-holder">a.n. Umi Salamah</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Catatan Penting -->
+            <div class="notes-card">
+                <div class="notes-title">
+                    <i class="fa-solid fa-thumbtack" style="color: #ef4444;"></i>
+                    <span>Catatan Penting:</span>
+                </div>
+                <ul class="notes-list">
+                    <li><b>Sortir Foto:</b> Jika request sortir sendiri, estimasi konfirmasi maksimal <b>3 hari setelah acara</b>. Jika melebihi batas waktu tersebut, maka akan otomatis disortir oleh tim produksi Penapict.</li>
+                    <li><b>Booking Jadwal:</b> Setelah form ini diisi, mohon kirimkan bukti transfer DP ya Kak, supaya tanggalnya bisa langsung kami amankan. 📅💌</li>
+                </ul>
+                <div style="margin-top: 10px; font-weight: 700; color: #0f172a;">✨ Terima kasih</div>
+            </div>
+
+            <button type="submit" class="btn-submit-main" id="btnSubmitForm">
+                <i class="fa-solid fa-paper-plane"></i>
+                <span>Kirim Formulir Booking</span>
             </button>
         </form>
     </div>
 
-    <!-- Confirmation Screen -->
+    <!-- Success Screen -->
     <div class="success-box" id="bookingSuccessBox">
-        <div style="font-size: 60px; color: #10b981; margin-bottom: 12px;"><i class="fa-solid fa-circle-check"></i></div>
-        <h2 style="font-size: 22px; font-weight: 800; color: #0f172a;">Booking Berhasil Dikirim!</h2>
-        <p style="font-size: 13px; color: #64748b; margin-top: 8px; line-height: 1.5;">
-            Terima kasih <b id="confirmClientName">Kak</b>, jadwal booking Anda telah masuk ke sistem operasional kami. Silakan klik tombol di bawah untuk konfirmasi langsung ke Admin via WhatsApp.
+        <div class="success-icon-wrap">
+            <i class="fa-solid fa-check"></i>
+        </div>
+        <h2 style="font-size: 22px; font-weight: 800; color: #0f172a;">Form Booking Berhasil Terkirim!</h2>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 8px; line-height: 1.6;">
+            Terima kasih Kak <b id="displayClientName" style="color: #0f172a;"></b>, data booking Anda telah tersimpan rapi di sistem kami. Silakan klik tombol di bawah untuk konfirmasi dan melampirkan bukti transfer DP langsung ke WhatsApp Admin Penapict.
         </p>
 
         <a id="btnWaConfirmation" href="#" target="_blank" class="btn-wa-confirm">
             <i class="fa-brands fa-whatsapp" style="font-size: 20px;"></i>
-            Konfirmasi ke WhatsApp Studio
+            <span>Kirim Bukti Transfer ke WhatsApp</span>
         </a>
     </div>
 </div>
 
 <script>
-    let basePrice = {{ $packages[0]['price'] ?? 3500000 }};
-
-    function selectPackage(el, name, price) {
-        document.querySelectorAll('.pkg-card').forEach(c => c.classList.remove('selected'));
-        el.classList.add('selected');
-        document.getElementById('selectedPkgName').value = name;
-        document.getElementById('selectedPkgPrice').value = price;
-        basePrice = price;
-        updateTotal();
+    function toggleSortirCard(label) {
+        document.querySelectorAll('.sortir-card').forEach(c => c.classList.remove('selected'));
+        label.classList.add('selected');
     }
 
-    function updateTotal() {
-        let addonSum = 0;
-        document.querySelectorAll('.addon-check:checked').forEach(cb => {
-            addonSum += parseFloat(cb.getAttribute('data-price') || 0);
+    function handlePackageChange(select) {
+        const selectedOption = select.options[select.selectedIndex];
+        const price = parseFloat(selectedOption.getAttribute('data-price') || 0);
+        document.getElementById('packagePrice').value = price;
+
+        if (price > 0) {
+            const dp20 = Math.round(price * 0.2);
+            document.getElementById('inputDpAmount').value = dp20;
+            calculateTotalDp();
+        }
+    }
+
+    function calculateTotalDp() {
+        const dp = parseFloat(document.getElementById('inputDpAmount').value || 0);
+        const transport = parseFloat(document.getElementById('inputTransportFee').value || 0);
+        const total = dp + transport;
+        if (total > 0) {
+            document.getElementById('inputTotalDp').value = total;
+        }
+    }
+
+    function copyToClipboard(text, btn) {
+        navigator.clipboard.writeText(text).then(() => {
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-check" style="color:#10b981;"></i>';
+            setTimeout(() => {
+                btn.innerHTML = originalHtml;
+            }, 2000);
         });
-        const total = basePrice + addonSum;
-        document.getElementById('totalAmountDisplay').innerText = 'Rp ' + total.toLocaleString('id-ID');
     }
 
-    async function submitClientBooking(e) {
+    async function submitPenapictBooking(e) {
         e.preventDefault();
-        const btn = document.getElementById('btnSubmitBooking');
+        const btn = document.getElementById('btnSubmitForm');
         btn.disabled = true;
-        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan Booking...';
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyimpan ke Database...</span>';
 
-        const selectedAddons = [];
-        document.querySelectorAll('.addon-check:checked').forEach(cb => {
-            selectedAddons.push({
-                name: cb.value,
-                price: parseFloat(cb.getAttribute('data-price') || 0)
-            });
-        });
+        const photoSortRadio = document.querySelector('input[name="photo_sort"]:checked');
+        const photoSortValue = photoSortRadio ? photoSortRadio.value : 'Diserahkan Tim Penapict';
 
         const payload = {
-            client_name: document.getElementById('clientName').value,
-            client_phone: document.getElementById('clientPhone').value,
-            client_email: document.getElementById('clientEmail').value,
-            location: document.getElementById('clientLocation').value,
-            package_name: document.getElementById('selectedPkgName').value,
-            package_price: parseFloat(document.getElementById('selectedPkgPrice').value),
-            event_date: document.getElementById('bookingDate').value,
-            event_time: document.getElementById('bookingTime').value,
-            addons: selectedAddons,
-            notes: document.getElementById('clientNotes').value
+            paket: document.getElementById('inputPaket').value,
+            package_price: parseFloat(document.getElementById('packagePrice').value || 0),
+            groom_name: document.getElementById('inputGroomName').value,
+            bride_name: document.getElementById('inputBrideName').value,
+            parents_name: document.getElementById('inputParentsName').value,
+            event_date: document.getElementById('inputEventDate').value,
+            akad_time: document.getElementById('inputAkadTime').value,
+            reception_time: document.getElementById('inputReceptionTime').value,
+            event_address: document.getElementById('inputEventAddress').value,
+            maps_link: document.getElementById('inputMapsLink').value,
+            client_phone: document.getElementById('inputWhatsApp').value,
+            email: document.getElementById('inputEmail').value,
+            instagram: document.getElementById('inputInstagram').value,
+            vendor_mua: document.getElementById('vendorMua').value,
+            vendor_henna: document.getElementById('vendorHenna').value,
+            vendor_busana: document.getElementById('vendorBusana').value,
+            vendor_hiburan: document.getElementById('vendorHiburan').value,
+            vendor_mc: document.getElementById('vendorMc').value,
+            vendor_dekorasi: document.getElementById('vendorDekorasi').value,
+            vendor_wo: document.getElementById('vendorWo').value,
+            special_request: document.getElementById('inputSpecialRequest').value,
+            photo_sort_option: photoSortValue,
+            dp_amount: parseFloat(document.getElementById('inputDpAmount').value || 0),
+            transport_fee: parseFloat(document.getElementById('inputTransportFee').value || 0),
+            total_dp: parseFloat(document.getElementById('inputTotalDp').value || 0)
         };
 
         try {
@@ -218,33 +835,37 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
                 body: JSON.stringify(payload)
             });
 
             const json = await res.json();
-            if (json.success) {
+            if (res.ok && json.success) {
                 document.getElementById('bookingFormContainer').style.display = 'none';
                 document.getElementById('bookingSuccessBox').style.display = 'block';
-                document.getElementById('confirmClientName').innerText = payload.client_name;
+                document.getElementById('displayClientName').innerText = `${payload.groom_name} & ${payload.bride_name}`;
                 if (json.wa_url) {
                     document.getElementById('btnWaConfirmation').href = json.wa_url;
                 }
             } else {
-                alert(`Gagal: ${json.message}`);
+                let errMsg = json.message || 'Mohon lengkapi semua field yang wajib diisi.';
+                if (json.errors) {
+                    errMsg = Object.values(json.errors).flat().join('\n');
+                }
+                alert(errMsg);
                 btn.disabled = false;
-                btn.innerText = 'Kirim Formulir Booking';
+                btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Kirim Formulir Booking</span>';
             }
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan saat mengirim formulir booking.');
+            alert('Terjadi kesalahan jaringan saat mengirim formulir booking. Silakan coba kembali.');
             btn.disabled = false;
-            btn.innerText = 'Kirim Formulir Booking';
+            btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Kirim Formulir Booking</span>';
         }
     }
 </script>
 
 </body>
 </html>
-

@@ -36,8 +36,87 @@
                 </div>
                 
                 <div>
-                    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien (opsional)</label>
-                    <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien" rows="2"></textarea>
+                    <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Alamat Klien / Lokasi Acara</label>
+                    <textarea id="b_client_address" class="form-control" placeholder="Alamat lengkap klien / lokasi acara" rows="2"></textarea>
+                </div>
+
+                <!-- RINCIAN WEDDING & FORM PENAPICT -->
+                <div style="border: 1px solid #e0e7ff; border-radius: 10px; background: #f5f7ff; padding: 14px 16px;">
+                    <div style="font-weight: 700; font-size: 13px; color: #3730a3; margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-heart" style="color: #6366f1;"></i>
+                        Data Mempelai, Vendor &amp; Form Penapict
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Mempelai Pria</label>
+                            <input type="text" id="b_groom_name" class="form-control" placeholder="Nama pengantin pria" style="font-size: 12px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Mempelai Wanita</label>
+                            <input type="text" id="b_bride_name" class="form-control" placeholder="Nama pengantin wanita" style="font-size: 12px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Nama Orang Tua</label>
+                            <input type="text" id="b_parents_name" class="form-control" placeholder="Nama orang tua kedua mempelai" style="font-size: 12px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Instagram Klien</label>
+                            <input type="text" id="b_client_instagram" class="form-control" placeholder="@username" style="font-size: 12px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Waktu Akad &amp; Resepsi</label>
+                            <div style="display: flex; gap: 6px;">
+                                <input type="text" id="b_akad_time" class="form-control" placeholder="Akad: 08:00" style="font-size: 12px;">
+                                <input type="text" id="b_reception_time" class="form-control" placeholder="Resepsi: 11:00" style="font-size: 12px;">
+                            </div>
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #4338ca;">Pilihan Sortir Foto</label>
+                            <input type="text" id="b_sort_foto" class="form-control" placeholder="Sortir Sendiri / Diserahkan Tim" style="font-size: 12px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor MUA</label>
+                            <input type="text" id="b_vendor_mua" class="form-control" placeholder="MUA" style="font-size: 11px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor Henna</label>
+                            <input type="text" id="b_vendor_henna" class="form-control" placeholder="Henna" style="font-size: 11px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor Busana</label>
+                            <input type="text" id="b_vendor_busana" class="form-control" placeholder="Busana" style="font-size: 11px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px;">
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor MC</label>
+                            <input type="text" id="b_vendor_mc" class="form-control" placeholder="MC" style="font-size: 11px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor Dekorasi</label>
+                            <input type="text" id="b_vendor_dekorasi" class="form-control" placeholder="Dekorasi" style="font-size: 11px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 11px; font-weight: 600; color: #64748b;">Vendor WO</label>
+                            <input type="text" id="b_vendor_wo" class="form-control" placeholder="Wedding Organizer" style="font-size: 11px;">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; color: #4338ca;">Biaya Transport</label>
+                            <input type="text" id="b_transport_cost" class="form-control" placeholder="Rp 0" oninput="formatRupiahInput(this)" style="font-size: 12px;">
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 600; color: #4338ca;">Link Google Maps</label>
+                            <input type="text" id="b_maps_link" class="form-control" placeholder="https://maps.app.goo.gl/..." style="font-size: 12px;">
+                        </div>
+                    </div>
                 </div>
                 
                 <div>

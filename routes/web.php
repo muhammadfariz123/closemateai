@@ -42,6 +42,10 @@ Route::get('/book', [\App\Http\Controllers\PublicBookingController::class, 'show
 Route::get('/book/{token}', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
 Route::post('/book', [\App\Http\Controllers\PublicBookingController::class, 'submitForm']);
 Route::post('/book/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm']);
+Route::get('/booking/form', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
+Route::get('/booking/form/{token}', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
+Route::post('/booking/form', [\App\Http\Controllers\PublicBookingController::class, 'submitForm']);
+Route::post('/booking/form/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm']);
 
 Route::get('/invite/accept/{token}', [\App\Http\Controllers\TeamController::class, 'showAcceptInvite']);
 Route::post('/invite/accept/{token}', [\App\Http\Controllers\TeamController::class, 'processAcceptInvite']);
