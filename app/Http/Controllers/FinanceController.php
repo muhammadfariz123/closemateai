@@ -1555,70 +1555,6 @@ class FinanceController extends Controller
             }
         }
 
-        // If defined packages are still empty, seed default studio catalog
-        if ($definedPackages->isEmpty()) {
-            $defaultPackages = [
-                [
-                    'name' => 'Paket Studio Wisuda Premium',
-                    'category' => 'Wisuda',
-                    'price' => 1500000,
-                    'cost_cetak' => 150000,
-                    'cost_bingkai' => 100000,
-                    'cost_album' => 200000,
-                    'cost_kru' => 250000,
-                    'cost_lainnya' => 50000,
-                    'hpp_total' => 750000,
-                    'status' => 'aktif',
-                    'description' => 'Paket foto studio wisuda lengkap cetak, bingkai & album'
-                ],
-                [
-                    'name' => 'Wedding Exclusive (Akad & Resepsi)',
-                    'category' => 'Wedding',
-                    'price' => 3500000,
-                    'cost_cetak' => 300000,
-                    'cost_bingkai' => 200000,
-                    'cost_album' => 450000,
-                    'cost_kru' => 600000,
-                    'cost_lainnya' => 100000,
-                    'hpp_total' => 1650000,
-                    'status' => 'aktif',
-                    'description' => 'Dokumentasi lengkap foto & video seharian pernikahan'
-                ],
-                [
-                    'name' => 'Prewedding Outdoor & Studio',
-                    'category' => 'Prewedding',
-                    'price' => 2500000,
-                    'cost_cetak' => 200000,
-                    'cost_bingkai' => 150000,
-                    'cost_album' => 300000,
-                    'cost_kru' => 500000,
-                    'cost_lainnya' => 50000,
-                    'hpp_total' => 1200000,
-                    'status' => 'aktif',
-                    'description' => 'Sesi prewedding indoor & outdoor estetik'
-                ],
-                [
-                    'name' => 'Paket Studio Reguler',
-                    'category' => 'Studio',
-                    'price' => 750000,
-                    'cost_cetak' => 100000,
-                    'cost_bingkai' => 50000,
-                    'cost_album' => 0,
-                    'cost_kru' => 150000,
-                    'cost_lainnya' => 50000,
-                    'hpp_total' => 350000,
-                    'status' => 'aktif',
-                    'description' => 'Sesi foto studio personal & keluarga'
-                ],
-            ];
-            foreach ($defaultPackages as $dp) {
-                $dp['user_id'] = $ownerId;
-                $newP = \App\Models\StudioPackage::create($dp);
-                $definedPackages->push($newP);
-                $existingPkgNames[] = strtolower(trim($newP->name));
-            }
-        }
-
         $definedAddons = \App\Models\StudioAddon::whereIn('user_id', $ownerIds)->get();
         $existingAddonNames = $definedAddons->pluck('name')->map(fn($n) => strtolower(trim($n)))->toArray();
 
@@ -1674,23 +1610,6 @@ class FinanceController extends Controller
                     $definedAddons->push($newAddon);
                     $existingAddonNames[] = strtolower($itemName);
                 }
-            }
-        }
-
-        // If defined addons are still empty, seed default addon options
-        if ($definedAddons->isEmpty()) {
-            $defaultAddons = [
-                ['name' => 'Cetak Foto 12R + Bingkai Minimalis', 'category' => 'Bingkai / Pigura', 'price' => 120000, 'hpp_amount' => 45000],
-                ['name' => 'Album Kolase 20 Halaman Box Kayu', 'category' => 'Cetak Album & Buku', 'price' => 450000, 'hpp_amount' => 200000],
-                ['name' => 'Same Day Edit Video Teaser 1 Menit', 'category' => 'Kru & Peralatan', 'price' => 350000, 'hpp_amount' => 150000],
-                ['name' => 'Tambahan 1 Jam Sesi Studio', 'category' => 'Cetak Foto', 'price' => 200000, 'hpp_amount' => 50000],
-            ];
-            foreach ($defaultAddons as $da) {
-                $da['user_id'] = $ownerId;
-                $da['status'] = 'aktif';
-                $newA = \App\Models\StudioAddon::create($da);
-                $definedAddons->push($newA);
-                $existingAddonNames[] = strtolower(trim($newA->name));
             }
         }
 
