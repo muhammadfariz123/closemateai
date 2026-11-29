@@ -61,19 +61,35 @@ class PublicBookingController extends Controller
             ],
         ];
 
-        // Bank payment accounts
-        $bankAccounts = [
-            [
+        // Bank payment accounts (diambil dinamis dari profil Owner / Admin)
+        $bankAccounts = [];
+        if (!empty($owner->bank_account_number)) {
+            $bankAccounts[] = [
+                'bank' => $owner->bank_name ?: 'BANK UTAMA',
+                'account_number' => $owner->bank_account_number,
+                'account_name' => $owner->bank_account_name ?: ($owner->name ?? 'Admin'),
+            ];
+        } else {
+            $bankAccounts[] = [
                 'bank' => 'BNI',
                 'account_number' => '0431063867',
                 'account_name' => 'Umi Salamah',
-            ],
-            [
+            ];
+        }
+
+        if (!empty($owner->bank_account_number_2)) {
+            $bankAccounts[] = [
+                'bank' => $owner->bank_name_2 ?: 'BANK ALTERNATIF',
+                'account_number' => $owner->bank_account_number_2,
+                'account_name' => $owner->bank_account_name_2 ?: ($owner->bank_account_name ?: 'Umi Salamah'),
+            ];
+        } elseif (empty($owner->bank_account_number)) {
+            $bankAccounts[] = [
                 'bank' => 'BRI',
                 'account_number' => '003201028500532',
                 'account_name' => 'Umi Salamah',
-            ],
-        ];
+            ];
+        }
 
         return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token'));
     }

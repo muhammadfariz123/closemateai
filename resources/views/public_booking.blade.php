@@ -693,6 +693,18 @@
                     <span>Transfer ke Rekening Resmi:</span>
                 </div>
                 <div class="bank-list">
+                    @forelse($bankAccounts as $acc)
+                    <div class="bank-item">
+                        <div class="bank-name">BANK {{ strtoupper($acc['bank']) }}</div>
+                        <div class="bank-number">
+                            <span>{{ $acc['account_number'] }}</span>
+                            <button type="button" class="btn-copy-acc" onclick="copyToClipboard('{{ $acc['account_number'] }}', this)" title="Salin No Rekening">
+                                <i class="fa-regular fa-copy"></i>
+                            </button>
+                        </div>
+                        <div class="bank-holder">a.n. {{ $acc['account_name'] }}</div>
+                    </div>
+                    @empty
                     <div class="bank-item">
                         <div class="bank-name">BANK BNI</div>
                         <div class="bank-number">
@@ -703,17 +715,7 @@
                         </div>
                         <div class="bank-holder">a.n. Umi Salamah</div>
                     </div>
-
-                    <div class="bank-item">
-                        <div class="bank-name">BANK BRI</div>
-                        <div class="bank-number">
-                            <span>003201028500532</span>
-                            <button type="button" class="btn-copy-acc" onclick="copyToClipboard('003201028500532', this)" title="Salin No Rekening">
-                                <i class="fa-regular fa-copy"></i>
-                            </button>
-                        </div>
-                        <div class="bank-holder">a.n. Umi Salamah</div>
-                    </div>
+                    @endforelse
                 </div>
             </div>
 

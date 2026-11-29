@@ -154,10 +154,32 @@ class SettingsController extends Controller
         $user->email = $request->email;
         $user->category = $request->category;
         $user->business_description = $request->business_description;
+
+        // Rekening Bank Resmi (Transfer DP & Invoice)
+        if ($request->has('bank_name')) {
+            $user->bank_name = $request->input('bank_name');
+        }
+        if ($request->has('bank_account_number')) {
+            $user->bank_account_number = $request->input('bank_account_number');
+        }
+        if ($request->has('bank_account_name')) {
+            $user->bank_account_name = $request->input('bank_account_name');
+        }
+
+        // Rekening Bank 2 (Opsional)
+        if ($request->has('bank_name_2')) {
+            $user->bank_name_2 = $request->input('bank_name_2');
+        }
+        if ($request->has('bank_account_number_2')) {
+            $user->bank_account_number_2 = $request->input('bank_account_number_2');
+        }
+        if ($request->has('bank_account_name_2')) {
+            $user->bank_account_name_2 = $request->input('bank_account_name_2');
+        }
         
         $user->save();
 
-        return response()->json(['success' => true, 'message' => 'Business profile tersimpan']);
+        return response()->json(['success' => true, 'message' => 'Business profile dan informasi rekening berhasil disimpan']);
     }
 
     public function saveThemeColor(Request $request)

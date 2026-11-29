@@ -383,6 +383,55 @@
                         <textarea id="business_description" class="form-control" rows="4" placeholder="Ceritakan singkat tentang bisnis kamu...">{{ $user->business_description ?? '' }}</textarea>
                     </div>
 
+                    <!-- Rekening Resmi Transfer (DP Booking & Invoice) -->
+                    <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 14px; padding: 18px 20px; margin: 20px 0 24px;">
+                        <div style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-building-columns" style="color: var(--primary);"></i>
+                            Rekening Resmi Transfer Studio (DP Form Booking &amp; Invoice)
+                        </div>
+                        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.5;">
+                            Rekening ini otomatis tampil pada formulir booking publik klien (PENAPICT) dan invoice resmi saat klien melakukan pembayaran DP atau pelunasan.
+                        </p>
+
+                        <!-- Rekening Utama (Bank 1) -->
+                        <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-credit-card"></i> Rekening Utama 1
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 16px;">
+                            <div class="form-group">
+                                <label class="form-label">Nama Bank 1</label>
+                                <input type="text" id="bank_name" class="form-control" placeholder="Contoh: BNI" value="{{ $user->bank_name ?? 'BNI' }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Nomor Rekening 1</label>
+                                <input type="text" id="bank_account_number" class="form-control" placeholder="Contoh: 0431063867" value="{{ $user->bank_account_number ?? '0431063867' }}">
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <label class="form-label">Atas Nama (a.n.) 1</label>
+                                <input type="text" id="bank_account_name" class="form-control" placeholder="Contoh: Umi Salamah" value="{{ $user->bank_account_name ?? 'Umi Salamah' }}">
+                            </div>
+                        </div>
+
+                        <!-- Rekening Tambahan (Bank 2) -->
+                        <div style="font-size: 12px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-credit-card"></i> Rekening Alternatif 2 (Opsional)
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label">Nama Bank 2</label>
+                                <input type="text" id="bank_name_2" class="form-control" placeholder="Contoh: BRI / BCA / Mandiri" value="{{ $user->bank_name_2 ?? 'BRI' }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Nomor Rekening 2</label>
+                                <input type="text" id="bank_account_number_2" class="form-control" placeholder="Contoh: 003201028500532" value="{{ $user->bank_account_number_2 ?? '003201028500532' }}">
+                            </div>
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <label class="form-label">Atas Nama (a.n.) 2</label>
+                                <input type="text" id="bank_account_name_2" class="form-control" placeholder="Contoh: Umi Salamah" value="{{ $user->bank_account_name_2 ?? 'Umi Salamah' }}">
+                            </div>
+                        </div>
+                    </div>
+
                     <button id="btn-save-profile" class="btn btn-primary"><i class="fa-regular fa-floppy-disk"></i> Save Profile</button>
                 </div>
 
@@ -798,7 +847,13 @@
                     name: $('#owner_name').val(),
                     email: $('#business_email').val(),
                     category: $('#business_category').val(),
-                    business_description: $('#business_description').val()
+                    business_description: $('#business_description').val(),
+                    bank_name: $('#bank_name').val(),
+                    bank_account_number: $('#bank_account_number').val(),
+                    bank_account_name: $('#bank_account_name').val(),
+                    bank_name_2: $('#bank_name_2').val(),
+                    bank_account_number_2: $('#bank_account_number_2').val(),
+                    bank_account_name_2: $('#bank_account_name_2').val()
                 };
 
                 $.post('/settings/business-profile', data, function(res) {
