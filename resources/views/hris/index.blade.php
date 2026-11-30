@@ -1469,23 +1469,32 @@
 
         <!-- Form Login & Registrasi -->
         <form id="formLogin" onsubmit="handleAuthLogin(event)" style="margin-top: 10px;">
-            <!-- Pilihan Role (Hanya Muncul saat Buat Akun Baru) -->
-            <div id="authRegisterRoleGroup" class="form-group" style="display: none; margin-bottom: 14px;">
-                <label class="form-label">Tipe Pendaftaran Akun</label>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                    <button type="button" class="btn-role-choice active" id="btnRoleKaryawan" onclick="selectRegisterRole('karyawan')" style="padding: 10px 8px; border-radius: 10px; border: 1.5px solid var(--primary); background: #ECFDF5; color: #047857; font-weight: 700; font-size: 12px; cursor: pointer;">
-                        <ion-icon name="person-outline" style="vertical-align: middle;"></ion-icon> Karyawan Studio
-                    </button>
-                    <button type="button" class="btn-role-choice" id="btnRoleOwner" onclick="selectRegisterRole('owner')" style="padding: 10px 8px; border-radius: 10px; border: 1.5px solid #E5E7EB; background: #FFFFFF; color: #4B5563; font-weight: 700; font-size: 12px; cursor: pointer;">
-                        <ion-icon name="shield-checkmark-outline" style="vertical-align: middle;"></ion-icon> Pemilik / Admin
-                    </button>
+            <!-- Badge Khusus Jalur Registrasi Admin / Owner (Hanya tampil jika lewat link ?register=admin) -->
+            <div id="authAdminBadgeNotice" style="display: none; background: #ECFDF5; border: 1.5px solid #10B981; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px; text-align: center;">
+                <div style="font-size: 13px; font-weight: 800; color: #065F46; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                    <ion-icon name="shield-checkmark" style="font-size: 18px; color: #059669;"></ion-icon>
+                    <span>Jalur Pendaftaran Pemilik / Admin Studio</span>
+                </div>
+                <div style="font-size: 11px; color: #047857; margin-top: 3px; line-height: 1.4;">
+                    Pendaftaran hak akses Owner/Administrator studio foto. Memiliki akses penuh ke panel admin, approval cuti/lembur, rekap, & manajemen gaji.
+                </div>
+            </div>
+
+            <!-- Keterangan Form Registrasi Karyawan (Tampil saat buka link biasa & klik Buat Akun Baru) -->
+            <div id="authEmployeeNotice" style="display: none; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 14px; border-radius: 12px; margin-bottom: 14px;">
+                <div style="font-size: 12px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px;">
+                    <ion-icon name="person-circle-outline" style="font-size: 16px; color: var(--primary);"></ion-icon>
+                    <span>Pendaftaran Akun Karyawan Studio</span>
+                </div>
+                <div style="font-size: 11px; color: #64748B; margin-top: 2px;">
+                    Isi nama dan email Anda untuk membuat akun absensi karyawan resmi di studio foto.
                 </div>
             </div>
 
             <div id="authRegisterNameGroup" class="form-group" style="display: none;">
                 <label class="form-label">Nama Lengkap</label>
                 <div style="position: relative;">
-                    <input type="text" class="form-control" id="loginName" placeholder="Contoh: Budi Owner Studio / Raka Fotografer">
+                    <input type="text" class="form-control" id="loginName" placeholder="Contoh: Raka Fotografer">
                 </div>
             </div>
 
@@ -2833,13 +2842,13 @@
                     showScreen('login');
 
                     // Cek parameter URL untuk jalur registrasi khusus admin/owner atau karyawan
-                    const urlParams = new URLSearchParams(window.location.search);
-                    if (urlParams.get('register') === 'admin' || urlParams.get('role') === 'admin' || urlParams.get('admin') === '1') {
-                        selectRegisterRole('owner');
+                    if (checkAdminRegisterUrl()) {
                         switchAuthTab('register');
-                    } else if (urlParams.get('register') === '1' || urlParams.get('register') === 'karyawan') {
-                        selectRegisterRole('karyawan');
-                        switchAuthTab('register');
+                    } else {
+                        const urlParams = new URLSearchParams(window.location.search);
+                        if (urlParams.get('register') === '1' || urlParams.get('register') === 'karyawan') {
+                            switchAuthTab('register');
+                        }
                     }
                 }
             }
@@ -2861,67 +2870,61 @@
     }
 
     // 3. Auth Actions
-    state.regRole = state.regRole || 'karyawan';
+    state.regRole = 'karyawan';
+    state.isAdminRegisterUrl = false;
 
-    function selectRegisterRole(role) {
-        state.regRole = role;
-        const btnKaryawan = document.getElementById('btnRoleKaryawan');
-        const btnOwner = document.getElementById('btnRoleOwner');
-        const studioGroup = document.getElementById('authRegisterStudioGroup');
-
-        if (role === 'owner') {
-            if (btnOwner) {
-                btnOwner.classList.add('active');
-                btnOwner.style.border = '1.5px solid var(--primary)';
-                btnOwner.style.background = '#ECFDF5';
-                btnOwner.style.color = '#047857';
-            }
-            if (btnKaryawan) {
-                btnKaryawan.classList.remove('active');
-                btnKaryawan.style.border = '1.5px solid #E5E7EB';
-                btnKaryawan.style.background = '#FFFFFF';
-                btnKaryawan.style.color = '#4B5563';
-            }
-            if (studioGroup) studioGroup.style.display = 'block';
-        } else {
-            if (btnKaryawan) {
-                btnKaryawan.classList.add('active');
-                btnKaryawan.style.border = '1.5px solid var(--primary)';
-                btnKaryawan.style.background = '#ECFDF5';
-                btnKaryawan.style.color = '#047857';
-            }
-            if (btnOwner) {
-                btnOwner.classList.remove('active');
-                btnOwner.style.border = '1.5px solid #E5E7EB';
-                btnOwner.style.background = '#FFFFFF';
-                btnOwner.style.color = '#4B5563';
-            }
-            if (studioGroup) studioGroup.style.display = 'none';
+    function checkAdminRegisterUrl() {
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('register') === 'admin' || urlParams.get('role') === 'admin' || urlParams.get('admin') === '1') {
+            state.isAdminRegisterUrl = true;
+            state.regRole = 'owner';
+            return true;
         }
+        state.isAdminRegisterUrl = false;
+        state.regRole = 'karyawan';
+        return false;
     }
 
     function switchAuthTab(type) {
         const tabLogin = document.getElementById('tabAuthLogin');
         const tabReg = document.getElementById('tabAuthRegister');
-        const roleGroup = document.getElementById('authRegisterRoleGroup');
+        const adminNotice = document.getElementById('authAdminBadgeNotice');
+        const empNotice = document.getElementById('authEmployeeNotice');
         const nameGroup = document.getElementById('authRegisterNameGroup');
         const studioGroup = document.getElementById('authRegisterStudioGroup');
         const btnText = document.getElementById('btnLoginText');
+        const nameInput = document.getElementById('loginName');
 
         if (type === 'login') {
             tabLogin.classList.add('active');
             tabReg.classList.remove('active');
-            if (roleGroup) roleGroup.style.display = 'none';
+            if (adminNotice) adminNotice.style.display = 'none';
+            if (empNotice) empNotice.style.display = 'none';
             if (nameGroup) nameGroup.style.display = 'none';
             if (studioGroup) studioGroup.style.display = 'none';
             btnText.innerText = 'Masuk Aplikasi';
         } else {
             tabReg.classList.add('active');
             tabLogin.classList.remove('active');
-            if (roleGroup) roleGroup.style.display = 'block';
             if (nameGroup) nameGroup.style.display = 'block';
-            if (studioGroup) studioGroup.style.display = state.regRole === 'owner' ? 'block' : 'none';
-            btnText.innerText = 'Daftarkan & Masuk';
+
+            if (state.isAdminRegisterUrl) {
+                // Khusus Link Admin (?register=admin)
+                state.regRole = 'owner';
+                if (adminNotice) adminNotice.style.display = 'block';
+                if (empNotice) empNotice.style.display = 'none';
+                if (studioGroup) studioGroup.style.display = 'block';
+                if (nameInput) nameInput.placeholder = 'Contoh: Budi Owner Studio';
+                btnText.innerText = 'Daftarkan Akun Pemilik';
+            } else {
+                // Jalur Normal Karyawan (Admin disembunyikan total)
+                state.regRole = 'karyawan';
+                if (adminNotice) adminNotice.style.display = 'none';
+                if (empNotice) empNotice.style.display = 'block';
+                if (studioGroup) studioGroup.style.display = 'none';
+                if (nameInput) nameInput.placeholder = 'Contoh: Raka Fotografer';
+                btnText.innerText = 'Daftarkan Akun Karyawan';
+            }
         }
     }
 
