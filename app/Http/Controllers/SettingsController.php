@@ -148,6 +148,8 @@ class SettingsController extends Controller
             return response()->json(['success' => false, 'message' => 'User not found']);
         }
 
+        $owner = $user->getEffectiveOwner() ?: $user;
+
         $user->business_name = $request->business_name;
         $user->business_wa_number = $request->business_wa_number;
         $user->name = $request->name; // Owner Name
@@ -155,36 +157,95 @@ class SettingsController extends Controller
         $user->category = $request->category;
         $user->business_description = $request->business_description;
 
+        // Tagline / Subtitle
+        if ($request->has('tagline')) {
+            $taglineVal = trim($request->input('tagline', ''));
+            $user->tagline = $taglineVal ?: 'Elevate Your Moment Beyond Special';
+            $owner->tagline = $user->tagline;
+        }
+
+        // Logo Upload / Removal
+        if ($request->input('remove_logo') == '1' || $request->input('remove_logo') === 'true') {
+            $user->logo_url = null;
+            $owner->logo_url = null;
+        } elseif ($request->hasFile('logo')) {
+            $file = $request->file('logo');
+            if ($file->isValid()) {
+                $destinationPath = public_path('uploads/logos');
+                if (!file_exists($destinationPath)) {
+                    @mkdir($destinationPath, 0777, true);
+                }
+                $extension = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $filename = 'logo_' . $owner->id . '_' . time() . '.' . $extension;
+                $file->move($destinationPath, $filename);
+                $filePath = $destinationPath . '/' . $filename;
+
+                $logoUrl = '/uploads/logos/' . $filename;
+                // Embed as base64 in DB if < 2MB so it persists across container rebuilds/Render restarts
+                if (file_exists($filePath) && filesize($filePath) < 2000000) {
+                    $mime = mime_content_type($filePath) ?: ('image/' . $extension);
+                    $base64 = base64_encode(file_get_contents($filePath));
+                    $logoUrl = 'data:' . $mime . ';base64,' . $base64;
+                }
+
+                $user->logo_url = $logoUrl;
+                $owner->logo_url = $logoUrl;
+            }
+        } elseif ($request->filled('logo_data')) {
+            $user->logo_url = $request->input('logo_data');
+            $owner->logo_url = $user->logo_url;
+        }
+
         // Rekening Bank Resmi (Transfer DP & Invoice)
         if ($request->has('bank_name')) {
             $user->bank_name = $request->input('bank_name');
+            $owner->bank_name = $user->bank_name;
         }
         if ($request->has('bank_account_number')) {
             $user->bank_account_number = $request->input('bank_account_number');
+            $owner->bank_account_number = $user->bank_account_number;
         }
         if ($request->has('bank_account_name')) {
             $user->bank_account_name = $request->input('bank_account_name');
+            $owner->bank_account_name = $user->bank_account_name;
         }
 
         // Rekening Bank 2 (Opsional)
         if ($request->has('bank_name_2')) {
             $user->bank_name_2 = $request->input('bank_name_2');
+            $owner->bank_name_2 = $user->bank_name_2;
         }
         if ($request->has('bank_account_number_2')) {
             $user->bank_account_number_2 = $request->input('bank_account_number_2');
+            $owner->bank_account_number_2 = $user->bank_account_number_2;
         }
         if ($request->has('bank_account_name_2')) {
             $user->bank_account_name_2 = $request->input('bank_account_name_2');
+            $owner->bank_account_name_2 = $user->bank_account_name_2;
         }
 
         // Persentase DP (%) untuk Form Booking Publik
         if ($request->has('dp_percentage')) {
             $user->dp_percentage = floatval($request->input('dp_percentage', 20));
+            $owner->dp_percentage = $user->dp_percentage;
         }
         
         $user->save();
+        if ($owner->id !== $user->id) {
+            $owner->business_name = $user->business_name;
+            $owner->business_wa_number = $user->business_wa_number;
+            $owner->category = $user->category;
+            $owner->business_description = $user->business_description;
+            $owner->save();
+        }
 
-        return response()->json(['success' => true, 'message' => 'Business profile dan informasi rekening berhasil disimpan']);
+        return response()->json([
+            'success' => true,
+            'logo_url' => $owner->getEffectiveLogoUrl(),
+            'tagline' => $owner->getEffectiveTagline(),
+            'business_name' => $owner->business_name,
+            'message' => 'Business profile, logo, dan informasi rekening berhasil disimpan'
+        ]);
     }
 
     public function saveThemeColor(Request $request)

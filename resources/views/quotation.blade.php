@@ -370,12 +370,16 @@
     <!-- Sidebar -->
     <div class="sidebar">
         <div class="sidebar-header">
-            <div class="sidebar-logo-icon">
-                <i class="fa-solid fa-heart"></i>
+            <div class="sidebar-logo-icon {{ (auth()->check() && auth()->user()->getEffectiveLogoUrl()) ? 'has-custom-logo' : '' }}">
+                @if(auth()->check() && auth()->user()->getEffectiveLogoUrl())
+                    <img class="sidebar-logo-img" src="{{ auth()->user()->getEffectiveLogoUrl() }}" alt="Logo">
+                @else
+                    <i class="fa-solid fa-heart"></i>
+                @endif
             </div>
             <div class="sidebar-title">
                 <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
-                <p>AI Bot Console</p>
+                <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
         

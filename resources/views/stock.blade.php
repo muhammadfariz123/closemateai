@@ -164,12 +164,16 @@
     <!-- Sidebar -->
     <div class="sidebar">
         <div class="sidebar-header">
-            <div class="sidebar-logo-icon">
-                <i class="fa-solid fa-camera-retro"></i>
+            <div class="sidebar-logo-icon {{ (auth()->check() && auth()->user()->getEffectiveLogoUrl()) ? 'has-custom-logo' : '' }}">
+                @if(auth()->check() && auth()->user()->getEffectiveLogoUrl())
+                    <img class="sidebar-logo-img" src="{{ auth()->user()->getEffectiveLogoUrl() }}" alt="Logo">
+                @else
+                    <i class="fa-solid fa-camera-retro"></i>
+                @endif
             </div>
             <div class="sidebar-title">
                 <h2>{{ $owner->business_name ?? 'CloseMateAI' }}</h2>
-                <p>{{ $isProduction ? 'Divisi Produksi' : 'AI Bot Console' }}</p>
+                <p>{{ $isProduction ? 'Divisi Produksi' : (auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special') }}</p>
             </div>
         </div>
         

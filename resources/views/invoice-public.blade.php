@@ -228,8 +228,14 @@
         <div class="inv-header">
             <div class="inv-header-brand">
                 <div class="inv-logo-box">
-                    @if(!empty($invoice->user->avatar) || !empty($invoice->user->logo) || !empty($user->avatar) || !empty($user->logo))
-                        <img src="{{ asset($invoice->user->avatar ?? $invoice->user->logo ?? $user->avatar ?? $user->logo) }}" style="max-height: 100%; max-width: 100%;">
+                    @php
+                        $invLogo = (isset($invoice->user) && method_exists($invoice->user, 'getEffectiveLogoUrl')) ? $invoice->user->getEffectiveLogoUrl() : ((isset($user) && method_exists($user, 'getEffectiveLogoUrl')) ? $user->getEffectiveLogoUrl() : null);
+                        if (!$invLogo) {
+                            $invLogo = $invoice->user->avatar ?? $invoice->user->logo ?? $user->avatar ?? $user->logo ?? null;
+                        }
+                    @endphp
+                    @if(!empty($invLogo))
+                        <img src="{{ (str_starts_with($invLogo, 'data:') || str_starts_with($invLogo, 'http') || str_starts_with($invLogo, '/')) ? $invLogo : asset($invLogo) }}" style="max-height: 100%; max-width: 100%; object-fit: contain;">
                     @else
                         <i class="fa-regular fa-image" style="color: #a1a5b7; font-size: 20px;"></i>
                     @endif

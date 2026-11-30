@@ -422,12 +422,18 @@
     <div id="bookingFormContainer">
         <!-- Header Section -->
         <div class="brand-header">
-            <div class="brand-badge">
-                <i class="fa-solid fa-camera"></i>
-                <span>{{ $owner->business_name ?? 'PENAPICT' }}</span>
-            </div>
-            <h1 class="main-title">📋 Form Booking PENAPICT</h1>
-            <p class="sub-greeting">Mohon diisi dengan lengkap ya Kak, kosongkan jika tidak diperlukan 😊</p>
+            @if(isset($owner) && $owner->getEffectiveLogoUrl())
+                <div style="width: 72px; height: 72px; margin: 0 auto 12px; border-radius: 50%; overflow: hidden; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: center; border: 2px solid rgba(0,0,0,0.05);">
+                    <img src="{{ $owner->getEffectiveLogoUrl() }}" alt="Logo" style="width: 100%; height: 100%; object-fit: contain;">
+                </div>
+            @else
+                <div class="brand-badge">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>{{ $owner->business_name ?? 'PENAPICT' }}</span>
+                </div>
+            @endif
+            <h1 class="main-title">📋 Form Booking {{ $owner->business_name ?? 'PENAPICT' }}</h1>
+            <p class="sub-greeting">{{ (isset($owner) && $owner->tagline) ? $owner->tagline : 'Mohon diisi dengan lengkap ya Kak, kosongkan jika tidak diperlukan 😊' }}</p>
         </div>
 
         <div class="notice-banner">

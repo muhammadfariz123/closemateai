@@ -270,12 +270,16 @@
     <!-- Sidebar -->
     <div class="sidebar">
         <div class="sidebar-header">
-            <div class="sidebar-logo-icon">
-                <i class="fa-solid fa-heart"></i>
+            <div class="sidebar-logo-icon {{ (auth()->check() && auth()->user()->getEffectiveLogoUrl()) ? 'has-custom-logo' : '' }}">
+                @if(auth()->check() && auth()->user()->getEffectiveLogoUrl())
+                    <img class="sidebar-logo-img" src="{{ auth()->user()->getEffectiveLogoUrl() }}" alt="Logo">
+                @else
+                    <i class="fa-solid fa-heart"></i>
+                @endif
             </div>
             <div class="sidebar-title">
                 <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
-                <p>AI Bot Console</p>
+                <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
         
@@ -345,6 +349,49 @@
                                 <h3>Business Profile</h3>
                                 <p>Tampil pada balasan AI dan proposal</p>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Upload Logo Studio & Slogan / Tagline -->
+                    <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 14px; padding: 18px 20px; margin-bottom: 22px;">
+                        <div style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 8px;">
+                            <i class="fa-solid fa-image" style="color: var(--primary);"></i>
+                            Logo &amp; Slogan Studio (Branding Sidebar)
+                        </div>
+                        <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.5;">
+                            Kustomisasi logo dan slogan studio yang ditampilkan pada pojok kiri atas bilah menu (sidebar) di seluruh sistem.
+                        </p>
+
+                        <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-bottom: 16px;">
+                            <div style="position: relative; width: 68px; height: 68px; border-radius: 14px; border: 2px dashed var(--border-color); background: #ffffff; display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);" id="logo_preview_container">
+                                @if(isset($user) && $user->getEffectiveLogoUrl())
+                                    <img id="logo_preview_img" src="{{ $user->getEffectiveLogoUrl() }}" alt="Logo Studio" style="width: 100%; height: 100%; object-fit: contain;">
+                                    <div id="logo_preview_placeholder" style="display: none; font-size: 24px; color: var(--primary);"><i class="fa-solid fa-heart"></i></div>
+                                @else
+                                    <img id="logo_preview_img" src="" alt="Logo Studio" style="width: 100%; height: 100%; object-fit: contain; display: none;">
+                                    <div id="logo_preview_placeholder" style="font-size: 24px; color: var(--primary);"><i class="fa-solid fa-heart"></i></div>
+                                @endif
+                            </div>
+                            <div style="flex: 1; min-width: 220px;">
+                                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                    <input type="file" id="business_logo_input" accept="image/png, image/jpeg, image/jpg, image/webp, image/svg+xml" style="display: none;">
+                                    <button type="button" class="btn btn-outline" style="border: 1px solid var(--border-color); font-size: 13px; padding: 7px 14px; background: #fff;" onclick="$('#business_logo_input').click();">
+                                        <i class="fa-solid fa-cloud-arrow-up" style="margin-right: 6px; color: var(--primary);"></i> Upload Logo Studio
+                                    </button>
+                                    <button type="button" class="btn btn-outline" id="btn_remove_logo" style="border: 1px solid #fee2e2; color: #dc2626; font-size: 13px; padding: 7px 14px; background: #fff; {{ (isset($user) && $user->getEffectiveLogoUrl()) ? '' : 'display: none;' }}">
+                                        <i class="fa-solid fa-trash-can" style="margin-right: 6px;"></i> Hapus Logo
+                                    </button>
+                                </div>
+                                <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">
+                                    Disarankan rasio 1:1 (persegi/lingkaran) format PNG, JPG, atau WebP (Maks. 5MB).
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label class="form-label" style="font-size: 13px;">Slogan / Subtitle Studio</label>
+                            <input type="text" id="business_tagline" class="form-control" placeholder="Elevate Your Moment Beyond Special" value="{{ (isset($user) && $user->tagline) ? $user->tagline : 'Elevate Your Moment Beyond Special' }}">
+                            <div class="form-text" style="font-size: 11px;">Menggantikan teks subtitle <em>"AI Bot Console"</em> di bawah nama studio pada sidebar. Default: <strong>Elevate Your Moment Beyond Special</strong>.</div>
                         </div>
                     </div>
 
@@ -853,41 +900,114 @@
                 });
             });
         
+            // Logo Upload & Preview Logic
+            let removeLogoFlag = false;
+            let currentLogoBase64 = null;
+
+            $('#business_logo_input').on('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    if (file.size > 5 * 1024 * 1024) {
+                        alert('Ukuran file logo terlalu besar. Maksimum 5MB.');
+                        $(this).val('');
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = function(evt) {
+                        currentLogoBase64 = evt.target.result;
+                        $('#logo_preview_img').attr('src', currentLogoBase64).show();
+                        $('#logo_preview_placeholder').hide();
+                        $('#btn_remove_logo').show();
+                        removeLogoFlag = false;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            $('#btn_remove_logo').on('click', function() {
+                $('#business_logo_input').val('');
+                currentLogoBase64 = null;
+                $('#logo_preview_img').attr('src', '').hide();
+                $('#logo_preview_placeholder').show();
+                $(this).hide();
+                removeLogoFlag = true;
+            });
+        
             $('#btn-save-profile').click(function() {
                 let btn = $(this);
                 let originalText = btn.html();
                 btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...').prop('disabled', true);
 
-                let data = {
-                    business_name: $('#business_name').val(),
-                    business_wa_number: $('#business_wa_number').val(),
-                    name: $('#owner_name').val(),
-                    email: $('#business_email').val(),
-                    category: $('#business_category').val(),
-                    business_description: $('#business_description').val(),
-                    bank_name: $('#bank_name').val(),
-                    bank_account_number: $('#bank_account_number').val(),
-                    bank_account_name: $('#bank_account_name').val(),
-                    bank_name_2: $('#bank_name_2').val(),
-                    bank_account_number_2: $('#bank_account_number_2').val(),
-                    bank_account_name_2: $('#bank_account_name_2').val(),
-                    dp_percentage: $('#dp_percentage').val()
-                };
+                let formData = new FormData();
+                formData.append('business_name', $('#business_name').val());
+                formData.append('business_wa_number', $('#business_wa_number').val());
+                formData.append('name', $('#owner_name').val());
+                formData.append('email', $('#business_email').val());
+                formData.append('category', $('#business_category').val());
+                formData.append('business_description', $('#business_description').val());
+                formData.append('tagline', $('#business_tagline').val());
+                formData.append('bank_name', $('#bank_name').val());
+                formData.append('bank_account_number', $('#bank_account_number').val());
+                formData.append('bank_account_name', $('#bank_account_name').val());
+                formData.append('bank_name_2', $('#bank_name_2').val());
+                formData.append('bank_account_number_2', $('#bank_account_number_2').val());
+                formData.append('bank_account_name_2', $('#bank_account_name_2').val());
+                formData.append('dp_percentage', $('#dp_percentage').val());
 
-                $.post('/settings/business-profile', data, function(res) {
-                    btn.html(originalText).prop('disabled', false);
-                    if (res.success) {
-                        $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> Profil Bisnis tersimpan');
-                        $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3000).fadeOut();
-                        
-                        // Update UI names if changed
-                        if (data.business_name) {
-                            $('.sidebar-title h2').text(data.business_name);
-                        }
+                if (removeLogoFlag) {
+                    formData.append('remove_logo', '1');
+                } else {
+                    const fileInput = document.getElementById('business_logo_input');
+                    if (fileInput && fileInput.files && fileInput.files[0]) {
+                        formData.append('logo', fileInput.files[0]);
                     }
-                }).fail(function() {
-                    btn.html(originalText).prop('disabled', false);
-                    alert('Gagal menyimpan profil bisnis.');
+                    if (currentLogoBase64) {
+                        formData.append('logo_data', currentLogoBase64);
+                    }
+                }
+
+                $.ajax({
+                    url: '/settings/business-profile',
+                    type: 'POST',
+                    data: formData,
+                    processData: false,
+                    contentType: false,
+                    headers: {
+                        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                    },
+                    success: function(res) {
+                        btn.html(originalText).prop('disabled', false);
+                        if (res.success) {
+                            $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> Profil Bisnis &amp; Logo tersimpan');
+                            $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3000).fadeOut();
+                            
+                            // Update UI sidebar dynamically
+                            if (res.business_name) {
+                                $('.sidebar-title h2').text(res.business_name);
+                            }
+                            if (res.tagline) {
+                                $('.sidebar-title p').text(res.tagline);
+                            }
+                            if (res.logo_url) {
+                                $('.sidebar-logo-icon').addClass('has-custom-logo');
+                                if ($('.sidebar-logo-icon img').length) {
+                                    $('.sidebar-logo-icon img').attr('src', res.logo_url);
+                                } else {
+                                    $('.sidebar-logo-icon').html('<img class="sidebar-logo-img" src="' + res.logo_url + '" alt="Logo">');
+                                }
+                                $('#btn_remove_logo').show();
+                            } else if (removeLogoFlag) {
+                                $('.sidebar-logo-icon').removeClass('has-custom-logo');
+                                $('.sidebar-logo-icon').html('<i class="fa-solid fa-heart"></i>');
+                                $('#btn_remove_logo').hide();
+                            }
+                            removeLogoFlag = false;
+                        }
+                    },
+                    error: function() {
+                        btn.html(originalText).prop('disabled', false);
+                        alert('Gagal menyimpan profil bisnis dan logo.');
+                    }
                 });
             });
 

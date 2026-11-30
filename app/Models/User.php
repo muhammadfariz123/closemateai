@@ -66,7 +66,21 @@ class User extends Authenticatable
         'public_booking_token',
         'studio_capacity_hours',
         'studio_daily_quota',
+        'logo_url',
+        'tagline',
     ];
+
+    public function getEffectiveLogoUrl(): ?string
+    {
+        $owner = $this->getEffectiveOwner();
+        return $owner->logo_url ?: $this->logo_url;
+    }
+
+    public function getEffectiveTagline(): string
+    {
+        $owner = $this->getEffectiveOwner();
+        return $owner->tagline ?: ($this->tagline ?: 'Elevate Your Moment Beyond Special');
+    }
 
     public function getEffectiveOwner()
     {
@@ -153,6 +167,8 @@ class User extends Authenticatable
             'ai_prompt',
             'ai_personality_type',
             'ai_limit_reached_message',
+            'logo_url',
+            'tagline',
         ];
 
         if (isset($this->attributes['owner_id']) && !empty($this->attributes['owner_id']) && in_array($key, $sharedWorkspaceAttributes)) {

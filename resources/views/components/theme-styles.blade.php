@@ -198,9 +198,23 @@
         color: #ffffff !important;
         box-shadow: 0 4px 12px var(--primary-focus-shadow) !important;
         border: 2px solid rgba(255, 255, 255, 0.15) !important;
+        overflow: hidden;
+    }
+    .sidebar-logo-icon.has-custom-logo {
+        background: #ffffff !important;
+        border: 2px solid rgba(255, 255, 255, 0.4) !important;
+        padding: 2px !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
     }
     .sidebar-logo-icon i {
         color: #ffffff !important;
+    }
+    .sidebar-logo-img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        border-radius: 50%;
+        display: block;
     }
     .sidebar-title p {
         color: var(--primary) !important;

@@ -54,7 +54,13 @@
 
 <div class="review-card">
     <div id="reviewFormContainer">
-        <div class="header-logo"><i class="fa-solid fa-camera"></i></div>
+        @if(isset($owner) && $owner->getEffectiveLogoUrl())
+            <div class="header-logo" style="overflow: hidden; background: #fff; border: 2px solid rgba(0,0,0,0.06); padding: 2px;">
+                <img src="{{ $owner->getEffectiveLogoUrl() }}" alt="Logo" style="width: 100%; height: 100%; object-fit: contain; border-radius: 50%;">
+            </div>
+        @else
+            <div class="header-logo"><i class="fa-solid fa-camera"></i></div>
+        @endif
         <h2 class="studio-title">{{ $owner->business_name ?? 'Penapict Studio' }}</h2>
         <p class="sub-title">Bagaimana pengalaman sesi foto Anda bersama tim kami?</p>
 
