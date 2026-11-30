@@ -193,12 +193,22 @@
     }
 
     /* Sidebar Header & Brand Icon */
+    .sidebar-header {
+        padding: 20px 16px !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+    }
     .sidebar-logo-icon {
+        min-width: 42px !important;
+        width: 42px !important;
+        height: 42px !important;
+        flex-shrink: 0 !important;
         background: linear-gradient(135deg, var(--primary), var(--primary-hover, var(--primary))) !important;
         color: #ffffff !important;
         box-shadow: 0 4px 12px var(--primary-focus-shadow) !important;
         border: 2px solid rgba(255, 255, 255, 0.15) !important;
-        overflow: hidden;
+        overflow: hidden !important;
     }
     .sidebar-logo-icon.has-custom-logo {
         background: #ffffff !important;
@@ -210,16 +220,38 @@
         color: #ffffff !important;
     }
     .sidebar-logo-img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        border-radius: 50%;
-        display: block;
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+        border-radius: 50% !important;
+        display: block !important;
+    }
+    .sidebar-title {
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        flex: 1 !important;
+        min-width: 0 !important;
+    }
+    .sidebar-title h2 {
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        line-height: 1.3 !important;
+        font-size: 14.5px !important;
+        color: #ffffff !important;
+        margin-bottom: 3px !important;
     }
     .sidebar-title p {
         color: var(--primary) !important;
         font-weight: 600 !important;
-        letter-spacing: 0.3px !important;
+        letter-spacing: 0.2px !important;
+        font-size: 11.5px !important;
+        line-height: 1.35 !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        margin: 0 !important;
     }
 
     /* Sidebar Navigation Items */
