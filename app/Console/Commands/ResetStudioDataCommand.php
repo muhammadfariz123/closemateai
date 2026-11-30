@@ -52,6 +52,7 @@ class ResetStudioDataCommand extends Command
         HrisPayroll::query()->delete();
         HrisAnnouncement::query()->delete();
         HrisEmployee::query()->delete();
+        HrisSetting::query()->delete();
         StudioPackage::query()->delete();
         StudioAddon::query()->delete();
         StudioOperationalSetting::query()->delete();
@@ -63,43 +64,10 @@ class ResetStudioDataCommand extends Command
         if (class_exists(\App\Models\SystemActivity::class)) {
             \App\Models\SystemActivity::query()->delete();
         }
+        User::query()->delete();
 
-        // Ensure owner account exists so user can log in immediately
-        $owner = User::where('email', 'warungkombas@gmail.com')->first();
-        if (!$owner) {
-            $owner = User::create([
-                'name' => 'Muhammad Fariz Nur Hidayat',
-                'email' => 'warungkombas@gmail.com',
-                'password' => Hash::make('Fariz123@'),
-                'role' => 'owner',
-                'business_name' => 'Penapict Studio',
-            ]);
-        } else {
-            $owner->password = Hash::make('Fariz123@');
-            $owner->role = 'owner';
-            $owner->save();
-        }
-
-        // Ensure default studio setting exists for owner
-        $setting = HrisSetting::where('user_id', $owner->id)->first();
-        if (!$setting) {
-            HrisSetting::create([
-                'user_id' => $owner->id,
-                'studio_name' => 'Studio Utama Penapict',
-                'studio_address' => 'Jl. Studio Fotografi No. 1',
-                'studio_lat' => -7.672585,
-                'studio_lng' => 109.649065,
-                'radius_meters' => 100,
-                'work_start_time' => '08:00',
-                'work_end_time' => '17:00',
-                'late_tolerance_minutes' => 15,
-                'overtime_rate_per_hour' => 25000,
-                'late_penalty_per_hour' => 20000,
-                'theme_color' => '#059669',
-            ]);
-        }
-
-        $this->info('✅ Seluruh data sampel berhasil dibersihkan total!');
+        $this->info('✅ Seluruh data sampel dan akun demo berhasil dibersihkan total!');
+        $this->line('- Users: ' . User::count());
         $this->line('- Bookings: ' . Booking::count());
         $this->line('- Karyawan: ' . HrisEmployee::count());
         $this->line('- Absensi: ' . HrisAttendance::count());

@@ -289,7 +289,7 @@ Route::get('/api/debug/mail-test', function() {
 
         $testResult = 'not tested';
         if (request()->has('send')) {
-            $targetEmail = request()->input('send', 'warungkombas@gmail.com');
+            $targetEmail = request()->input('send') ?: 'admin@studio.com';
             $testResult = \App\Services\MailDeliveryService::send(
                 $targetEmail,
                 'Tester',

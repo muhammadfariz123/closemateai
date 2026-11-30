@@ -1455,7 +1455,7 @@
     <div id="screen-login" style="display: none; height: 100%; overflow-y: auto; padding: 30px 20px 40px;">
         <div style="text-align: center; margin-bottom: 24px;">
             <img src="/hris-icon-192.png" alt="Logo" style="width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 8px 25px rgba(5,150,105,0.3); margin-bottom: 14px;">
-            <h2 style="font-size: 22px; font-weight: 800; color: #064E3B;">Studio Foto HRIS</h2>
+            <h2 id="loginAppBrandTitle" style="font-size: 22px; font-weight: 800; color: #064E3B;">Studio Foto HRIS</h2>
             <p style="font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.4;">
                 Sistem Absensi Selfie + GPS, Cuti, Lembur & Slip Gaji Digital
             </p>
@@ -1467,24 +1467,42 @@
             <button class="segment-tab-btn" id="tabAuthRegister" onclick="switchAuthTab('register')">Buat Akun Baru</button>
         </div>
 
-        <!-- Form Login -->
+        <!-- Form Login & Registrasi -->
         <form id="formLogin" onsubmit="handleAuthLogin(event)" style="margin-top: 10px;">
-            <div id="authRegisterNameGroup" class="form-group" style="display: none;">
-                <label class="form-label">Nama Lengkap</label>
-                <div style="position: relative;">
-                    <input type="text" class="form-control" id="loginName" placeholder="Contoh: Budi Owner Studio">
+            <!-- Pilihan Role (Hanya Muncul saat Buat Akun Baru) -->
+            <div id="authRegisterRoleGroup" class="form-group" style="display: none; margin-bottom: 14px;">
+                <label class="form-label">Tipe Pendaftaran Akun</label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                    <button type="button" class="btn-role-choice active" id="btnRoleKaryawan" onclick="selectRegisterRole('karyawan')" style="padding: 10px 8px; border-radius: 10px; border: 1.5px solid var(--primary); background: #ECFDF5; color: #047857; font-weight: 700; font-size: 12px; cursor: pointer;">
+                        <ion-icon name="person-outline" style="vertical-align: middle;"></ion-icon> Karyawan Studio
+                    </button>
+                    <button type="button" class="btn-role-choice" id="btnRoleOwner" onclick="selectRegisterRole('owner')" style="padding: 10px 8px; border-radius: 10px; border: 1.5px solid #E5E7EB; background: #FFFFFF; color: #4B5563; font-weight: 700; font-size: 12px; cursor: pointer;">
+                        <ion-icon name="shield-checkmark-outline" style="vertical-align: middle;"></ion-icon> Pemilik / Admin
+                    </button>
                 </div>
             </div>
 
+            <div id="authRegisterNameGroup" class="form-group" style="display: none;">
+                <label class="form-label">Nama Lengkap</label>
+                <div style="position: relative;">
+                    <input type="text" class="form-control" id="loginName" placeholder="Contoh: Budi Owner Studio / Raka Fotografer">
+                </div>
+            </div>
+
+            <div id="authRegisterStudioGroup" class="form-group" style="display: none; margin-bottom: 14px;">
+                <label class="form-label">Nama Studio / Bisnis</label>
+                <input type="text" class="form-control" id="loginStudioName" placeholder="Contoh: Penapict Photography Studio">
+            </div>
+
             <div class="form-group">
-                <label class="form-label">Email Karyawan / Admin</label>
-                <input type="email" class="form-control" id="loginEmail" placeholder="nama@studiofoto.com" value="warungkombas@gmail.com" required>
+                <label class="form-label" id="loginEmailLabel">Email Akun</label>
+                <input type="email" class="form-control" id="loginEmail" placeholder="nama@email.com" value="" required>
             </div>
 
             <div class="form-group">
                 <label class="form-label">Password</label>
                 <div style="position: relative;">
-                    <input type="password" class="form-control" id="loginPassword" placeholder="Minimal 6 karakter" value="Fariz123@" required>
+                    <input type="password" class="form-control" id="loginPassword" placeholder="Minimal 6 karakter" value="" required>
                     <span onclick="togglePasswordVisibility('loginPassword')" style="position: absolute; right: 14px; top: 12px; cursor: pointer; color: #9CA3AF; font-size: 18px;">
                         <ion-icon name="eye-outline"></ion-icon>
                     </span>
@@ -1496,12 +1514,6 @@
                 <span id="btnLoginText">Masuk Aplikasi</span>
             </button>
         </form>
-
-        <!-- Quick 1-Click Demo Login Pill -->
-        <div onclick="fillDemoCredentials()" style="margin-top: 14px; text-align: center; background: #ECFDF5; border: 1px dashed #10B981; padding: 10px; border-radius: 12px; cursor: pointer;">
-            <div style="font-size: 11px; font-weight: 700; color: #047857;">👉 Ketuk di sini untuk Akun Demo Owner / Admin:</div>
-            <div style="font-size: 11px; color: #064E3B; margin-top: 2px;">Email: <b>warungkombas@gmail.com</b> | Pass: <b>Fariz123@</b></div>
-        </div>
 
         <!-- PWA Install Banner -->
         <div class="pwa-promo-box" onclick="promptPwaInstall()" style="margin-top: 24px;">
@@ -1824,12 +1836,27 @@
                     </form>
                 </div>
 
-                <!-- Card Switch Employee Profile -->
+                <!-- Card Switch Employee Profile (Hanya Muncul jika Akun Admin & Ada Lebih Dari 1 Karyawan) -->
                 <div class="card" id="cardProfileSwitchEmployee" style="display: none; margin-bottom: 14px;">
-                    <div class="card-title" style="margin-bottom: 8px;"><ion-icon name="swap-horizontal-outline" style="color: #3b82f6; font-size: 18px;"></ion-icon> Beralih Akun / Profil Karyawan</div>
-                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Pilih karyawan lain untuk melakukan pengujian absensi, mengajukan cuti/lembur, atau melihat slip gaji:</p>
+                    <div class="card-title" style="margin-bottom: 8px;"><ion-icon name="swap-horizontal-outline" style="color: #3b82f6; font-size: 18px;"></ion-icon> Beralih Profil Karyawan (Khusus Admin)</div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Pilih karyawan lain untuk melakukan peninjauan profil atau pengujian:</p>
                     <select class="form-control" id="profileSwitchEmployeeSelect" onchange="onSwitchEmployeeSelect(this.value)">
                     </select>
+                </div>
+
+                <!-- Card Ubah Nama Studio / Aplikasi (Khusus Admin / Owner) -->
+                <div class="card" id="cardProfileStudioName" style="display: none; margin-bottom: 14px;">
+                    <div class="card-title" style="margin-bottom: 8px;"><ion-icon name="business-outline" style="color: var(--primary); font-size: 18px;"></ion-icon> Pengaturan Nama Aplikasi Studio</div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Ubah nama aplikasi atau nama studio foto Anda. Perubahan akan langsung tersimpan di database dan tampil di judul, header, serta slip gaji:</p>
+                    <form onsubmit="saveProfileStudioName(event)">
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label">Nama Aplikasi / Studio</label>
+                            <input type="text" class="form-control" id="profStudioNameInput" placeholder="Contoh: Penapict Photography Studio" required>
+                        </div>
+                        <button type="submit" class="btn-clock-in" style="padding: 12px;">
+                            <ion-icon name="save-outline"></ion-icon> Simpan Nama Aplikasi
+                        </button>
+                    </form>
                 </div>
 
                 <button onclick="handleLogout()" style="width: 100%; background: #FEE2E2; color: #DC2626; border: 1px solid #FECACA; padding: 14px; border-radius: 16px; font-weight: 800; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
@@ -2439,6 +2466,89 @@
 </div>
 
 <!-- ============================================== -->
+<!-- MODAL DETAIL FOTO ABSENSI & VERIFIKASI GPS     -->
+<!-- ============================================== -->
+<div class="modal-overlay" id="modalAttendancePhotoDetail">
+    <div class="modal-sheet" style="max-height: 90vh; overflow-y: auto; padding: 0;">
+        <div class="modal-header" style="background: var(--primary); color: #FFFFFF; padding: 16px 20px; border-radius: 20px 20px 0 0;">
+            <div class="modal-title" style="color: #FFFFFF; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px;">
+                <ion-icon name="camera" style="font-size: 18px;"></ion-icon>
+                <span>Verifikasi Foto Selfie & Lokasi Presensi</span>
+            </div>
+            <button class="modal-close-btn" onclick="closeModal('modalAttendancePhotoDetail')" style="color: #FFFFFF; background: rgba(255,255,255,0.2);"><ion-icon name="close"></ion-icon></button>
+        </div>
+
+        <div style="padding: 20px;">
+            <!-- Employee Info Header in Modal -->
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #E5E7EB;">
+                <div>
+                    <div id="modalAttEmpName" style="font-size: 16px; font-weight: 800; color: #111827;">Nama Karyawan</div>
+                    <div id="modalAttEmpMeta" style="font-size: 12px; color: #6B7280; margin-top: 2px;">EMP-001 • Divisi Fotografer</div>
+                </div>
+                <div id="modalAttStatusBadge">
+                    <span class="badge badge-success">HADIR</span>
+                </div>
+            </div>
+
+            <!-- Photos: Clock In and Clock Out -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;" id="modalAttPhotosGrid">
+                <!-- Clock In Photo Card -->
+                <div style="background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; font-weight: 700; color: #047857; margin-bottom: 6px;">📷 Foto Masuk (Clock In)</div>
+                    <div style="width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #E5E7EB; display: flex; align-items: center; justify-content: center;">
+                        <img id="modalAttClockInImg" src="" style="width: 100%; height: 100%; object-fit: cover;" alt="Clock In">
+                    </div>
+                    <div id="modalAttClockInTime" style="font-size: 11px; font-weight: 700; color: #111827; margin-top: 6px;">--:-- WIB</div>
+                </div>
+
+                <!-- Clock Out Photo Card -->
+                <div style="background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px; text-align: center;">
+                    <div style="font-size: 11px; font-weight: 700; color: #DC2626; margin-bottom: 6px;">📷 Foto Pulang (Clock Out)</div>
+                    <div style="width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #E5E7EB; display: flex; align-items: center; justify-content: center;">
+                        <img id="modalAttClockOutImg" src="" style="width: 100%; height: 100%; object-fit: cover;" alt="Clock Out">
+                    </div>
+                    <div id="modalAttClockOutTime" style="font-size: 11px; font-weight: 700; color: #111827; margin-top: 6px;">Belum Pulang</div>
+                </div>
+            </div>
+
+            <!-- GPS & Attendance Detail Info Box -->
+            <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; padding: 14px; margin-bottom: 16px;">
+                <div style="font-size: 12px; font-weight: 700; color: #1E293B; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+                    <ion-icon name="location-outline" style="color: var(--primary); font-size: 16px;"></ion-icon>
+                    <span>Detail Geofencing & Koordinat GPS</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
+                    <span style="color: #64748B;">Jarak ke Titik Studio:</span>
+                    <b id="modalAttDistance" style="color: #0F172A;">-- m</b>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
+                    <span style="color: #64748B;">Radius Toleransi Studio:</span>
+                    <b id="modalAttRadius" style="color: #0F172A;">100 m</b>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
+                    <span style="color: #64748B;">Koordinat GPS Masuk:</span>
+                    <b id="modalAttCoords" style="color: #0F172A; font-family: monospace;">--</b>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                    <span style="color: #64748B;">Verifikasi Radius:</span>
+                    <span id="modalAttRadiusStatus" style="font-weight: 700; color: #059669;">Valid Dalam Radius Studio</span>
+                </div>
+            </div>
+
+            <!-- Action buttons -->
+            <div style="display: flex; gap: 10px;">
+                <a id="modalAttMapBtn" href="#" target="_blank" class="btn-clock-in" style="flex: 1; text-decoration: none; display: flex; align-items: center; justify-content: center; background: #0284C7; font-size: 13px; padding: 12px;">
+                    <ion-icon name="map-outline" style="font-size: 18px; margin-right: 6px;"></ion-icon> Buka di Google Maps
+                </a>
+                <button type="button" onclick="closeModal('modalAttendancePhotoDetail')" class="btn-clock-out" style="flex: 1; background: #64748B; font-size: 13px; padding: 12px;">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================== -->
 <!-- MODAL TAMBAH/EDIT KARYAWAN (Screenshots 3 - 8) -->
 <!-- ============================================== -->
 <div class="modal-overlay" id="modalAdminEmployee">
@@ -2673,6 +2783,11 @@
                 if (state.settings.theme_color) {
                     onHrisThemeChange(state.settings.theme_color);
                 }
+                if (state.settings.studio_name) {
+                    document.title = `${state.settings.studio_name} — HRIS Absensi Studio`;
+                    const brand = document.getElementById('loginAppBrandTitle');
+                    if (brand) brand.innerText = state.settings.studio_name;
+                }
                 state.employee = data.employee;
                 state.employees = data.employees || [];
                 state.todayAttendance = data.today_attendance;
@@ -2716,6 +2831,16 @@
                 } else {
                     state.isLoggedIn = false;
                     showScreen('login');
+
+                    // Cek parameter URL untuk jalur registrasi khusus admin/owner atau karyawan
+                    const urlParams = new URLSearchParams(window.location.search);
+                    if (urlParams.get('register') === 'admin' || urlParams.get('role') === 'admin' || urlParams.get('admin') === '1') {
+                        selectRegisterRole('owner');
+                        switchAuthTab('register');
+                    } else if (urlParams.get('register') === '1' || urlParams.get('register') === 'karyawan') {
+                        selectRegisterRole('karyawan');
+                        switchAuthTab('register');
+                    }
                 }
             }
         } catch (e) {
@@ -2736,21 +2861,66 @@
     }
 
     // 3. Auth Actions
+    state.regRole = state.regRole || 'karyawan';
+
+    function selectRegisterRole(role) {
+        state.regRole = role;
+        const btnKaryawan = document.getElementById('btnRoleKaryawan');
+        const btnOwner = document.getElementById('btnRoleOwner');
+        const studioGroup = document.getElementById('authRegisterStudioGroup');
+
+        if (role === 'owner') {
+            if (btnOwner) {
+                btnOwner.classList.add('active');
+                btnOwner.style.border = '1.5px solid var(--primary)';
+                btnOwner.style.background = '#ECFDF5';
+                btnOwner.style.color = '#047857';
+            }
+            if (btnKaryawan) {
+                btnKaryawan.classList.remove('active');
+                btnKaryawan.style.border = '1.5px solid #E5E7EB';
+                btnKaryawan.style.background = '#FFFFFF';
+                btnKaryawan.style.color = '#4B5563';
+            }
+            if (studioGroup) studioGroup.style.display = 'block';
+        } else {
+            if (btnKaryawan) {
+                btnKaryawan.classList.add('active');
+                btnKaryawan.style.border = '1.5px solid var(--primary)';
+                btnKaryawan.style.background = '#ECFDF5';
+                btnKaryawan.style.color = '#047857';
+            }
+            if (btnOwner) {
+                btnOwner.classList.remove('active');
+                btnOwner.style.border = '1.5px solid #E5E7EB';
+                btnOwner.style.background = '#FFFFFF';
+                btnOwner.style.color = '#4B5563';
+            }
+            if (studioGroup) studioGroup.style.display = 'none';
+        }
+    }
+
     function switchAuthTab(type) {
         const tabLogin = document.getElementById('tabAuthLogin');
         const tabReg = document.getElementById('tabAuthRegister');
+        const roleGroup = document.getElementById('authRegisterRoleGroup');
         const nameGroup = document.getElementById('authRegisterNameGroup');
+        const studioGroup = document.getElementById('authRegisterStudioGroup');
         const btnText = document.getElementById('btnLoginText');
 
         if (type === 'login') {
             tabLogin.classList.add('active');
             tabReg.classList.remove('active');
-            nameGroup.style.display = 'none';
+            if (roleGroup) roleGroup.style.display = 'none';
+            if (nameGroup) nameGroup.style.display = 'none';
+            if (studioGroup) studioGroup.style.display = 'none';
             btnText.innerText = 'Masuk Aplikasi';
         } else {
             tabReg.classList.add('active');
             tabLogin.classList.remove('active');
-            nameGroup.style.display = 'block';
+            if (roleGroup) roleGroup.style.display = 'block';
+            if (nameGroup) nameGroup.style.display = 'block';
+            if (studioGroup) studioGroup.style.display = state.regRole === 'owner' ? 'block' : 'none';
             btnText.innerText = 'Daftarkan & Masuk';
         }
     }
@@ -2758,12 +2928,6 @@
     function togglePasswordVisibility(inputId) {
         const el = document.getElementById(inputId);
         el.type = el.type === 'password' ? 'text' : 'password';
-    }
-
-    function fillDemoCredentials() {
-        document.getElementById('loginEmail').value = 'warungkombas@gmail.com';
-        document.getElementById('loginPassword').value = 'Fariz123@';
-        switchAuthTab('login');
     }
 
     async function handleAuthLogin(e) {
@@ -2774,7 +2938,9 @@
         const payload = {
             email: document.getElementById('loginEmail').value,
             password: document.getElementById('loginPassword').value,
-            name: document.getElementById('loginName').value || 'User Studio'
+            name: document.getElementById('loginName').value || 'User Studio',
+            role: state.regRole || 'karyawan',
+            studio_name: document.getElementById('loginStudioName') ? document.getElementById('loginStudioName').value : ''
         };
 
         const btn = document.getElementById('btnLoginSubmit');
@@ -2805,6 +2971,52 @@
         }
     }
 
+    function formatIndoDate(dateStr) {
+        if (!dateStr) return '-';
+        const cleanStr = String(dateStr).split('T')[0];
+        const parts = cleanStr.split('-');
+        if (parts.length === 3) {
+            const year = parseInt(parts[0], 10);
+            const month = parseInt(parts[1], 10) - 1;
+            const day = parseInt(parts[2], 10);
+            const d = new Date(year, month, day);
+            const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+            const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            if (!isNaN(d.getTime())) {
+                return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+            }
+        }
+        return cleanStr;
+    }
+
+    async function saveProfileStudioName(e) {
+        e.preventDefault();
+        const studioName = document.getElementById('profStudioNameInput').value;
+        if (!studioName) return;
+
+        try {
+            const res = await fetch('/api/hris/admin/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                body: JSON.stringify({ studio_name: studioName })
+            });
+            const json = await res.json();
+            if (json.success) {
+                if (!state.settings) state.settings = {};
+                state.settings.studio_name = studioName;
+                document.title = `${studioName} — HRIS Absensi Studio`;
+                const brand = document.getElementById('loginAppBrandTitle');
+                if (brand) brand.innerText = studioName;
+                alert('✅ Nama aplikasi & studio berhasil disimpan ke database!');
+            } else {
+                alert(`❌ ${json.message || 'Gagal menyimpan pengaturan'}`);
+            }
+        } catch(err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi.');
+        }
+    }
+
     async function handleLogout() {
         if (!confirm('Yakin ingin keluar dari aplikasi?')) return;
         await fetch('/api/hris/auth/logout', { method: 'POST', headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
@@ -2830,7 +3042,7 @@
         const headerSub = document.getElementById('appHeaderSubtitle');
         const roleLabel = document.getElementById('roleViewLabel');
 
-        if (state.activeRoleView === 'admin') {
+        if (state.activeRoleView === 'admin' && canManage) {
             if (shield) shield.style.display = 'flex';
             if (avatar) avatar.style.display = 'none';
             if (headerName) headerName.innerText = 'Administrator / Owner';
@@ -2845,6 +3057,8 @@
                 else if (state.activeTab === 'rekap') headerSub.innerText = 'Rekapitulasi Kehadiran Karyawan';
             }
         } else {
+            // Sisi Karyawan (atau akun regular karyawan tanpa akses admin)
+            state.activeRoleView = 'employee';
             if (shield) shield.style.display = 'none';
             if (avatar) {
                 avatar.style.display = 'block';
@@ -2852,7 +3066,7 @@
             }
             if (headerName) headerName.innerText = emp.name;
             if (headerSub) headerSub.innerText = `${emp.division || 'Studio'} • ${emp.position || 'Staff'}`;
-            if (roleLabel) roleLabel.innerText = 'MODE ADMIN';
+            if (roleLabel) roleLabel.innerText = canManage ? 'MODE ADMIN' : '';
         }
 
         // Profile tab fields
@@ -2862,11 +3076,11 @@
         if (document.getElementById('profNameInput')) document.getElementById('profNameInput').value = emp.name;
         if (document.getElementById('profPhoneInput')) document.getElementById('profPhoneInput').value = emp.phone || '';
 
-        // Render Switch Employee Dropdown in Profile Tab
+        // Render Switch Employee Dropdown in Profile Tab (HANYA UNTUK ADMIN / OWNER)
         const switchBox = document.getElementById('cardProfileSwitchEmployee');
         const switchSel = document.getElementById('profileSwitchEmployeeSelect');
         if (switchBox && switchSel) {
-            if (state.employees && state.employees.length > 1) {
+            if (canManage && state.employees && state.employees.length > 1) {
                 switchBox.style.display = 'block';
                 switchSel.innerHTML = state.employees.map(e => `
                     <option value="${e.id}" ${e.id === emp.id ? 'selected' : ''}>
@@ -2877,10 +3091,26 @@
                 switchBox.style.display = 'none';
             }
         }
+
+        // Render Studio Name Settings in Profile Tab (HANYA UNTUK ADMIN / OWNER)
+        const studioCard = document.getElementById('cardProfileStudioName');
+        const studioInput = document.getElementById('profStudioNameInput');
+        if (studioCard) {
+            studioCard.style.display = canManage ? 'block' : 'none';
+            if (canManage && studioInput && state.settings && state.settings.studio_name) {
+                studioInput.value = state.settings.studio_name;
+            }
+        }
     }
 
     async function onSwitchEmployeeSelect(empId) {
         if (!empId) return;
+        const canManage = state.employee && ['owner', 'admin', 'hr', 'supervisor'].includes((state.employee.role || '').toLowerCase());
+        if (!canManage) {
+            alert('Akses Ditolak: Fitur alih profil hanya untuk akun Owner/Admin.');
+            return;
+        }
+
         try {
             const res = await fetch('/api/hris/switch-employee', {
                 method: 'POST',
@@ -2908,6 +3138,12 @@
     }
 
     function toggleAppRoleView() {
+        const canManage = state.employee && ['owner', 'admin', 'hr', 'supervisor'].includes((state.employee.role || '').toLowerCase());
+        if (!canManage) {
+            alert('Akses Ditolak: Akun Anda adalah akun karyawan dan tidak memiliki akses ke Mode Admin.');
+            return;
+        }
+
         state.activeRoleView = state.activeRoleView === 'admin' ? 'employee' : 'admin';
         renderAppHeader();
         renderBottomNav();
@@ -3254,7 +3490,7 @@
                 <div class="list-item-row">
                     <div>
                         <div style="font-size: 13px; font-weight: 800; color: #111827;">${l.type} (${l.total_days} hari)</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">${l.start_date} s/d ${l.end_date}</div>
+                        <div style="font-size: 11px; color: var(--text-muted);">${formatIndoDate(l.start_date)} s/d ${formatIndoDate(l.end_date)}</div>
                         <div style="font-size: 11px; color: #4B5563; margin-top: 2px;"><i>"${l.reason}"</i></div>
                     </div>
                     <span class="badge ${l.status === 'approved' ? 'badge-success' : (l.status === 'rejected' ? 'badge-danger' : 'badge-warning')}">
@@ -3308,7 +3544,7 @@
                 <div class="list-item-row">
                     <div>
                         <div style="font-size: 13px; font-weight: 800; color: #111827;">${ot.project_name || 'Lembur'}</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">${ot.date} • ${ot.start_time} - ${ot.end_time} (${ot.duration_hours} Jam)</div>
+                        <div style="font-size: 11px; color: var(--text-muted);">${formatIndoDate(ot.date)} • ${ot.start_time} - ${ot.end_time} (${ot.duration_hours} Jam)</div>
                         <div style="font-size: 11px; color: #059669; font-weight: 700; margin-top: 2px;">Est: Rp ${(ot.estimated_pay||0).toLocaleString('id-ID')}</div>
                     </div>
                     <span class="badge ${ot.status === 'approved' ? 'badge-success' : (ot.status === 'rejected' ? 'badge-danger' : 'badge-warning')}">
@@ -3331,6 +3567,7 @@
         const json = await res.json();
         const payrolls = json.payrolls || [];
         const active = payrolls.find(p => p.period_month === month) || payrolls[0];
+        const emp = state.employee || (active ? active.employee : {}) || {};
 
         if (active) {
             document.getElementById('slipNetSalaryText').innerText = 'Rp ' + (active.net_salary || 0).toLocaleString('id-ID');
@@ -3338,6 +3575,13 @@
             state.activePayrollId = active.id;
 
             box.innerHTML = `
+                <div style="padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${emp.name || (active.employee ? active.employee.name : 'Karyawan')}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${emp.employee_code || (active.employee ? active.employee.employee_code : '-')} • Divisi ${emp.division || (active.employee ? active.employee.division : 'Studio')} • ${emp.position || (active.employee ? active.employee.position : 'Staff')}</div>
+                    </div>
+                    <span class="badge badge-success" style="font-size: 11px;">TERBIT</span>
+                </div>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
                     <span style="color: var(--text-muted);">Gaji Pokok:</span>
                     <b style="color: #111827;">Rp ${(active.base_salary || 0).toLocaleString('id-ID')}</b>
@@ -3361,18 +3605,24 @@
                 </div>
             `;
         } else {
-            const emp = state.employee || {};
-            const est = (emp.base_salary || 4500000) + (emp.allowance || 500000);
+            const est = (emp.base_salary || 0) + (emp.allowance || 0);
             document.getElementById('slipNetSalaryText').innerText = 'Rp ' + est.toLocaleString('id-ID');
             document.getElementById('slipPeriodLabel').innerText = `Periode: ${month} (Estimasi Master)`;
             box.innerHTML = `
+                <div style="padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${emp.name || 'Karyawan'}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${emp.employee_code || '-'} • Divisi ${emp.division || 'Studio'} • ${emp.position || 'Staff'}</div>
+                    </div>
+                    <span class="badge badge-warning" style="font-size: 11px; background: #FEF3C7; color: #92400E;">ESTIMASI</span>
+                </div>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
                     <span style="color: var(--text-muted);">Gaji Pokok:</span>
-                    <b>Rp ${(emp.base_salary || 4500000).toLocaleString('id-ID')}</b>
+                    <b>Rp ${(emp.base_salary || 0).toLocaleString('id-ID')}</b>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
                     <span style="color: var(--text-muted);">Tunjangan:</span>
-                    <b>Rp ${(emp.allowance || 500000).toLocaleString('id-ID')}</b>
+                    <b>Rp ${(emp.allowance || 0).toLocaleString('id-ID')}</b>
                 </div>
                 <div style="font-size: 11px; color: var(--text-muted); margin-top: 10px; font-style: italic;">
                     *Slip resmi bulan ini belum diterbitkan oleh Admin. Hubungi HR untuk penerbitan slip gaji.
@@ -3399,12 +3649,12 @@
             list.innerHTML = json.attendances.map(a => `
                 <div class="list-item-row">
                     <div>
-                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${a.date}</div>
+                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${formatIndoDate(a.date)}</div>
                         <div style="font-size: 11px; color: var(--text-muted);">
                             Masuk: <b>${a.clock_in ? new Date(a.clock_in).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-'}</b>
                             · Pulang: <b>${a.clock_out ? new Date(a.clock_out).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-'}</b>
                         </div>
-                        <div style="font-size: 10px; color: #6B7280; margin-top: 2px;">Jarak: ${a.distance_meters || 0} m</div>
+                        <div style="font-size: 10px; color: #6B7280; margin-top: 2px;">Jarak: ${Math.round(a.distance_meters || 0)} m</div>
                     </div>
                     <span class="badge ${a.status === 'hadir' ? 'badge-success' : 'badge-danger'}">
                         ${a.status.toUpperCase()}
@@ -3463,28 +3713,113 @@
     }
 
     function renderAdminLiveAttendances(items) {
+        state.todayAttendances = items || [];
         const list = document.getElementById('adLiveAttendancesList');
         if (!list) return;
 
-        if (items.length === 0) {
+        if (!items || items.length === 0) {
             list.innerHTML = '<div class="empty-activity-msg">Belum ada karyawan yang melakukan Clock In hari ini.</div>';
             return;
         }
 
-        list.innerHTML = items.map(a => `
-            <div class="list-item-row" style="padding: 12px 14px; background: #FFFFFF; border-radius: 12px; margin-bottom: 8px; border: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between;">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <img src="${a.clock_in_photo || (a.employee && a.employee.avatar_url) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}" style="width: 40px; height: 40px; border-radius: 10px; object-fit: cover;">
-                    <div>
-                        <div style="font-size: 14px; font-weight: 700; color: #111827;">${a.employee ? a.employee.name : 'Karyawan'}</div>
-                        <div style="font-size: 12px; color: #6B7280;">
-                            ${a.employee ? a.employee.division : 'Studio'} • Masuk: <b>${a.clock_in ? new Date(a.clock_in).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-'}</b>
+        list.innerHTML = items.map(a => {
+            const photo = a.clock_in_photo || (a.employee && a.employee.avatar_url) || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+            const empName = a.employee ? a.employee.name : 'Karyawan';
+            const empDiv = a.employee ? a.employee.division : 'Studio';
+            const clockInTime = a.clock_in ? new Date(a.clock_in).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) : '-';
+            const statusBadgeClass = a.status === 'hadir' ? 'badge-success' : 'badge-danger';
+
+            return `
+                <div class="list-item-row" onclick="openAttendancePhotoModal(${a.id})" style="cursor: pointer; padding: 12px 14px; background: #FFFFFF; border-radius: 12px; margin-bottom: 8px; border: 1px solid #E5E7EB; display: flex; align-items: center; justify-content: space-between; transition: all 0.2s;" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='#E5E7EB'">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <div style="position: relative;">
+                            <img src="${photo}" style="width: 44px; height: 44px; border-radius: 10px; object-fit: cover; border: 1.5px solid #E5E7EB;">
+                            <span style="position: absolute; bottom: -2px; right: -2px; background: var(--primary); color: #fff; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><ion-icon name="eye"></ion-icon></span>
+                        </div>
+                        <div>
+                            <div style="font-size: 14px; font-weight: 700; color: #111827;">${empName}</div>
+                            <div style="font-size: 12px; color: #6B7280;">
+                                ${empDiv} • Masuk: <b>${clockInTime}</b>
+                            </div>
+                            <div style="font-size: 11px; color: var(--primary); margin-top: 2px; font-weight: 600;">
+                                <ion-icon name="camera-outline" style="vertical-align: middle;"></ion-icon> Ketuk untuk lihat foto selfie & GPS
+                            </div>
                         </div>
                     </div>
+                    <span class="badge ${statusBadgeClass}">${a.status.toUpperCase()}</span>
                 </div>
-                <span class="badge ${a.status === 'hadir' ? 'badge-success' : 'badge-danger'}">${a.status.toUpperCase()}</span>
-            </div>
-        `).join('');
+            `;
+        }).join('');
+    }
+
+    function openAttendancePhotoModal(attendanceId) {
+        const att = (state.todayAttendances || []).find(x => x.id === attendanceId);
+        if (!att) return;
+
+        const emp = att.employee || {};
+        const modal = document.getElementById('modalAttendancePhotoDetail');
+        if (!modal) return;
+
+        // Populate employee info
+        document.getElementById('modalAttEmpName').innerText = emp.name || 'Karyawan';
+        document.getElementById('modalAttEmpMeta').innerText = `${emp.employee_code || '-'} • Divisi ${emp.division || 'Studio'} • ${emp.position || 'Staff'}`;
+        
+        const badgeEl = document.getElementById('modalAttStatusBadge');
+        if (badgeEl) {
+            badgeEl.innerHTML = `<span class="badge ${att.status === 'hadir' ? 'badge-success' : 'badge-danger'}">${att.status.toUpperCase()}</span>`;
+        }
+
+        // Clock In Photo & Time
+        const inImg = document.getElementById('modalAttClockInImg');
+        const inTime = document.getElementById('modalAttClockInTime');
+        if (att.clock_in_photo) {
+            inImg.src = att.clock_in_photo;
+        } else if (emp.avatar_url) {
+            inImg.src = emp.avatar_url;
+        } else {
+            inImg.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+        }
+        inTime.innerText = att.clock_in ? (new Date(att.clock_in).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) + ' WIB') : '-';
+
+        // Clock Out Photo & Time
+        const outImg = document.getElementById('modalAttClockOutImg');
+        const outTime = document.getElementById('modalAttClockOutTime');
+        if (att.clock_out_photo) {
+            outImg.src = att.clock_out_photo;
+            outTime.innerText = att.clock_out ? (new Date(att.clock_out).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}) + ' WIB') : '-';
+        } else {
+            outImg.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="%239CA3AF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>';
+            outTime.innerText = 'Belum Pulang';
+        }
+
+        // Distance & Coordinates
+        const dist = Math.round(att.distance_meters || 0);
+        document.getElementById('modalAttDistance').innerText = `${dist} meter dari Titik Studio`;
+        const radius = (state.settings && state.settings.radius_meters) ? state.settings.radius_meters : 100;
+        document.getElementById('modalAttRadius').innerText = `${radius} meter`;
+
+        const lat = att.clock_in_lat || (state.settings ? state.settings.studio_lat : 0);
+        const lng = att.clock_in_lng || (state.settings ? state.settings.studio_lng : 0);
+        document.getElementById('modalAttCoords').innerText = `${lat}, ${lng}`;
+
+        const radStatus = document.getElementById('modalAttRadiusStatus');
+        if (radStatus) {
+            if (dist <= radius) {
+                radStatus.style.color = '#059669';
+                radStatus.innerText = `✅ Valid (Dalam radius ${radius}m)`;
+            } else {
+                radStatus.style.color = '#DC2626';
+                radStatus.innerText = `⚠️ Di Luar Radius Studio (${dist}m > ${radius}m)`;
+            }
+        }
+
+        // Google Maps Link Button
+        const mapBtn = document.getElementById('modalAttMapBtn');
+        if (mapBtn) {
+            mapBtn.href = `https://www.google.com/maps?q=${lat},${lng}`;
+        }
+
+        modal.classList.add('active');
     }
 
     function setApprovalSub(type) {
@@ -3518,7 +3853,7 @@
                         <span class="badge badge-warning" style="background: #FEF3C7; color: #92400E; font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 6px;">PENDING</span>
                     </div>
                     <div style="font-size: 13px; color: #374151;">
-                        ${type === 'leave' ? `<b>${item.type}</b> (${item.total_days} hari) · ${item.start_date}` : `<b>${item.project_name || 'Lembur'}</b> (${item.duration_hours} Jam) · ${item.date}`}
+                        ${type === 'leave' ? `<b>${item.type}</b> (${item.total_days} hari) · ${formatIndoDate(item.start_date)}` : `<b>${item.project_name || 'Lembur'}</b> (${item.duration_hours} Jam) · ${formatIndoDate(item.date)}`}
                     </div>
                     <div style="font-size: 12px; color: #6B7280; margin-top: 6px;">Alasan: <i>"${item.reason || item.description || '-'}"</i></div>
                     <div style="display: flex; gap: 8px; margin-top: 14px;">
@@ -3606,7 +3941,7 @@
             const empCode = emp.employee_code || 'EMP-001';
             const empPos = emp.position || 'Owner Studio';
             const empDiv = emp.division || 'HR & Admin';
-            const empEmail = emp.email || 'warungkombas@gmail.com';
+            const empEmail = emp.email || '-';
             const empRole = (emp.role || 'owner').toUpperCase();
             const serialized = JSON.stringify(emp).replace(/'/g, "&#39;");
 

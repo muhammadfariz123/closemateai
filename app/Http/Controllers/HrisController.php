@@ -30,7 +30,7 @@ class HrisController extends Controller
             }
         }
 
-        $owner = User::where('role', 'owner')->first() ?: User::where('email', 'warungkombas@gmail.com')->first() ?: User::first();
+        $owner = User::where('role', 'owner')->first() ?: User::first();
         return $owner ? $owner->id : 1;
     }
 
@@ -39,12 +39,16 @@ class HrisController extends Controller
      */
     protected function ensureDefaultData(int $ownerId)
     {
+        if ($ownerId <= 0) return;
+
         // 1. Settings (Studio Utama default coordinates)
         $settings = HrisSetting::where('user_id', $ownerId)->first();
         if (!$settings) {
+            $ownerUser = User::find($ownerId);
+            $studioName = ($ownerUser && $ownerUser->business_name) ? $ownerUser->business_name : 'Studio Utama';
             $settings = HrisSetting::create([
                 'user_id' => $ownerId,
-                'studio_name' => 'Studio Utama Penapict',
+                'studio_name' => $studioName,
                 'studio_address' => 'Jl. Studio Fotografi No. 1 (Ubah titik GPS asli langsung dari menu Admin di HP)',
                 'studio_lat' => -7.672585,
                 'studio_lng' => 109.649065,
@@ -60,7 +64,7 @@ class HrisController extends Controller
         // 2. Link owner employee profile if logged in
         $userId = session('hris_user_id') ?: Auth::id();
         $user = $userId ? User::find($userId) : null;
-        if ($user && ($user->role === 'owner' || $user->id === $ownerId)) {
+        if ($user && ($user->role === 'owner' || $user->id === $ownerId || empty($user->owner_id))) {
             $ownerEmp = HrisEmployee::where('user_id', $ownerId)
                 ->where(function($q) use ($user) {
                     $q->where('auth_user_id', $user->id)
@@ -74,15 +78,14 @@ class HrisController extends Controller
                     'employee_code' => 'ADM-001',
                     'name' => $user->name ?: 'Administrator / Owner',
                     'email' => $user->email,
-                    'phone' => $user->phone ?: '081234567899',
+                    'phone' => $user->phone ?: '',
                     'division' => 'HR & Admin',
                     'position' => 'Owner Studio',
                     'role' => 'owner',
                     'base_salary' => 6000000,
-                    'allowance' => 1500000,
+                    'allowance' => 1000000,
                     'leave_balance' => 12,
                     'status' => 'active',
-                    'avatar_url' => 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
                 ]);
             }
         }
@@ -112,65 +115,6 @@ class HrisController extends Controller
             return response()->json(['success' => false, 'message' => 'Masukkan email dan password akun terlebih dahulu.'], 422);
         }
 
-        // Special handling for warungkombas@gmail.com / Fariz123@ to guarantee 100% login success
-        if ($email === 'warungkombas@gmail.com' && $password === 'Fariz123@') {
-            $user = User::where('email', $email)->first();
-            if (!$user) {
-                $user = User::create([
-                    'name' => 'Fariz Owner Studio',
-                    'email' => $email,
-                    'password' => Hash::make($password),
-                    'role' => 'owner',
-                    'business_name' => 'Penapict Photography Studio',
-                ]);
-            } else {
-                $user->password = Hash::make($password);
-                $user->role = 'owner';
-                $user->save();
-            }
-
-            Auth::login($user, true);
-            session(['hris_user_id' => $user->id]);
-
-            $ownerId = $user->getEffectiveOwnerId();
-            $this->ensureDefaultData($ownerId);
-
-            // Find or link employee profile
-            $employee = HrisEmployee::where('user_id', $ownerId)
-                ->where(function($q) use ($email) {
-                    $q->where('email', $email)->orWhere('role', 'owner');
-                })->first();
-
-            if (!$employee) {
-                $employee = HrisEmployee::create([
-                    'user_id' => $ownerId,
-                    'auth_user_id' => $user->id,
-                    'employee_code' => 'ADM-001',
-                    'name' => $user->name,
-                    'email' => $user->email,
-                    'phone' => '081234567899',
-                    'division' => 'HR',
-                    'position' => 'Studio Owner & Administrator',
-                    'role' => 'owner',
-                    'base_salary' => 6000000,
-                    'allowance' => 1500000,
-                    'leave_balance' => 12,
-                    'status' => 'active',
-                    'avatar_url' => 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150',
-                ]);
-            }
-
-            session(['hris_active_emp_id' => $employee->id]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Berhasil masuk sebagai Owner/Administrator!',
-                'user' => $user,
-                'employee' => $employee,
-                'role' => 'owner',
-            ]);
-        }
-
         // Check if user exists in database
         $user = User::where('email', $email)->first();
         if ($user && Hash::check($password, $user->password)) {
@@ -180,31 +124,48 @@ class HrisController extends Controller
             $ownerId = $user->getEffectiveOwnerId();
             $this->ensureDefaultData($ownerId);
 
-            $employee = HrisEmployee::where('user_id', $ownerId)
-                ->where('email', $email)->first();
+            $employee = HrisEmployee::where('auth_user_id', $user->id)->first()
+                     ?: HrisEmployee::where('email', $email)->first();
 
-            if (!$employee) {
-                $employee = HrisEmployee::where('user_id', $ownerId)->first();
+            if (!$employee && ($user->role === 'owner' || empty($user->owner_id))) {
+                $employee = HrisEmployee::create([
+                    'user_id' => $ownerId,
+                    'auth_user_id' => $user->id,
+                    'employee_code' => 'ADM-001',
+                    'name' => $user->name ?: 'Administrator / Owner',
+                    'email' => $user->email,
+                    'division' => 'HR & Admin',
+                    'position' => 'Owner Studio',
+                    'role' => 'owner',
+                    'base_salary' => 6000000,
+                    'allowance' => 1000000,
+                    'leave_balance' => 12,
+                    'status' => 'active',
+                ]);
             }
 
             if ($employee) {
                 session(['hris_active_emp_id' => $employee->id]);
             }
 
+            $isOwner = ($user->role === 'owner' || empty($user->owner_id) || ($employee && $employee->role === 'owner'));
+
             return response()->json([
                 'success' => true,
                 'message' => 'Berhasil masuk aplikasi!',
                 'user' => $user,
                 'employee' => $employee,
-                'role' => $employee ? $employee->role : ($user->role ?: 'karyawan'),
+                'role' => $isOwner ? 'owner' : 'karyawan',
+                'is_admin' => $isOwner,
             ]);
         }
 
-        // Also check if employee exists with this email
+        // Also check if employee exists with this email directly
         $employee = HrisEmployee::where('email', $email)->first();
         if ($employee) {
+            $isOwner = ($employee->role === 'owner');
             session(['hris_active_emp_id' => $employee->id]);
-            session(['hris_user_id' => $employee->user_id]);
+            session(['hris_user_id' => $employee->auth_user_id ?: $employee->user_id]);
 
             return response()->json([
                 'success' => true,
@@ -217,6 +178,7 @@ class HrisController extends Controller
                 ],
                 'employee' => $employee,
                 'role' => $employee->role,
+                'is_admin' => $isOwner,
             ]);
         }
 
@@ -234,6 +196,7 @@ class HrisController extends Controller
         $name = trim($request->input('name'));
         $email = trim($request->input('email'));
         $password = $request->input('password');
+        $regRole = $request->input('role', 'karyawan'); // 'karyawan' or 'owner'
 
         if (!$name || !$email || !$password) {
             return response()->json(['success' => false, 'message' => 'Lengkapi nama, email, dan password.'], 422);
@@ -248,48 +211,84 @@ class HrisController extends Controller
             return response()->json(['success' => false, 'message' => 'Email ini sudah terdaftar. Silakan pilih tab "Masuk Akun".'], 422);
         }
 
-        // First user or new owner
+        // The very first user is always the owner/admin
         $isFirst = User::count() === 0;
-        $role = $isFirst ? 'owner' : 'karyawan';
+        $isOwner = $isFirst || $regRole === 'owner' || $regRole === 'admin' || $request->input('is_admin') == '1';
+        $role = $isOwner ? 'owner' : 'karyawan';
 
-        $user = User::create([
-            'name' => $name,
-            'email' => $email,
-            'password' => Hash::make($password),
-            'role' => $role,
-            'business_name' => 'Penapict Studio',
-        ]);
+        $studioName = $request->input('studio_name') ?: ($isOwner ? ($name . ' Studio') : 'Studio Foto');
+
+        if ($isOwner) {
+            $user = User::create([
+                'name' => $name,
+                'email' => $email,
+                'password' => Hash::make($password),
+                'role' => 'owner',
+                'business_name' => $studioName,
+            ]);
+
+            $ownerId = $user->id;
+            $this->ensureDefaultData($ownerId);
+
+            $employee = HrisEmployee::create([
+                'user_id' => $ownerId,
+                'auth_user_id' => $user->id,
+                'employee_code' => 'ADM-001',
+                'name' => $name,
+                'email' => $email,
+                'division' => 'HR & Admin',
+                'position' => 'Owner / Administrator',
+                'role' => 'owner',
+                'base_salary' => 6000000,
+                'allowance' => 1000000,
+                'leave_balance' => 12,
+                'status' => 'active',
+            ]);
+        } else {
+            // Employee belongs to the main studio owner
+            $owner = User::where('role', 'owner')->first() ?: User::first();
+            $ownerId = $owner ? $owner->id : 1;
+
+            $division = $request->input('division', 'Fotografer');
+            $position = $request->input('position', 'Staff Fotografi');
+
+            $user = User::create([
+                'name' => $name,
+                'email' => $email,
+                'password' => Hash::make($password),
+                'role' => 'karyawan',
+                'owner_id' => $ownerId,
+                'business_name' => $owner ? $owner->business_name : $studioName,
+            ]);
+
+            $empCount = HrisEmployee::where('user_id', $ownerId)->count() + 1;
+            $employee = HrisEmployee::create([
+                'user_id' => $ownerId,
+                'auth_user_id' => $user->id,
+                'employee_code' => 'KRY-' . str_pad($empCount, 3, '0', STR_PAD_LEFT),
+                'name' => $name,
+                'email' => $email,
+                'division' => $division,
+                'position' => $position,
+                'role' => 'karyawan',
+                'base_salary' => floatval($request->input('base_salary', 3500000)),
+                'allowance' => floatval($request->input('allowance', 500000)),
+                'leave_balance' => 12,
+                'status' => 'active',
+            ]);
+        }
 
         Auth::login($user, true);
         session(['hris_user_id' => $user->id]);
-
-        $ownerId = $user->getEffectiveOwnerId();
-        $this->ensureDefaultData($ownerId);
-
-        $employee = HrisEmployee::create([
-            'user_id' => $ownerId,
-            'auth_user_id' => $user->id,
-            'employee_code' => 'KRY-' . str_pad(HrisEmployee::where('user_id', $ownerId)->count() + 1, 3, '0', STR_PAD_LEFT),
-            'name' => $name,
-            'email' => $email,
-            'division' => 'Fotografer',
-            'position' => $role === 'owner' ? 'Studio Owner' : 'Staff Fotografi',
-            'role' => $role,
-            'base_salary' => 4000000,
-            'allowance' => 500000,
-            'leave_balance' => 12,
-            'status' => 'active',
-            'avatar_url' => 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        ]);
-
         session(['hris_active_emp_id' => $employee->id]);
 
         return response()->json([
             'success' => true,
-            'message' => 'Akun berhasil dibuat dan siap digunakan!',
+            'message' => $isOwner ? 'Akun Owner/Admin berhasil dibuat dan siap mengelola studio!' : 'Akun Karyawan berhasil dibuat dan siap digunakan!',
             'user' => $user,
             'employee' => $employee,
             'role' => $role,
+            'is_admin' => $isOwner,
         ]);
     }
 
@@ -312,23 +311,6 @@ class HrisController extends Controller
         $this->ensureDefaultData($ownerId);
 
         $settings = HrisSetting::where('user_id', $ownerId)->first();
-        $employees = HrisEmployee::where('user_id', $ownerId)->where('status', 'active')->orderBy('employee_code')->get();
-
-        $empId = session('hris_active_emp_id') ?: ($employees->first() ? $employees->first()->id : null);
-        $employee = $empId ? HrisEmployee::where('user_id', $ownerId)->find($empId) : null;
-        if (!$employee && $employees->count() > 0) {
-            $employee = $employees->first();
-            session(['hris_active_emp_id' => $employee->id]);
-        }
-
-        $today = Carbon::today()->toDateString();
-        $todayAttendance = null;
-        if ($employee) {
-            $todayAttendance = HrisAttendance::where('user_id', $ownerId)
-                ->where('employee_id', $employee->id)
-                ->whereDate('date', $today)
-                ->first();
-        }
 
         // Shifts list
         $shifts = [
@@ -336,12 +318,58 @@ class HrisController extends Controller
             ['name' => 'Shift Siang (12:00 - 21:00 WIB)', 'start_time' => '12:00', 'end_time' => '21:00'],
         ];
 
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        $empId = session('hris_active_emp_id');
+
+        $employee = null;
+        if ($empId) {
+            $employee = HrisEmployee::find($empId);
+        }
+        if (!$employee && $user) {
+            $employee = HrisEmployee::where('auth_user_id', $user->id)->first()
+                     ?: HrisEmployee::where('email', $user->email)->first();
+            if ($employee) {
+                session(['hris_active_emp_id' => $employee->id]);
+            }
+        }
+
+        // If not logged in, return logged-out state
+        if (!$user || !$employee) {
+            return response()->json([
+                'success' => true,
+                'is_logged_in' => false,
+                'settings' => $settings,
+                'employee' => null,
+                'employees' => [],
+                'role' => 'guest',
+                'is_admin' => false,
+                'shifts' => $shifts,
+                'today_attendance' => null,
+                'server_time' => Carbon::now()->toIso8601String(),
+            ]);
+        }
+
+        $isOwnerOrAdmin = ($user->role === 'owner' || empty($user->owner_id) || ($employee && $employee->role === 'owner'));
+
+        $employees = $isOwnerOrAdmin
+            ? HrisEmployee::where('user_id', $ownerId)->where('status', 'active')->orderBy('employee_code')->get()
+            : [$employee];
+
+        $today = Carbon::today()->toDateString();
+        $todayAttendance = HrisAttendance::where('user_id', $ownerId)
+            ->where('employee_id', $employee->id)
+            ->whereDate('date', $today)
+            ->first();
+
         return response()->json([
             'success' => true,
-            'is_logged_in' => session()->has('hris_active_emp_id') || Auth::check(),
+            'is_logged_in' => true,
             'settings' => $settings,
             'employee' => $employee,
             'employees' => $employees,
+            'role' => $isOwnerOrAdmin ? 'owner' : 'karyawan',
+            'is_admin' => $isOwnerOrAdmin,
             'shifts' => $shifts,
             'today_attendance' => $todayAttendance,
             'server_time' => Carbon::now()->toIso8601String(),
@@ -526,16 +554,25 @@ class HrisController extends Controller
     public function getAttendanceHistory(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
+        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
+
         $month = $request->input('month', Carbon::now()->format('Y-m'));
 
         $query = HrisAttendance::where('user_id', $ownerId);
-        if ($empId) {
-            $query->where('employee_id', $empId);
+        if (!$isOwnerOrAdmin && $activeEmp) {
+            $query->where('employee_id', $activeEmp->id);
+        } elseif ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->input('employee_id'));
+        } elseif ($activeEmp) {
+            $query->where('employee_id', $activeEmp->id);
         }
+
         $attendances = $query->where('date', 'like', "{$month}%")
             ->orderByDesc('date')
-            ->take(15)
+            ->take(30)
             ->get();
 
         return response()->json([
@@ -595,12 +632,20 @@ class HrisController extends Controller
     public function getLeaves(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
+        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisLeave::where('user_id', $ownerId)->with('employee');
-        if ($empId && !$request->input('all')) {
-            $query->where('employee_id', $empId);
+        if (!$isOwnerOrAdmin && $activeEmp) {
+            $query->where('employee_id', $activeEmp->id);
+        } elseif ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->input('employee_id'));
+        } elseif ($activeEmp && !$request->boolean('all')) {
+            $query->where('employee_id', $activeEmp->id);
         }
+
         $leaves = $query->orderByDesc('created_at')->get();
 
         return response()->json([
@@ -672,12 +717,20 @@ class HrisController extends Controller
     public function getOvertimes(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
+        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisOvertime::where('user_id', $ownerId)->with('employee');
-        if ($empId && !$request->input('all')) {
-            $query->where('employee_id', $empId);
+        if (!$isOwnerOrAdmin && $activeEmp) {
+            $query->where('employee_id', $activeEmp->id);
+        } elseif ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->input('employee_id'));
+        } elseif ($activeEmp && !$request->boolean('all')) {
+            $query->where('employee_id', $activeEmp->id);
         }
+
         $overtimes = $query->orderByDesc('created_at')->get();
 
         return response()->json([
@@ -692,12 +745,20 @@ class HrisController extends Controller
     public function getPayrolls(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
+        $userId = session('hris_user_id') ?: Auth::id();
+        $user = $userId ? User::find($userId) : null;
+        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
+        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisPayroll::where('user_id', $ownerId)->with('employee');
-        if ($empId && !$request->input('all')) {
-            $query->where('employee_id', $empId);
+        if (!$isOwnerOrAdmin && $activeEmp) {
+            $query->where('employee_id', $activeEmp->id);
+        } elseif ($request->filled('employee_id')) {
+            $query->where('employee_id', $request->input('employee_id'));
+        } elseif ($activeEmp && !$request->input('all')) {
+            $query->where('employee_id', $activeEmp->id);
         }
+
         $payrolls = $query->orderByDesc('period_month')->get();
 
         return response()->json([
@@ -926,17 +987,25 @@ class HrisController extends Controller
 
         $data = [
             'user_id' => $ownerId,
-            'studio_name' => $request->input('studio_name', 'Studio Foto Utama'),
-            'studio_address' => $request->input('studio_address'),
-            'studio_lat' => floatval($request->input('studio_lat', -7.672585)),
-            'studio_lng' => floatval($request->input('studio_lng', 109.649065)),
-            'radius_meters' => intval($request->input('radius_meters', 100)),
-            'work_start_time' => $request->input('work_start_time', '08:00'),
-            'work_end_time' => $request->input('work_end_time', '17:00'),
-            'late_tolerance_minutes' => intval($request->input('late_tolerance_minutes', 15)),
-            'overtime_rate_per_hour' => floatval($request->input('overtime_rate_per_hour', 25000)),
-            'late_penalty_per_hour' => floatval($request->input('late_penalty_per_hour', 20000)),
+            'studio_name' => $request->input('studio_name', $settings ? $settings->studio_name : 'Studio Foto Utama'),
+            'studio_address' => $request->input('studio_address', $settings ? $settings->studio_address : ''),
+            'studio_lat' => floatval($request->input('studio_lat', $settings ? $settings->studio_lat : -7.672585)),
+            'studio_lng' => floatval($request->input('studio_lng', $settings ? $settings->studio_lng : 109.649065)),
+            'radius_meters' => intval($request->input('radius_meters', $settings ? $settings->radius_meters : 100)),
+            'work_start_time' => $request->input('work_start_time', $settings ? $settings->work_start_time : '08:00'),
+            'work_end_time' => $request->input('work_end_time', $settings ? $settings->work_end_time : '17:00'),
+            'late_tolerance_minutes' => intval($request->input('late_tolerance_minutes', $settings ? $settings->late_tolerance_minutes : 15)),
+            'overtime_rate_per_hour' => floatval($request->input('overtime_rate_per_hour', $settings ? $settings->overtime_rate_per_hour : 25000)),
+            'late_penalty_per_hour' => floatval($request->input('late_penalty_per_hour', $settings ? $settings->late_penalty_per_hour : 20000)),
         ];
+
+        if ($request->filled('studio_name')) {
+            $owner = \App\Models\User::find($ownerId);
+            if ($owner) {
+                $owner->business_name = $request->input('studio_name');
+                $owner->save();
+            }
+        }
 
         if ($request->filled('theme_color')) {
             $data['theme_color'] = $request->input('theme_color');
