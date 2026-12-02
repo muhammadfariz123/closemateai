@@ -17,7 +17,7 @@ class OwnerOnly
     {
         $user = auth()->user();
 
-        if ($user && ($user->role === 'admin_cs' || $user->isProduction())) {
+        if (!$user || !$user->isOwner()) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
@@ -25,8 +25,12 @@ class OwnerOnly
                 ], 403);
             }
 
-            if ($user->isProduction()) {
+            if ($user && $user->isProduction()) {
                 return redirect('/stock')->with('error', 'Akses dibatasi hanya untuk Owner.');
+            }
+
+            if ($user && !in_array($user->role, ['admin_cs', 'production', 'divisi_produksi'])) {
+                return redirect('/hris')->with('error', 'Akses dibatasi hanya untuk Owner.');
             }
 
             return redirect('/dashboard')->with('error', 'Akses dibatasi hanya untuk Owner.');

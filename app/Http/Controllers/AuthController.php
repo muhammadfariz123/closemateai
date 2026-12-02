@@ -18,61 +18,63 @@ class AuthController extends Controller
             'password' => 'required',
         ]);
 
-        if (auth()->attempt($credentials)) {
-            $user = auth()->user();
-            if ($user && ($user->role === 'admin_cs' || $user->isProduction()) && $user->owner_id) {
-                $member = \App\Models\TeamMember::where('email', $user->email)->where('user_id', $user->owner_id)->first();
+        User::ensurePenapictOwner();
+
+        $email = strtolower(trim($credentials['email']));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if ($user && !empty($user->password) && Hash::check($credentials['password'], $user->password)) {
+            if (($user->role === 'admin_cs' || $user->isProduction()) && $user->owner_id) {
+                $member = \App\Models\TeamMember::whereRaw('LOWER(email) = ?', [$email])->where('user_id', $user->owner_id)->first();
                 if ($member && $member->status === 'inactive') {
-                    auth()->logout();
                     return back()->withErrors([
                         'email' => 'Akun Anda saat ini sedang dinonaktifkan oleh Owner.',
                     ])->withInput($request->only('email'));
                 }
             }
 
+            if ($user->role === 'karyawan') {
+                $emp = \App\Models\HrisEmployee::where('auth_user_id', $user->id)
+                    ->orWhereRaw('LOWER(email) = ?', [$email])
+                    ->first();
+                if ($emp && $emp->status === 'inactive') {
+                    return back()->withErrors([
+                        'email' => 'Akun karyawan Anda saat ini sedang dinonaktifkan oleh Owner.',
+                    ])->withInput($request->only('email'));
+                }
+            }
+
+            auth()->login($user, true);
             $request->session()->regenerate();
-            if ($user && $user->isProduction()) {
+            session(['hris_user_id' => $user->id]);
+
+            $emp = \App\Models\HrisEmployee::where('auth_user_id', $user->id)
+                ->orWhereRaw('LOWER(email) = ?', [$email])
+                ->first();
+            if ($emp) {
+                session(['hris_active_emp_id' => $emp->id]);
+            }
+
+            if ($user->role === 'karyawan') {
+                return redirect('/hris');
+            }
+            if ($user->isProduction()) {
                 return redirect('/stock');
             }
             return redirect('/dashboard');
         }
 
         return back()->withErrors([
-            'email' => 'Email atau password salah.',
+            'email' => 'Email atau password salah, atau akun belum didaftarkan oleh Owner.',
         ])->withInput($request->only('email'));
     }
 
     public function register(Request $request)
     {
-        $request->validate([
-            'bisnis' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:6',
-            'kategori' => 'required|string',
-        ]);
-
-        $user = User::create([
-            'name' => $request->bisnis,
-            'business_name' => $request->bisnis,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'category' => $request->kategori,
-        ]);
-
-        // Send email
-        try {
-            $mailable = new VerifyVendorEmail($user);
-            \App\Services\MailDeliveryService::send(
-                $user->email,
-                $user->name,
-                $mailable->envelope()->subject,
-                $mailable->render()
-            );
-        } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::error('VerifyVendorEmail failed: ' . $e->getMessage());
-        }
-
-        return response()->json(['success' => true, 'message' => 'Registration successful']);
+        return response()->json([
+            'success' => false,
+            'message' => 'Pendaftaran publik dinonaktifkan. Akun hanya dapat dibuat oleh Owner (penapict@gmail.com).'
+        ], 403);
     }
 
     public function verifyEmail($id, $hash)
@@ -99,36 +101,92 @@ class AuthController extends Controller
         return redirect('/');
     }
 
-    public function redirectToGoogle()
+    public function redirectToGoogle(Request $request)
     {
+        if ($request->query('source') === 'hris') {
+            session(['google_auth_source' => 'hris']);
+        } else {
+            session()->forget('google_auth_source');
+        }
         return Socialite::driver('google')->redirect();
     }
 
-    public function handleGoogleCallback()
+    public function handleGoogleCallback(Request $request)
     {
+        $source = session('google_auth_source', 'web');
+        session()->forget('google_auth_source');
+
         try {
+            User::ensurePenapictOwner();
+
             $googleUser = Socialite::driver('google')->user();
-            
-            $user = User::where('email', $googleUser->getEmail())->first();
-            
+            $googleEmail = strtolower(trim($googleUser->getEmail()));
+
+            $user = User::whereRaw('LOWER(email) = ?', [$googleEmail])->first();
+
             if (!$user) {
-                $user = User::create([
-                    'name' => $googleUser->getName(),
-                    'business_name' => $googleUser->getName(),
-                    'email' => $googleUser->getEmail(),
-                    'google_id' => $googleUser->getId(),
-                    'password' => null,
-                    'email_verified_at' => now(), // Google emails are pre-verified
-                ]);
-            } else {
-                $user->update(['google_id' => $googleUser->getId()]);
+                $msg = "Akses ditolak: Email {$googleUser->getEmail()} tidak terdaftar. Hanya penapict@gmail.com atau akun undangan Owner yang dapat masuk.";
+                if ($source === 'hris') {
+                    return redirect('/hris?google_error=' . urlencode($msg));
+                }
+                return redirect('/')->withErrors(['google' => $msg]);
             }
-            
-            auth()->login($user);
+
+            if (($user->role === 'admin_cs' || $user->isProduction()) && $user->owner_id) {
+                $member = \App\Models\TeamMember::whereRaw('LOWER(email) = ?', [$googleEmail])->where('user_id', $user->owner_id)->first();
+                if ($member && $member->status === 'inactive') {
+                    $msg = 'Akun Anda saat ini sedang dinonaktifkan oleh Owner.';
+                    if ($source === 'hris') {
+                        return redirect('/hris?google_error=' . urlencode($msg));
+                    }
+                    return redirect('/')->withErrors(['google' => $msg]);
+                }
+            }
+
+            if ($user->role === 'karyawan') {
+                $emp = \App\Models\HrisEmployee::where('auth_user_id', $user->id)
+                    ->orWhereRaw('LOWER(email) = ?', [$googleEmail])
+                    ->first();
+                if ($emp && $emp->status === 'inactive') {
+                    $msg = 'Akun karyawan Anda saat ini sedang dinonaktifkan oleh Owner.';
+                    if ($source === 'hris') {
+                        return redirect('/hris?google_error=' . urlencode($msg));
+                    }
+                    return redirect('/')->withErrors(['google' => $msg]);
+                }
+            }
+
+            $user->google_id = $googleUser->getId();
+            if (!$user->email_verified_at) {
+                $user->email_verified_at = now();
+            }
+            $user->save();
+
+            auth()->login($user, true);
+            $request->session()->regenerate();
+            session(['hris_user_id' => $user->id]);
+
+            $emp = \App\Models\HrisEmployee::where('auth_user_id', $user->id)
+                ->orWhereRaw('LOWER(email) = ?', [$googleEmail])
+                ->first();
+            if ($emp) {
+                session(['hris_active_emp_id' => $emp->id]);
+            }
+
+            if ($source === 'hris' || $user->role === 'karyawan') {
+                return redirect('/hris');
+            }
+            if ($user->isProduction()) {
+                return redirect('/stock');
+            }
             return redirect('/dashboard');
-            
+
         } catch (\Exception $e) {
-            return redirect('/')->withErrors(['google' => 'Gagal login menggunakan Google.']);
+            $msg = 'Gagal login menggunakan Google.';
+            if ($source === 'hris') {
+                return redirect('/hris?google_error=' . urlencode($msg));
+            }
+            return redirect('/')->withErrors(['google' => $msg]);
         }
     }
 }

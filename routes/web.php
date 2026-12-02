@@ -52,8 +52,8 @@ Route::post('/invite/accept/{token}', [\App\Http\Controllers\TeamController::cla
 Route::get('/reset-password/{token}', [\App\Http\Controllers\TeamController::class, 'showAcceptInvite']);
 Route::post('/reset-password/{token}', [\App\Http\Controllers\TeamController::class, 'processAcceptInvite']);
 
-// Protected Routes
-Route::middleware('auth')->group(function () {
+// Protected Routes (Web Console restricted from HRIS-only karyawan accounts)
+Route::middleware(['auth', 'web_console'])->group(function () {
     // 9 Permitted Features for Admin CS & Owner
     Route::get('/dashboard', function () { return view('dashboard'); });
     Route::get('/api/dashboard/stats', [DashboardController::class, 'stats']);
@@ -203,9 +203,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/settings/notifications', [SettingsController::class, 'saveNotifications']);
         Route::post('/settings/business-profile', [SettingsController::class, 'saveBusinessProfile']);
         Route::post('/settings/theme-color', [SettingsController::class, 'saveThemeColor']);
+        Route::post('/settings/password', [SettingsController::class, 'changePassword']);
     });
 
-    Route::get('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/logout', [AuthController::class, 'logout'])->name('logout')->withoutMiddleware(['web_console']);
 });
 
 // ========================================================
@@ -222,6 +223,7 @@ Route::post('/api/hris/auth/logout', [\App\Http\Controllers\HrisController::clas
 Route::get('/api/hris/initial-data', [\App\Http\Controllers\HrisController::class, 'getInitialData']);
 Route::post('/api/hris/switch-employee', [\App\Http\Controllers\HrisController::class, 'switchEmployee']);
 Route::post('/api/hris/profile/update', [\App\Http\Controllers\HrisController::class, 'updateProfile']);
+Route::post('/api/hris/profile/password', [\App\Http\Controllers\HrisController::class, 'updatePassword']);
 Route::post('/api/hris/attendance/clock-in', [\App\Http\Controllers\HrisController::class, 'clockIn']);
 Route::post('/api/hris/attendance/clock-out', [\App\Http\Controllers\HrisController::class, 'clockOut']);
 Route::get('/api/hris/attendance/history', [\App\Http\Controllers\HrisController::class, 'getAttendanceHistory']);
@@ -315,11 +317,13 @@ Route::get('/api/debug/mail-test', function() {
         return response()->json(['fatal' => $e->getMessage()]);
     }
 });
-Route::get('/api/debug/users', function() {
-    $dbHost = env('DB_HOST');
-    $dbDatabase = env('DB_DATABASE');
-    $users = \App\Models\User::all();
-    return response()->json(['host' => $dbHost, 'db' => $dbDatabase, 'users' => $users]);
+Route::middleware(['auth', 'owner_only'])->group(function () {
+    Route::get('/api/debug/users', function() {
+        $dbHost = env('DB_HOST');
+        $dbDatabase = env('DB_DATABASE');
+        $users = \App\Models\User::all();
+        return response()->json(['host' => $dbHost, 'db' => $dbDatabase, 'users' => $users]);
+    });
 });
 Route::get('/api/debug/ai', function() {
     $groqApiKey = env('GROQ_API_KEY');
@@ -338,9 +342,7 @@ Route::get('/api/debug/ai', function() {
     ]);
 });
 Route::get('/api/debug/auto-login', function() {
-    $user = \App\Models\User::first();
-    auth()->login($user);
-    return redirect('/chat');
+    abort(403, 'Akses ditolak: Auto-login dinonaktifkan demi keamanan.');
 });
 Route::get('/api/debug/migrate', function() {
     try {

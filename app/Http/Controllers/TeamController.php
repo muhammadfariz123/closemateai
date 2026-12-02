@@ -50,7 +50,7 @@ class TeamController extends Controller
         $activeCount = 1 + $activeMembers->count();
 
         $ownerName = $user->business_name ?: ($user->name ?: 'Penapict');
-        $ownerEmail = $user->email ?: 'hotautomag@gmail.com';
+        $ownerEmail = $user->email ?: User::OWNER_EMAIL;
 
         return view('team', compact(
             'user',
@@ -85,7 +85,13 @@ class TeamController extends Controller
         $activeCount = 1 + $activeMembers->count();
 
         $ownerName = $user->business_name ?: ($user->name ?: 'Penapict');
-        $ownerEmail = $user->email ?: 'hotautomag@gmail.com';
+        $ownerEmail = $user->email ?: User::OWNER_EMAIL;
+
+        $pendingMembersWithUrl = $pendingMembers->map(function ($m) {
+            $arr = $m->toArray();
+            $arr['invite_url'] = $m->token ? url('/invite/accept/' . $m->token) : null;
+            return $arr;
+        });
 
         return response()->json([
             'success' => true,
@@ -102,7 +108,7 @@ class TeamController extends Controller
                 'pending_count' => $pendingCount,
             ],
             'active_members' => $activeMembers,
-            'pending_members' => $pendingMembers,
+            'pending_members' => $pendingMembersWithUrl,
         ]);
     }
 
@@ -199,7 +205,8 @@ class TeamController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Undangan terkirim. Admin CS akan menerima email aktivasi akun.',
+            'message' => 'Undangan terkirim. Anggota tim akan menerima email aktivasi akun (atau salin link undangan di tab Menunggu Konfirmasi).',
+            'invite_url' => url('/invite/accept/' . $member->token),
             'member' => $member,
         ]);
     }

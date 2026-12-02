@@ -18,10 +18,53 @@ use App\Models\User;
 class HrisController extends Controller
 {
     /**
+     * Get currently authenticated HRIS User
+     */
+    protected function getCurrentAuthUser(): ?User
+    {
+        $userId = session('hris_user_id') ?: Auth::id();
+        return $userId ? User::find($userId) : null;
+    }
+
+    /**
+     * Check if current authenticated User has Owner/Admin privileges
+     */
+    protected function isAdminUser(): bool
+    {
+        $user = $this->getCurrentAuthUser();
+        if (!$user) {
+            return false;
+        }
+        if ($user->isOwner()) {
+            return true;
+        }
+        if (in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor'])) {
+            return true;
+        }
+        $emp = HrisEmployee::where('auth_user_id', $user->id)->first();
+        return $emp && in_array(strtolower((string) $emp->role), ['owner', 'admin', 'hr', 'supervisor']);
+    }
+
+    /**
+     * Abort with 403 JSON if caller is not Owner/Admin
+     */
+    protected function requireAdmin()
+    {
+        if (!$this->isAdminUser()) {
+            abort(response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak: Fitur ini hanya untuk Owner / Admin Studio.'
+            ], 403));
+        }
+    }
+
+    /**
      * Resolve current owner/user ID
      */
     protected function getOwnerId(): int
     {
+        User::ensurePenapictOwner();
+
         $userId = session('hris_user_id') ?: Auth::id();
         if ($userId) {
             $user = User::find($userId);
@@ -108,188 +151,117 @@ class HrisController extends Controller
      */
     public function login(Request $request)
     {
-        $email = trim($request->input('email'));
-        $password = $request->input('password');
+        User::ensurePenapictOwner();
+
+        $email = strtolower(trim((string) $request->input('email')));
+        $password = (string) $request->input('password');
 
         if (!$email || !$password) {
             return response()->json(['success' => false, 'message' => 'Masukkan email dan password akun terlebih dahulu.'], 422);
         }
 
-        // Check if user exists in database
-        $user = User::where('email', $email)->first();
-        if ($user && Hash::check($password, $user->password)) {
-            Auth::login($user, true);
-            session(['hris_user_id' => $user->id]);
-
-            $ownerId = $user->getEffectiveOwnerId();
-            $this->ensureDefaultData($ownerId);
-
-            $employee = HrisEmployee::where('auth_user_id', $user->id)->first()
-                     ?: HrisEmployee::where('email', $email)->first();
-
-            if (!$employee && ($user->role === 'owner' || empty($user->owner_id))) {
-                $employee = HrisEmployee::create([
-                    'user_id' => $ownerId,
-                    'auth_user_id' => $user->id,
-                    'employee_code' => 'ADM-001',
-                    'name' => $user->name ?: 'Administrator / Owner',
-                    'email' => $user->email,
-                    'division' => 'HR & Admin',
-                    'position' => 'Owner Studio',
-                    'role' => 'owner',
-                    'base_salary' => 6000000,
-                    'allowance' => 1000000,
-                    'leave_balance' => 12,
-                    'status' => 'active',
-                ]);
-            }
-
-            if ($employee) {
-                session(['hris_active_emp_id' => $employee->id]);
-            }
-
-            $isOwner = ($user->role === 'owner' || empty($user->owner_id) || ($employee && $employee->role === 'owner'));
-
+        // Strict verification against registered User accounts in database
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if (!$user || empty($user->password) || !Hash::check($password, $user->password)) {
             return response()->json([
-                'success' => true,
-                'message' => 'Berhasil masuk aplikasi!',
-                'user' => $user,
-                'employee' => $employee,
-                'role' => $isOwner ? 'owner' : 'karyawan',
-                'is_admin' => $isOwner,
-            ]);
+                'success' => false,
+                'message' => 'Email atau password salah, atau akun belum didaftarkan oleh Owner (penapict@gmail.com).'
+            ], 401);
         }
 
-        // Also check if employee exists with this email directly
-        $employee = HrisEmployee::where('email', $email)->first();
-        if ($employee) {
-            $isOwner = ($employee->role === 'owner');
-            session(['hris_active_emp_id' => $employee->id]);
-            session(['hris_user_id' => $employee->auth_user_id ?: $employee->user_id]);
+        // Verify TeamMember active status if admin_cs or production
+        if (($user->role === 'admin_cs' || $user->isProduction()) && $user->owner_id) {
+            $member = \App\Models\TeamMember::whereRaw('LOWER(email) = ?', [$email])
+                ->where('user_id', $user->owner_id)
+                ->first();
+            if ($member && $member->status === 'inactive') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akun Anda saat ini sedang dinonaktifkan oleh Owner.'
+                ], 403);
+            }
+        }
 
+        $ownerId = $user->getEffectiveOwnerId();
+        $this->ensureDefaultData($ownerId);
+
+        $employee = HrisEmployee::where('auth_user_id', $user->id)->first()
+                 ?: HrisEmployee::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if ($employee && $employee->status === 'inactive') {
             return response()->json([
-                'success' => true,
-                'message' => 'Berhasil masuk sebagai ' . $employee->name,
-                'user' => [
-                    'id' => $employee->id,
-                    'name' => $employee->name,
-                    'email' => $employee->email,
-                    'role' => $employee->role,
-                ],
-                'employee' => $employee,
-                'role' => $employee->role,
-                'is_admin' => $isOwner,
-            ]);
+                'success' => false,
+                'message' => 'Akun karyawan Anda saat ini sedang dinonaktifkan oleh Owner.'
+            ], 403);
         }
 
-        return response()->json([
-            'success' => false,
-            'message' => 'Email atau password salah, atau akun belum terdaftar. Jika belum punya akun, pilih tab "Buat Akun Baru" di atas.'
-        ], 401);
-    }
-
-    /**
-     * API: Register new account
-     */
-    public function register(Request $request)
-    {
-        $name = trim($request->input('name'));
-        $email = trim($request->input('email'));
-        $password = $request->input('password');
-        $regRole = $request->input('role', 'karyawan'); // 'karyawan' or 'owner'
-
-        if (!$name || !$email || !$password) {
-            return response()->json(['success' => false, 'message' => 'Lengkapi nama, email, dan password.'], 422);
-        }
-
-        if (strlen($password) < 6) {
-            return response()->json(['success' => false, 'message' => 'Password pendaftaran minimal 6 karakter.'], 422);
-        }
-
-        $existing = User::where('email', $email)->first();
-        if ($existing) {
-            return response()->json(['success' => false, 'message' => 'Email ini sudah terdaftar. Silakan pilih tab "Masuk Akun".'], 422);
-        }
-
-        // The very first user is always the owner/admin
-        $isFirst = User::count() === 0;
-        $isOwner = $isFirst || $regRole === 'owner' || $regRole === 'admin' || $request->input('is_admin') == '1';
-        $role = $isOwner ? 'owner' : 'karyawan';
-
-        $studioName = $request->input('studio_name') ?: ($isOwner ? ($name . ' Studio') : 'Studio Foto');
-
-        if ($isOwner) {
-            $user = User::create([
-                'name' => $name,
-                'email' => $email,
-                'password' => Hash::make($password),
-                'role' => 'owner',
-                'business_name' => $studioName,
-            ]);
-
-            $ownerId = $user->id;
-            $this->ensureDefaultData($ownerId);
-
+        if (!$employee && $user->isOwner()) {
             $employee = HrisEmployee::create([
                 'user_id' => $ownerId,
                 'auth_user_id' => $user->id,
                 'employee_code' => 'ADM-001',
-                'name' => $name,
-                'email' => $email,
+                'name' => $user->name ?: 'Penapict Studio',
+                'email' => $user->email,
                 'division' => 'HR & Admin',
-                'position' => 'Owner / Administrator',
+                'position' => 'Owner Studio',
                 'role' => 'owner',
                 'base_salary' => 6000000,
                 'allowance' => 1000000,
                 'leave_balance' => 12,
                 'status' => 'active',
             ]);
-        } else {
-            // Employee belongs to the main studio owner
-            $owner = User::where('role', 'owner')->first() ?: User::first();
-            $ownerId = $owner ? $owner->id : 1;
-
-            $division = $request->input('division', 'Fotografer');
-            $position = $request->input('position', 'Staff Fotografi');
-
-            $user = User::create([
-                'name' => $name,
-                'email' => $email,
-                'password' => Hash::make($password),
-                'role' => 'karyawan',
-                'owner_id' => $ownerId,
-                'business_name' => $owner ? $owner->business_name : $studioName,
-            ]);
-
+        } elseif (!$employee && ($user->role === 'admin_cs' || $user->isProduction())) {
             $empCount = HrisEmployee::where('user_id', $ownerId)->count() + 1;
             $employee = HrisEmployee::create([
                 'user_id' => $ownerId,
                 'auth_user_id' => $user->id,
                 'employee_code' => 'KRY-' . str_pad($empCount, 3, '0', STR_PAD_LEFT),
-                'name' => $name,
-                'email' => $email,
-                'division' => $division,
-                'position' => $position,
+                'name' => $user->name ?: 'Staff Studio',
+                'email' => $user->email,
+                'division' => $user->isProduction() ? 'Produksi' : 'Customer Service',
+                'position' => $user->isProduction() ? 'Divisi Produksi' : 'Admin CS',
                 'role' => 'karyawan',
-                'base_salary' => floatval($request->input('base_salary', 3500000)),
-                'allowance' => floatval($request->input('allowance', 500000)),
+                'base_salary' => 3500000,
+                'allowance' => 500000,
                 'leave_balance' => 12,
                 'status' => 'active',
             ]);
+        }
+
+        if (!$employee) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Profil karyawan belum terdaftar di HRIS. Hubungi Owner (penapict@gmail.com).'
+            ], 403);
         }
 
         Auth::login($user, true);
         session(['hris_user_id' => $user->id]);
         session(['hris_active_emp_id' => $employee->id]);
 
+        $isOwnerOrAdmin = $user->isOwner()
+            || in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor'])
+            || in_array(strtolower((string) $employee->role), ['owner', 'admin', 'hr', 'supervisor']);
+
         return response()->json([
             'success' => true,
-            'message' => $isOwner ? 'Akun Owner/Admin berhasil dibuat dan siap mengelola studio!' : 'Akun Karyawan berhasil dibuat dan siap digunakan!',
+            'message' => 'Berhasil masuk aplikasi!',
             'user' => $user,
             'employee' => $employee,
-            'role' => $role,
-            'is_admin' => $isOwner,
+            'role' => $isOwnerOrAdmin ? 'owner' : 'karyawan',
+            'is_admin' => $isOwnerOrAdmin,
         ]);
+    }
+
+    /**
+     * API: Public Registration is disabled (only Owner can create accounts)
+     */
+    public function register(Request $request)
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'Fitur pembuatan akun mandiri dinonaktifkan. Akun hanya dapat dibuat oleh Owner (penapict@gmail.com).'
+        ], 403);
     }
 
     /**
@@ -350,10 +322,10 @@ class HrisController extends Controller
             ]);
         }
 
-        $isOwnerOrAdmin = ($user->role === 'owner' || empty($user->owner_id) || ($employee && $employee->role === 'owner'));
+        $isOwnerOrAdmin = $this->isAdminUser();
 
         $employees = $isOwnerOrAdmin
-            ? HrisEmployee::where('user_id', $ownerId)->where('status', 'active')->orderBy('employee_code')->get()
+            ? HrisEmployee::where('user_id', $ownerId)->orderBy('employee_code')->get()
             : [$employee];
 
         $today = Carbon::today()->toDateString();
@@ -791,6 +763,39 @@ class HrisController extends Controller
         ]);
     }
 
+    /**
+     * API: Update Password for logged-in user
+     */
+    public function updatePassword(Request $request)
+    {
+        $user = $this->getCurrentAuthUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Sesi tidak valid. Silakan login kembali.'], 401);
+        }
+
+        $currentPassword = (string) $request->input('current_password');
+        $newPassword = (string) $request->input('new_password');
+        $confirmPassword = (string) $request->input('new_password_confirmation');
+
+        if (strlen($newPassword) < 6) {
+            return response()->json(['success' => false, 'message' => 'Password baru minimal 6 karakter.'], 422);
+        }
+        if ($newPassword !== $confirmPassword) {
+            return response()->json(['success' => false, 'message' => 'Konfirmasi password baru tidak cocok.'], 422);
+        }
+        if (!empty($user->password) && !Hash::check($currentPassword, $user->password)) {
+            return response()->json(['success' => false, 'message' => 'Password saat ini salah.'], 422);
+        }
+
+        $user->password = Hash::make($newPassword);
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password akun berhasil diperbarui!',
+        ]);
+    }
+
     // ==========================================
     // ADMIN ENDPOINTS
     // ==========================================
@@ -800,6 +805,7 @@ class HrisController extends Controller
      */
     public function getAdminStats(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $today = Carbon::today()->toDateString();
 
@@ -841,6 +847,7 @@ class HrisController extends Controller
      */
     public function actionLeave(Request $request, $id)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $leave = HrisLeave::where('user_id', $ownerId)->findOrFail($id);
         $action = $request->input('action');
@@ -870,6 +877,7 @@ class HrisController extends Controller
      */
     public function actionOvertime(Request $request, $id)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $overtime = HrisOvertime::where('user_id', $ownerId)->findOrFail($id);
         $action = $request->input('action');
@@ -891,8 +899,28 @@ class HrisController extends Controller
      */
     public function saveEmployee(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
+        $ownerUser = User::find($ownerId);
         $id = $request->input('id');
+
+        $email = strtolower(trim((string) $request->input('email')));
+        if (!$email) {
+            return response()->json(['success' => false, 'message' => 'Email login karyawan wajib diisi.'], 422);
+        }
+
+        $rawRole = strtolower(trim((string) $request->input('role', 'karyawan')));
+        $normalizedRole = match ($rawRole) {
+            'owner' => 'owner',
+            'admin', 'hr' => 'admin',
+            'supervisor' => 'supervisor',
+            default => 'karyawan',
+        };
+
+        // Prevent creating extra owners unless updating the main owner record
+        if ($normalizedRole === 'owner' && $email !== User::OWNER_EMAIL) {
+            $normalizedRole = 'admin';
+        }
 
         $division = $request->input('division', 'Fotografer');
         $code = $request->input('employee_code');
@@ -901,31 +929,46 @@ class HrisController extends Controller
             $code = 'EMP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
         }
 
-        // If email and password provided, create/link User so employee can login
+        // Create/link User so employee can login with email + password
         $authUserId = null;
-        if ($request->filled('email')) {
-            $existingUser = User::where('email', $request->input('email'))->first();
-            if ($existingUser) {
-                $authUserId = $existingUser->id;
-                if ($request->filled('password')) {
-                    $existingUser->update(['password' => Hash::make($request->input('password'))]);
+        $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existingUser) {
+            $authUserId = $existingUser->id;
+            $updateData = ['name' => $request->input('name', $existingUser->name)];
+            if ($request->filled('password')) {
+                if (strlen((string) $request->input('password')) < 6) {
+                    return response()->json(['success' => false, 'message' => 'Password minimal 6 karakter.'], 422);
                 }
-            } else {
-                $createdUser = User::create([
-                    'name' => $request->input('name', 'Karyawan'),
-                    'email' => $request->input('email'),
-                    'password' => Hash::make($request->input('password', 'Studio123!')),
-                    'role' => strtolower($request->input('role', 'karyawan')),
-                ]);
-                $authUserId = $createdUser->id;
+                $updateData['password'] = Hash::make($request->input('password'));
             }
+            if (!$existingUser->isOwner() && $existingUser->owner_id == $ownerId) {
+                if (!in_array($existingUser->role, ['admin_cs', 'production', 'divisi_produksi'])) {
+                    $updateData['role'] = $normalizedRole;
+                }
+            }
+            $existingUser->update($updateData);
+        } else {
+            $password = (string) $request->input('password');
+            if (!$id && strlen($password) < 6) {
+                return response()->json(['success' => false, 'message' => 'Password awal login minimal 6 karakter.'], 422);
+            }
+            $createdUser = User::create([
+                'name' => $request->input('name', 'Karyawan'),
+                'email' => $email,
+                'password' => Hash::make($password ?: 'Penapict123!'),
+                'role' => $normalizedRole,
+                'owner_id' => $ownerId,
+                'business_name' => $ownerUser ? $ownerUser->business_name : 'Penapict Studio',
+                'email_verified_at' => now(),
+            ]);
+            $authUserId = $createdUser->id;
         }
 
         $data = [
             'user_id' => $ownerId,
             'employee_code' => $code,
             'name' => $request->input('name'),
-            'email' => $request->input('email'),
+            'email' => $email,
             'nik' => $request->input('nik'),
             'phone' => $request->input('phone'),
             'gender' => $request->input('gender', 'Laki-laki'),
@@ -934,7 +977,7 @@ class HrisController extends Controller
             'division' => $division,
             'position' => $request->input('position', 'Staff'),
             'shift' => $request->input('shift', 'Shift Pagi (08:00 - 17:00 WIB)'),
-            'role' => $request->input('role', 'karyawan'),
+            'role' => $normalizedRole,
             'base_salary' => floatval($request->input('base_salary', 4500000)),
             'allowance' => floatval($request->input('allowance', 500000)),
             'meal_rate' => floatval($request->input('meal_rate', 50000)),
@@ -960,7 +1003,7 @@ class HrisController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Data karyawan berhasil disimpan ke database!',
+            'message' => 'Data & akun login karyawan berhasil disimpan ke database!',
             'employee' => $employee,
         ]);
     }
@@ -970,11 +1013,21 @@ class HrisController extends Controller
      */
     public function deleteEmployee(Request $request, $id)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($id);
+        if ($employee->role === 'owner' || strtolower((string) $employee->email) === User::OWNER_EMAIL) {
+            return response()->json(['success' => false, 'message' => 'Akun Owner utama tidak dapat dihapus.'], 403);
+        }
+        if ($employee->auth_user_id) {
+            $linkedUser = User::find($employee->auth_user_id);
+            if ($linkedUser && !$linkedUser->isOwner() && $linkedUser->owner_id == $ownerId) {
+                $linkedUser->delete();
+            }
+        }
         $employee->delete();
 
-        return response()->json(['success' => true, 'message' => 'Karyawan berhasil dihapus dari database.']);
+        return response()->json(['success' => true, 'message' => 'Karyawan & akun loginnya berhasil dihapus dari database.']);
     }
 
     /**
@@ -982,6 +1035,7 @@ class HrisController extends Controller
      */
     public function saveSettings(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $settings = HrisSetting::where('user_id', $ownerId)->first();
 
@@ -1034,6 +1088,7 @@ class HrisController extends Controller
      */
     public function savePayroll(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $empId = $request->input('employee_id');
         $month = $request->input('period_month', Carbon::now()->format('Y-m'));
@@ -1088,6 +1143,7 @@ class HrisController extends Controller
      */
     public function getRecapData(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->toDateString());
         $endDate = $request->input('end_date', Carbon::now()->endOfMonth()->toDateString());
@@ -1160,6 +1216,7 @@ class HrisController extends Controller
      */
     public function generateMonthlyPayroll(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $month = $request->input('month', Carbon::now()->format('Y-m'));
         $settings = HrisSetting::where('user_id', $ownerId)->first();
@@ -1267,6 +1324,7 @@ class HrisController extends Controller
      */
     public function switchEmployee(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $empId = $request->input('employee_id');
         $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($empId);
@@ -1302,6 +1360,7 @@ class HrisController extends Controller
      */
     public function saveAnnouncement(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $id = $request->input('id');
         $data = [
@@ -1331,6 +1390,7 @@ class HrisController extends Controller
      */
     public function deleteAnnouncement(Request $request, $id)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $ann = HrisAnnouncement::where('user_id', $ownerId)->findOrFail($id);
         $ann->delete();

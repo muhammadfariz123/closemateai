@@ -1,9 +1,15 @@
+@php
+    $studioOwner = \App\Models\User::where('role', 'owner')->first() ?: \App\Models\User::first();
+    $studioBrand = $studioOwner && $studioOwner->business_name ? $studioOwner->business_name : 'Penapict Studio';
+    $studioTagline = $studioOwner ? $studioOwner->getEffectiveTagline() : 'Elevate Your Moment Beyond Special';
+    $studioLogo = $studioOwner ? $studioOwner->getEffectiveLogoUrl() : null;
+@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CloseMateAI - Login</title>
+    <title>{{ $studioBrand }} - Login</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -392,17 +398,24 @@
 <body>
 
     <div class="header">
-        <div class="logo-icon">
-            <i class="fa-regular fa-heart"></i>
-        </div>
-        <h1>CloseMateAI</h1>
-        <p>Console WhatsApp AI chatbot & leads untuk vendor pernikahan</p>
+        @if($studioLogo)
+            <div class="logo-icon" style="background: #ffffff; border: 1px solid #e2e8f0; overflow: hidden; padding: 3px;">
+                <img src="{{ $studioLogo }}" alt="{{ $studioBrand }}" style="width: 100%; height: 100%; object-fit: contain; border-radius: 50%;">
+            </div>
+        @else
+            <div class="logo-icon">
+                <i class="fa-regular fa-heart"></i>
+            </div>
+        @endif
+        <h1>{{ $studioBrand }}</h1>
+        <p>{{ $studioTagline }}</p>
     </div>
 
     <div class="login-card">
-        <div class="toggle-container">
-            <div class="toggle-btn active" id="btn-login">Masuk</div>
-            <div class="toggle-btn" id="btn-register">Daftar Vendor</div>
+        <div style="text-align: center; margin-bottom: 18px;">
+            <span style="display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; color: #334155; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;">
+                <i class="fa-solid fa-lock" style="color: var(--primary); font-size: 11px;"></i> Portal Login Studio Privat
+            </span>
         </div>
 
         <!-- Login Form -->
@@ -416,65 +429,18 @@
             @endif
 
             <div class="form-group">
-                <label for="email">Email</label>
-                <input type="email" id="email" name="email" class="form-control" placeholder="vendor@studio.com" required>
+                <label for="email">Email Akun</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="penapict@gmail.com" value="{{ old('email') }}" required>
             </div>
 
             <div class="form-group">
                 <label for="password">
                     Password
-                    <a href="#">Lupa password?</a>
                 </label>
                 <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
             </div>
 
             <button type="submit" class="btn btn-primary">Masuk</button>
-        </form>
-
-        <!-- Register Form -->
-        <form id="register-form" action="#" method="POST" style="display: none;">
-            @csrf
-            <div class="form-group">
-                <label for="reg-bisnis">Nama Bisnis</label>
-                <input type="text" id="reg-bisnis" name="bisnis" class="form-control" placeholder="Aura Wedding Photography" required>
-            </div>
-
-            <div class="form-group">
-                <label for="reg-email">Email</label>
-                <input type="email" id="reg-email" name="email" class="form-control" placeholder="vendor@studio.com" required>
-            </div>
-
-            <div class="form-group">
-                <label for="reg-password">Password</label>
-                <input type="password" id="reg-password" name="password" class="form-control" placeholder="Minimal 6 karakter" required>
-            </div>
-
-            <div class="form-group">
-                <label for="reg-kategori">Kategori Bisnis</label>
-                <div class="select-wrapper">
-                    <select id="reg-kategori" name="kategori" class="form-control" required>
-                        <option value="" disabled selected hidden>Pilih bidang usaha</option>
-                        <option value="wedding_organizer">Wedding Organizer</option>
-                        <option value="dokumentasi">Dokumentasi Foto & Video</option>
-                        <option value="mua">Makeup Artist (MUA)</option>
-                        <option value="dekorasi">Dekorasi</option>
-                        <option value="venue">Venue</option>
-                        <option value="catering">Catering</option>
-                        <option value="bridal">Bridal / Busana</option>
-                        <option value="entertainment">Entertainment / Musik</option>
-                        <option value="mc">MC</option>
-                        <option value="undangan">Undangan & Suvenir</option>
-                        <option value="rental">Rental Perlengkapan</option>
-                        <option value="lainnya">Lainnya</option>
-                    </select>
-                    <i class="fa-solid fa-chevron-down select-icon"></i>
-                </div>
-            </div>
-
-            <button type="submit" id="btn-submit-reg" class="btn btn-primary">
-                <span class="spinner"></span>
-                <span class="btn-text">Buat Akun Vendor</span>
-            </button>
         </form>
 
         <div class="divider">atau</div>
@@ -485,85 +451,16 @@
                 Lanjut dengan Google
             </button>
         </a>
+
+        <div style="margin-top: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #64748b; text-align: center; line-height: 1.5;">
+            Hanya akun <strong>penapict@gmail.com</strong> dan akun tim yang diundang oleh Owner yang dapat masuk ke sistem ini.
+        </div>
     </div>
     
     <div class="footer-text">
-        Setiap vendor punya workspace & data leads yang terpisah.
+        &copy; {{ date('Y') }} {{ $studioBrand }} &bull; Akses terbatas khusus internal studio.
     </div>
 
     @include('components.whatsapp-widget')
-
-    <!-- Toast Notification -->
-    <div class="toast-notification" id="toast">
-        <div class="toast-icon"><i class="fa-solid fa-check"></i></div>
-        <div class="toast-text">Cek email kamu untuk konfirmasi akun.</div>
-    </div>
-
-    <script>
-        // Toggle logic
-        const loginBtn = document.getElementById('btn-login');
-        const registerBtn = document.getElementById('btn-register');
-        const loginForm = document.getElementById('login-form');
-        const registerForm = document.getElementById('register-form');
-
-        loginBtn.addEventListener('click', () => {
-            loginBtn.classList.add('active');
-            registerBtn.classList.remove('active');
-            loginForm.style.display = 'block';
-            registerForm.style.display = 'none';
-        });
-
-        registerBtn.addEventListener('click', () => {
-            registerBtn.classList.add('active');
-            loginBtn.classList.remove('active');
-            registerForm.style.display = 'block';
-            loginForm.style.display = 'none';
-        });
-        
-        // Registration Flow
-        const regForm = document.getElementById('register-form');
-        const btnReg = document.getElementById('btn-submit-reg');
-        const toast = document.getElementById('toast');
-        const btnText = btnReg.querySelector('.btn-text');
-
-        regForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            btnReg.classList.add('loading');
-            btnText.textContent = 'Memproses...';
-            
-            try {
-                const fd = new FormData(regForm);
-                const res = await fetch('/register', {
-                    method: 'POST',
-                    body: fd,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest'
-                    }
-                });
-                
-                const data = await res.json();
-                
-                if (res.ok && data.success) {
-                    btnReg.classList.remove('loading');
-                    btnText.textContent = 'Buat Akun Vendor';
-                    toast.classList.add('show');
-                    
-                    // Hide toast after 4s
-                    setTimeout(() => {
-                        toast.classList.remove('show');
-                    }, 4000);
-                } else {
-                    alert(data.message || 'Terjadi kesalahan saat mendaftar.');
-                    btnReg.classList.remove('loading');
-                    btnText.textContent = 'Buat Akun Vendor';
-                }
-            } catch (error) {
-                console.error(error);
-                alert('Gagal menyambung ke server.');
-                btnReg.classList.remove('loading');
-                btnText.textContent = 'Buat Akun Vendor';
-            }
-        });
-    </script>
 </body>
 </html>

@@ -1461,57 +1461,31 @@
             </p>
         </div>
 
-        <!-- Tab Masuk / Daftar -->
-        <div class="segmented-row">
-            <button class="segment-tab-btn active" id="tabAuthLogin" onclick="switchAuthTab('login')">Masuk Akun</button>
-            <button class="segment-tab-btn" id="tabAuthRegister" onclick="switchAuthTab('register')">Buat Akun Baru</button>
+        <!-- Error Google / Login Banner -->
+        <div id="hrisLoginErrorBanner" style="display: none; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; padding: 12px 14px; border-radius: 12px; font-size: 12px; font-weight: 600; margin-bottom: 14px; line-height: 1.4;">
         </div>
 
-        <!-- Form Login & Registrasi -->
-        <form id="formLogin" onsubmit="handleAuthLogin(event)" style="margin-top: 10px;">
-            <!-- Badge Khusus Jalur Registrasi Admin / Owner (Hanya tampil jika lewat link ?register=admin) -->
-            <div id="authAdminBadgeNotice" style="display: none; background: #ECFDF5; border: 1.5px solid #10B981; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px; text-align: center;">
-                <div style="font-size: 13px; font-weight: 800; color: #065F46; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                    <ion-icon name="shield-checkmark" style="font-size: 18px; color: #059669;"></ion-icon>
-                    <span>Jalur Pendaftaran Pemilik / Admin Studio</span>
+        <!-- Form Login (Tanpa Pendaftaran Publik) -->
+        <form id="formLogin" onsubmit="handleAuthLogin(event)" style="margin-top: 6px;">
+            <div style="background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 14px; border-radius: 12px; margin-bottom: 16px;">
+                <div style="font-size: 12px; font-weight: 700; color: #1E293B; display: flex; align-items: center; gap: 6px;">
+                    <ion-icon name="lock-closed" style="font-size: 15px; color: var(--primary);"></ion-icon>
+                    <span>Akses Privat Studio</span>
                 </div>
-                <div style="font-size: 11px; color: #047857; margin-top: 3px; line-height: 1.4;">
-                    Pendaftaran hak akses Owner/Administrator studio foto. Memiliki akses penuh ke panel admin, approval cuti/lembur, rekap, & manajemen gaji.
+                <div style="font-size: 11px; color: #64748B; margin-top: 2px; line-height: 1.4;">
+                    Masuk menggunakan akun <b>penapict@gmail.com</b> (Owner) atau akun karyawan yang telah didaftarkan oleh Owner.
                 </div>
-            </div>
-
-            <!-- Keterangan Form Registrasi Karyawan (Tampil saat buka link biasa & klik Buat Akun Baru) -->
-            <div id="authEmployeeNotice" style="display: none; background: #F8FAFC; border: 1px solid #E2E8F0; padding: 10px 14px; border-radius: 12px; margin-bottom: 14px;">
-                <div style="font-size: 12px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px;">
-                    <ion-icon name="person-circle-outline" style="font-size: 16px; color: var(--primary);"></ion-icon>
-                    <span>Pendaftaran Akun Karyawan Studio</span>
-                </div>
-                <div style="font-size: 11px; color: #64748B; margin-top: 2px;">
-                    Isi nama dan email Anda untuk membuat akun absensi karyawan resmi di studio foto.
-                </div>
-            </div>
-
-            <div id="authRegisterNameGroup" class="form-group" style="display: none;">
-                <label class="form-label">Nama Lengkap</label>
-                <div style="position: relative;">
-                    <input type="text" class="form-control" id="loginName" placeholder="Contoh: Raka Fotografer">
-                </div>
-            </div>
-
-            <div id="authRegisterStudioGroup" class="form-group" style="display: none; margin-bottom: 14px;">
-                <label class="form-label">Nama Studio / Bisnis</label>
-                <input type="text" class="form-control" id="loginStudioName" placeholder="Contoh: Penapict Photography Studio">
             </div>
 
             <div class="form-group">
                 <label class="form-label" id="loginEmailLabel">Email Akun</label>
-                <input type="email" class="form-control" id="loginEmail" placeholder="nama@email.com" value="" required>
+                <input type="email" class="form-control" id="loginEmail" placeholder="penapict@gmail.com" value="" required>
             </div>
 
             <div class="form-group">
                 <label class="form-label">Password</label>
                 <div style="position: relative;">
-                    <input type="password" class="form-control" id="loginPassword" placeholder="Minimal 6 karakter" value="" required>
+                    <input type="password" class="form-control" id="loginPassword" placeholder="Masukkan password akun" value="" required>
                     <span onclick="togglePasswordVisibility('loginPassword')" style="position: absolute; right: 14px; top: 12px; cursor: pointer; color: #9CA3AF; font-size: 18px;">
                         <ion-icon name="eye-outline"></ion-icon>
                     </span>
@@ -1522,6 +1496,19 @@
                 <ion-icon name="log-in-outline" style="font-size: 20px;"></ion-icon>
                 <span id="btnLoginText">Masuk Aplikasi</span>
             </button>
+
+            <div style="display: flex; align-items: center; text-align: center; margin: 14px 0; color: #9CA3AF; font-size: 11px;">
+                <div style="flex: 1; border-bottom: 1px solid #E5E7EB;"></div>
+                <span style="padding: 0 10px;">atau</span>
+                <div style="flex: 1; border-bottom: 1px solid #E5E7EB;"></div>
+            </div>
+
+            <a href="/auth/google/redirect?source=hris" style="text-decoration: none; display: block;">
+                <button type="button" style="width: 100%; background: #FFFFFF; color: #1F2937; border: 1px solid #D1D5DB; padding: 12px 16px; border-radius: 14px; font-weight: 700; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                    <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" style="width: 18px; height: 18px;">
+                    <span>Lanjut dengan Google (penapict@gmail.com)</span>
+                </button>
+            </a>
         </form>
 
         <!-- PWA Install Banner -->
@@ -1864,6 +1851,29 @@
                         </div>
                         <button type="submit" class="btn-clock-in" style="padding: 12px;">
                             <ion-icon name="save-outline"></ion-icon> Simpan Nama Aplikasi
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Card Ubah Password Akun -->
+                <div class="card" style="margin-bottom: 14px;">
+                    <div class="card-title" style="margin-bottom: 8px;"><ion-icon name="key-outline" style="color: #F59E0B; font-size: 18px;"></ion-icon> Keamanan &amp; Ubah Password</div>
+                    <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">Perbarui password login akun Anda secara berkala untuk menjaga keamanan data studio:</p>
+                    <form onsubmit="saveProfilePassword(event)">
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label class="form-label">Password Saat Ini</label>
+                            <input type="password" class="form-control" id="profCurrentPassword" placeholder="Masukkan password lama" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label class="form-label">Password Baru</label>
+                            <input type="password" class="form-control" id="profNewPassword" placeholder="Minimal 6 karakter" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label">Ulangi Password Baru</label>
+                            <input type="password" class="form-control" id="profConfirmPassword" placeholder="Ketik ulang password baru" required>
+                        </div>
+                        <button type="submit" class="btn-clock-in" style="padding: 12px; background: #0F172A;">
+                            <ion-icon name="shield-checkmark-outline"></ion-icon> Simpan Password Baru
                         </button>
                     </form>
                 </div>
@@ -2568,24 +2578,12 @@
         </div>
 
         <div style="padding: 20px;">
-            <!-- Segmented Capsule Tabs in Modal (Image 3) -->
-            <div class="segmented-capsule" style="margin-bottom: 20px;">
-                <button type="button" class="segmented-tab-btn active" id="modalTabNewAccount" onclick="switchModalAccountMode('new')">Buat Akun Login Baru</button>
-                <button type="button" class="segmented-tab-btn" id="modalTabExistingUid" onclick="switchModalAccountMode('existing')">Pakai UID Existing</button>
-            </div>
-
             <form onsubmit="handleSaveEmployeeSubmit(event)">
                 <input type="hidden" id="adminEmpId">
                 <input type="hidden" id="adminEmpGender" value="Laki-laki">
                 <input type="hidden" id="adminEmpDivision" value="Fotografer">
                 <input type="hidden" id="adminEmpShift" value="Shift Pagi (08:00 - 17:00 WIB)">
                 <input type="hidden" id="adminEmpRole" value="EMPLOYEE">
-
-                <!-- Existing UID Input (Only in Tab 2) -->
-                <div class="form-group" id="formGroupExistingUid" style="display: none; margin-bottom: 14px;">
-                    <label class="form-label">User UID dari Supabase Auth</label>
-                    <input type="text" class="form-control" id="admEmpUid" placeholder="Salin UUID dari menu Authentication -> Users">
-                </div>
 
                 <!-- ID Karyawan -->
                 <div class="form-group" style="margin-bottom: 14px;">
@@ -2602,13 +2600,13 @@
                 <!-- Email Login Karyawan -->
                 <div class="form-group" style="margin-bottom: 14px;">
                     <label class="form-label">Email Login Karyawan</label>
-                    <input type="email" class="form-control" id="admEmpEmail" placeholder="raka@studiofoto.com" required>
+                    <input type="email" class="form-control" id="admEmpEmail" placeholder="raka@gmail.com" required>
                 </div>
 
                 <!-- Password Awal Login (Minimal 6 Karakter) -->
                 <div class="form-group" id="formGroupPassword" style="margin-bottom: 14px;">
-                    <label class="form-label">Password Awal Login (Minimal 6 Karakter)</label>
-                    <input type="text" class="form-control" id="admEmpPassword" value="Studio123!">
+                    <label class="form-label">Password Login Akun (Minimal 6 Karakter)</label>
+                    <input type="text" class="form-control" id="admEmpPassword" placeholder="Minimal 6 karakter (kosongkan jika tidak diubah saat edit)">
                 </div>
 
                 <!-- NIK Kependudukan (16 Digit Angka, Opsional) -->
@@ -2679,7 +2677,6 @@
                         <button type="button" class="pill-btn active" onclick="setModalPill('role', 'EMPLOYEE', this)">EMPLOYEE</button>
                         <button type="button" class="pill-btn" onclick="setModalPill('role', 'SUPERVISOR', this)">SUPERVISOR</button>
                         <button type="button" class="pill-btn" onclick="setModalPill('role', 'ADMIN', this)">ADMIN</button>
-                        <button type="button" class="pill-btn" onclick="setModalPill('role', 'OWNER', this)">OWNER</button>
                     </div>
                 </div>
 
@@ -2841,14 +2838,14 @@
                     state.isLoggedIn = false;
                     showScreen('login');
 
-                    // Cek parameter URL untuk jalur registrasi khusus admin/owner atau karyawan
-                    if (checkAdminRegisterUrl()) {
-                        switchAuthTab('register');
-                    } else {
-                        const urlParams = new URLSearchParams(window.location.search);
-                        if (urlParams.get('register') === '1' || urlParams.get('register') === 'karyawan') {
-                            switchAuthTab('register');
-                        }
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const gErr = urlParams.get('google_error');
+                    const errBanner = document.getElementById('hrisLoginErrorBanner');
+                    if (gErr && errBanner) {
+                        errBanner.innerText = gErr;
+                        errBanner.style.display = 'block';
+                    } else if (errBanner) {
+                        errBanner.style.display = 'none';
                     }
                 }
             }
@@ -2869,65 +2866,7 @@
         document.getElementById('screen-main').style.display = screenId === 'main' ? 'flex' : 'none';
     }
 
-    // 3. Auth Actions
-    state.regRole = 'karyawan';
-    state.isAdminRegisterUrl = false;
-
-    function checkAdminRegisterUrl() {
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('register') === 'admin' || urlParams.get('role') === 'admin' || urlParams.get('admin') === '1') {
-            state.isAdminRegisterUrl = true;
-            state.regRole = 'owner';
-            return true;
-        }
-        state.isAdminRegisterUrl = false;
-        state.regRole = 'karyawan';
-        return false;
-    }
-
-    function switchAuthTab(type) {
-        const tabLogin = document.getElementById('tabAuthLogin');
-        const tabReg = document.getElementById('tabAuthRegister');
-        const adminNotice = document.getElementById('authAdminBadgeNotice');
-        const empNotice = document.getElementById('authEmployeeNotice');
-        const nameGroup = document.getElementById('authRegisterNameGroup');
-        const studioGroup = document.getElementById('authRegisterStudioGroup');
-        const btnText = document.getElementById('btnLoginText');
-        const nameInput = document.getElementById('loginName');
-
-        if (type === 'login') {
-            tabLogin.classList.add('active');
-            tabReg.classList.remove('active');
-            if (adminNotice) adminNotice.style.display = 'none';
-            if (empNotice) empNotice.style.display = 'none';
-            if (nameGroup) nameGroup.style.display = 'none';
-            if (studioGroup) studioGroup.style.display = 'none';
-            btnText.innerText = 'Masuk Aplikasi';
-        } else {
-            tabReg.classList.add('active');
-            tabLogin.classList.remove('active');
-            if (nameGroup) nameGroup.style.display = 'block';
-
-            if (state.isAdminRegisterUrl) {
-                // Khusus Link Admin (?register=admin)
-                state.regRole = 'owner';
-                if (adminNotice) adminNotice.style.display = 'block';
-                if (empNotice) empNotice.style.display = 'none';
-                if (studioGroup) studioGroup.style.display = 'block';
-                if (nameInput) nameInput.placeholder = 'Contoh: Budi Owner Studio';
-                btnText.innerText = 'Daftarkan Akun Pemilik';
-            } else {
-                // Jalur Normal Karyawan (Admin disembunyikan total)
-                state.regRole = 'karyawan';
-                if (adminNotice) adminNotice.style.display = 'none';
-                if (empNotice) empNotice.style.display = 'block';
-                if (studioGroup) studioGroup.style.display = 'none';
-                if (nameInput) nameInput.placeholder = 'Contoh: Raka Fotografer';
-                btnText.innerText = 'Daftarkan Akun Karyawan';
-            }
-        }
-    }
-
+    // 3. Auth Actions (Login-only, account creation restricted to Owner)
     function togglePasswordVisibility(inputId) {
         const el = document.getElementById(inputId);
         el.type = el.type === 'password' ? 'text' : 'password';
@@ -2935,15 +2874,12 @@
 
     async function handleAuthLogin(e) {
         e.preventDefault();
-        const isRegister = document.getElementById('tabAuthRegister').classList.contains('active');
-        const endpoint = isRegister ? '/api/hris/auth/register' : '/api/hris/auth/login';
+        const errBanner = document.getElementById('hrisLoginErrorBanner');
+        if (errBanner) errBanner.style.display = 'none';
 
         const payload = {
             email: document.getElementById('loginEmail').value,
-            password: document.getElementById('loginPassword').value,
-            name: document.getElementById('loginName').value || 'User Studio',
-            role: state.regRole || 'karyawan',
-            studio_name: document.getElementById('loginStudioName') ? document.getElementById('loginStudioName').value : ''
+            password: document.getElementById('loginPassword').value
         };
 
         const btn = document.getElementById('btnLoginSubmit');
@@ -2952,7 +2888,7 @@
         btn.innerHTML = '<ion-icon name="sync-outline" class="spin"></ion-icon> Memproses...';
 
         try {
-            const res = await fetch(endpoint, {
+            const res = await fetch('/api/hris/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
                 body: JSON.stringify(payload)
@@ -2963,7 +2899,12 @@
                 state.employee = json.employee;
                 loadInitialData();
             } else {
-                alert(`❌ ${json.message}`);
+                if (errBanner) {
+                    errBanner.innerText = json.message || 'Gagal masuk aplikasi.';
+                    errBanner.style.display = 'block';
+                } else {
+                    alert(`❌ ${json.message}`);
+                }
             }
         } catch (err) {
             console.error(err);
@@ -2971,6 +2912,33 @@
         } finally {
             btn.disabled = false;
             btn.innerHTML = originalText;
+        }
+    }
+
+    async function saveProfilePassword(e) {
+        e.preventDefault();
+        const current_password = document.getElementById('profCurrentPassword').value;
+        const new_password = document.getElementById('profNewPassword').value;
+        const new_password_confirmation = document.getElementById('profConfirmPassword').value;
+
+        try {
+            const res = await fetch('/api/hris/profile/password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                body: JSON.stringify({ current_password, new_password, new_password_confirmation })
+            });
+            const json = await res.json();
+            if (json.success) {
+                document.getElementById('profCurrentPassword').value = '';
+                document.getElementById('profNewPassword').value = '';
+                document.getElementById('profConfirmPassword').value = '';
+                alert(`✅ ${json.message}`);
+            } else {
+                alert(`❌ ${json.message || 'Gagal memperbarui password'}`);
+            }
+        } catch (err) {
+            console.error(err);
+            alert('Terjadi kesalahan koneksi.');
         }
     }
 
@@ -3979,10 +3947,7 @@
     // 13. MODAL TAMBAH/EDIT KARYAWAN (Images 3-8)
     // ==========================================
     function switchModalAccountMode(mode) {
-        document.getElementById('modalTabNewAccount').classList.toggle('active', mode === 'new');
-        document.getElementById('modalTabExistingUid').classList.toggle('active', mode === 'existing');
-        document.getElementById('formGroupExistingUid').style.display = mode === 'existing' ? 'block' : 'none';
-        document.getElementById('formGroupPassword').style.display = mode === 'new' ? 'block' : 'none';
+        // Legacy no-op kept for compatibility; employee creation always uses direct email + password
     }
 
     function setModalPill(type, val, btn) {
@@ -4012,7 +3977,9 @@
         
         document.getElementById('admEmpName').value = '';
         document.getElementById('admEmpEmail').value = '';
-        document.getElementById('admEmpPassword').value = 'Studio123!';
+        const pwdInput = document.getElementById('admEmpPassword');
+        pwdInput.value = '';
+        pwdInput.required = true;
         document.getElementById('admEmpNik').value = '';
         document.getElementById('admEmpPhone').value = '';
         document.getElementById('admEmpBirthDate').value = '';
@@ -4027,7 +3994,6 @@
         setModalPill('shift', 'Shift Pagi (08:00 - 17:00 WIB)', document.querySelector('#pillGroupShift .pill-btn:first-child'));
         setModalPill('role', 'EMPLOYEE', document.querySelector('#pillGroupRole .pill-btn:first-child'));
 
-        switchModalAccountMode('new');
         document.getElementById('btnSubmitEmployeeModal').innerText = 'Buat Akun & Simpan ke Database';
         document.getElementById('modalAdminEmployee').classList.add('active');
     }
@@ -4038,7 +4004,9 @@
         document.getElementById('admEmpCode').value = emp.employee_code || '';
         document.getElementById('admEmpName').value = emp.name || '';
         document.getElementById('admEmpEmail').value = emp.email || '';
-        document.getElementById('admEmpPassword').value = '';
+        const pwdInput = document.getElementById('admEmpPassword');
+        pwdInput.value = '';
+        pwdInput.required = false;
         document.getElementById('admEmpNik').value = emp.nik || '';
         document.getElementById('admEmpPhone').value = emp.phone || '';
         document.getElementById('admEmpBirthDate').value = emp.birth_date || '';

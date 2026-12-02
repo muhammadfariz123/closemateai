@@ -13,6 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'owner_only' => \App\Http\Middleware\OwnerOnly::class,
+            'web_console' => \App\Http\Middleware\WebConsoleAccess::class,
         ]);
         $middleware->validateCsrfTokens(except: [
             'api/public/wa/*',

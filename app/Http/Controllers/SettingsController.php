@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use App\Models\User;
@@ -268,5 +269,35 @@ class SettingsController extends Controller
         \App\Models\HrisSetting::where('user_id', $owner->id)->update(['theme_color' => $color]);
 
         return response()->json(['success' => true, 'theme_color' => $color, 'message' => 'Warna tema aplikasi berhasil diperbarui!']);
+    }
+
+    public function changePassword(Request $request)
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'User tidak ditemukan'], 404);
+        }
+
+        $currentPassword = (string) $request->input('current_password');
+        $newPassword = (string) $request->input('new_password');
+        $confirmPassword = (string) $request->input('new_password_confirmation');
+
+        if (strlen($newPassword) < 6) {
+            return response()->json(['success' => false, 'message' => 'Password baru minimal 6 karakter.'], 422);
+        }
+        if ($newPassword !== $confirmPassword) {
+            return response()->json(['success' => false, 'message' => 'Konfirmasi password baru tidak cocok.'], 422);
+        }
+        if (!empty($user->password) && !Hash::check($currentPassword, $user->password)) {
+            return response()->json(['success' => false, 'message' => 'Password saat ini salah.'], 422);
+        }
+
+        $user->password = Hash::make($newPassword);
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password login berhasil diperbarui! Gunakan password baru saat login berikutnya.'
+        ]);
     }
 }

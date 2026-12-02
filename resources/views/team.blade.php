@@ -657,6 +657,11 @@
                                 <span style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
                                     <span>⏳</span> Menunggu Konfirmasi
                                 </span>
+                                @if($p->token)
+                                <button type="button" onclick="copyInviteLink('{{ url('/invite/accept/' . $p->token) }}')" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                    <i class="fa-regular fa-copy" style="font-size: 12px;"></i> Salin Link Undangan
+                                </button>
+                                @endif
                                 <button type="button" onclick="resendInvite({{ $p->id }}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                     <i class="fa-regular fa-paper-plane" style="font-size: 12px;"></i> Kirim Ulang Email
                                 </button>
@@ -1203,6 +1208,9 @@
                                     <span style="background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px;">
                                         <span>⏳</span> Menunggu Konfirmasi
                                     </span>
+                                    ${p.invite_url ? `<button type="button" onclick="copyInviteLink('${escapeHtml(p.invite_url)}')" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                        <i class="fa-regular fa-copy" style="font-size: 12px;"></i> Salin Link Undangan
+                                    </button>` : ''}
                                     <button type="button" onclick="resendInvite(${p.id}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                         <i class="fa-regular fa-paper-plane" style="font-size: 12px;"></i> Kirim Ulang Email
                                     </button>
@@ -1222,6 +1230,15 @@
                 }
             })
             .catch(() => {});
+        }
+
+        function copyInviteLink(url) {
+            if (!url) return;
+            navigator.clipboard.writeText(url).then(() => {
+                showTeamToast('Link undangan berhasil disalin! Silakan kirimkan ke anggota tim.');
+            }).catch(() => {
+                prompt('Salin link undangan berikut:', url);
+            });
         }
 
         function escapeHtml(text) {

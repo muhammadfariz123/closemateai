@@ -64,10 +64,72 @@ class ResetStudioDataCommand extends Command
         if (class_exists(\App\Models\SystemActivity::class)) {
             \App\Models\SystemActivity::query()->delete();
         }
+        if (class_exists(\App\Models\TeamMember::class)) {
+            \App\Models\TeamMember::query()->delete();
+        }
+        if (class_exists(\App\Models\Message::class)) {
+            \App\Models\Message::query()->delete();
+        }
+        if (class_exists(\App\Models\Chat::class)) {
+            \App\Models\Chat::query()->delete();
+        }
+        if (class_exists(\App\Models\Invoice::class)) {
+            \App\Models\Invoice::query()->delete();
+        }
+        if (class_exists(\App\Models\Quotation::class)) {
+            \App\Models\Quotation::query()->delete();
+        }
+        if (class_exists(\App\Models\StockOpname::class)) {
+            \App\Models\StockOpname::query()->delete();
+        }
+        if (class_exists(\App\Models\StockTransaction::class)) {
+            \App\Models\StockTransaction::query()->delete();
+        }
+        if (class_exists(\App\Models\StockItem::class)) {
+            \App\Models\StockItem::query()->delete();
+        }
+        if (class_exists(\App\Models\ProductionBalanceLog::class)) {
+            \App\Models\ProductionBalanceLog::query()->delete();
+        }
+        if (class_exists(\App\Models\ProductionBalance::class)) {
+            \App\Models\ProductionBalance::query()->delete();
+        }
         User::query()->delete();
 
-        $this->info('✅ Seluruh data sampel dan akun demo berhasil dibersihkan total!');
-        $this->line('- Users: ' . User::count());
+        // Buat akun tunggal Owner utama (penapict@gmail.com) karena registrasi publik dinonaktifkan
+        $owner = User::ensurePenapictOwner();
+
+        HrisSetting::create([
+            'user_id' => $owner->id,
+            'studio_name' => 'Penapict Studio',
+            'studio_address' => 'Jl. Studio Fotografi No. 1 (Ubah titik GPS asli langsung dari menu Admin di HP)',
+            'studio_lat' => -7.672585,
+            'studio_lng' => 109.649065,
+            'radius_meters' => 100,
+            'work_start_time' => '08:00',
+            'work_end_time' => '17:00',
+            'late_tolerance_minutes' => 15,
+            'overtime_rate_per_hour' => 25000,
+            'late_penalty_per_hour' => 20000,
+        ]);
+
+        HrisEmployee::create([
+            'user_id' => $owner->id,
+            'auth_user_id' => $owner->id,
+            'employee_code' => 'ADM-001',
+            'name' => $owner->name ?: 'Penapict Studio',
+            'email' => $owner->email,
+            'division' => 'HR & Admin',
+            'position' => 'Owner Studio',
+            'role' => 'owner',
+            'base_salary' => 6000000,
+            'allowance' => 1000000,
+            'leave_balance' => 12,
+            'status' => 'active',
+        ]);
+
+        $this->info('✅ Seluruh data sampel dan akun lama berhasil dibersihkan total!');
+        $this->line('- Owner Aktif: ' . $owner->email . ' (Total Users: ' . User::count() . ')');
         $this->line('- Bookings: ' . Booking::count());
         $this->line('- Karyawan: ' . HrisEmployee::count());
         $this->line('- Absensi: ' . HrisAttendance::count());

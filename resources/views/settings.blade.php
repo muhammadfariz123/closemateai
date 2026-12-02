@@ -499,6 +499,39 @@
                     <button id="btn-save-profile" class="btn btn-primary"><i class="fa-regular fa-floppy-disk"></i> Save Profile</button>
                 </div>
 
+                <!-- Keamanan Akun & Ubah Password -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-header-left">
+                            <div class="header-icon"><i class="fa-solid fa-key"></i></div>
+                            <div class="header-title">
+                                <h3>Keamanan Akun &amp; Ubah Password</h3>
+                                <p>Atur password login Owner (berlaku untuk Web &amp; Aplikasi Absensi HRIS)</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Password Saat Ini</label>
+                        <input type="password" id="sec_current_password" class="form-control" placeholder="Masukkan password lama Anda">
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label">Password Baru</label>
+                            <input type="password" id="sec_new_password" class="form-control" placeholder="Minimal 6 karakter">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Ulangi Password Baru</label>
+                            <input type="password" id="sec_confirm_password" class="form-control" placeholder="Ketik ulang password baru">
+                        </div>
+                    </div>
+
+                    <button type="button" id="btn-save-password" class="btn btn-primary" onclick="saveAccountPassword()">
+                        <i class="fa-solid fa-shield-halved"></i> Simpan Password Baru
+                    </button>
+                </div>
+
                 <!-- Onboarding WhatsApp Card -->
                 <div class="card">
                     <div class="card-header">
@@ -1066,6 +1099,43 @@
                 }).fail(function() {
                     btn.html(orig).prop('disabled', false);
                     alert('Gagal menyimpan warna tema.');
+                });
+            };
+
+            window.saveAccountPassword = function() {
+                let current_password = $('#sec_current_password').val();
+                let new_password = $('#sec_new_password').val();
+                let new_password_confirmation = $('#sec_confirm_password').val();
+
+                if (!current_password || !new_password || !new_password_confirmation) {
+                    alert('Lengkapi seluruh kolom password.');
+                    return;
+                }
+
+                let btn = $('#btn-save-password');
+                let orig = btn.html();
+                btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...').prop('disabled', true);
+
+                $.ajax({
+                    url: '/settings/password',
+                    type: 'POST',
+                    data: { current_password, new_password, new_password_confirmation },
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        btn.html(orig).prop('disabled', false);
+                        if (res.success) {
+                            $('#sec_current_password, #sec_new_password, #sec_confirm_password').val('');
+                            $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> ' + res.message);
+                            $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3500).fadeOut();
+                        } else {
+                            alert(res.message || 'Gagal mengubah password.');
+                        }
+                    },
+                    error: function(xhr) {
+                        btn.html(orig).prop('disabled', false);
+                        let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal mengubah password.';
+                        alert(msg);
+                    }
                 });
             };
 

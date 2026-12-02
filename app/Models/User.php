@@ -13,6 +13,40 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const OWNER_EMAIL = 'penapict@gmail.com';
+    public const DEFAULT_OWNER_PASSWORD = 'Penapict2026!';
+
+    public static function ensurePenapictOwner(): self
+    {
+        $owner = self::whereRaw('LOWER(email) = ?', [self::OWNER_EMAIL])->first();
+        if (!$owner) {
+            $owner = self::create([
+                'name' => 'Penapict Studio',
+                'business_name' => 'Penapict Studio',
+                'email' => self::OWNER_EMAIL,
+                'password' => \Illuminate\Support\Facades\Hash::make(self::DEFAULT_OWNER_PASSWORD),
+                'role' => 'owner',
+                'email_verified_at' => now(),
+                'tagline' => 'Elevate Your Moment Beyond Special',
+            ]);
+        } else {
+            $changed = false;
+            if ($owner->role !== 'owner' || !empty($owner->owner_id)) {
+                $owner->role = 'owner';
+                $owner->owner_id = null;
+                $changed = true;
+            }
+            if (empty($owner->password)) {
+                $owner->password = \Illuminate\Support\Facades\Hash::make(self::DEFAULT_OWNER_PASSWORD);
+                $changed = true;
+            }
+            if ($changed) {
+                $owner->save();
+            }
+        }
+        return $owner;
+    }
+
     /**
      * The attributes that are mass assignable.
      *
