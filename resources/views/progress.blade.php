@@ -72,7 +72,7 @@
         }
 
         // Calculate diff days
-        $targetStr = $booking->production_deadline ? \Carbon\Carbon::parse($booking->production_deadline)->translatedFormat('d M Y') : '-';
+        $targetStr = $booking->production_deadline ? \Carbon\Carbon::parse($booking->production_deadline)->locale('id')->translatedFormat('d M Y') : '-';
         $deadlineWarning = '';
         if ($booking->production_deadline) {
             $diffDays = \Carbon\Carbon::parse($booking->production_deadline)->startOfDay()->diffInDays(\Carbon\Carbon::now()->startOfDay(), false);
@@ -103,7 +103,7 @@
             <div class="project-title">{{ $booking->client_name ?: 'Tanpa Nama' }}</div>
             
             <div class="project-meta">
-                Tanggal acara: {{ $booking->event_date ? \Carbon\Carbon::parse($booking->event_date)->translatedFormat('d M Y') : '-' }} &middot; 
+                Tanggal acara: {{ $booking->event_date ? \Carbon\Carbon::parse($booking->event_date)->locale('id')->translatedFormat('d M Y') : '-' }} &middot; 
                 Target selesai: {{ $targetStr }} <span style="color: {{ str_contains($deadlineWarning, 'Terlambat') ? 'var(--danger)' : 'var(--warning)' }}">{{ $deadlineWarning }}</span>
             </div>
             
@@ -137,7 +137,7 @@
                             <div class="badge badge-gray">{{ $currentStage }}</div>
                         </div>
                         <div class="track-estimasi">
-                            Estimasi: {{ !empty($track['deadline_task']) ? \Carbon\Carbon::parse($track['deadline_task'])->translatedFormat('d M Y') : 'Belum diatur' }}
+                            Estimasi: {{ !empty($track['deadline_task']) ? \Carbon\Carbon::parse($track['deadline_task'])->locale('id')->translatedFormat('d M Y') : 'Belum diatur' }}
                         </div>
                     </div>
                     

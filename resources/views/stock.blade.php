@@ -1132,9 +1132,27 @@
     </div>
     @endif
 
+    <!-- Reject Reason Modal -->
+    <div class="modal-overlay" id="stockRejectModal" onclick="if(event.target === this) closeStockRejectModal()">
+        <div class="modal-card" style="max-width: 440px;">
+            <div class="modal-header">
+                <h3>Alasan Penolakan</h3>
+                <i class="fa-solid fa-xmark modal-close" onclick="closeStockRejectModal()"></i>
+            </div>
+            <div class="form-group" style="margin-bottom: 16px;">
+                <label>Masukkan alasan penolakan</label>
+                <textarea id="stockRejectReasonInput" class="form-control" rows="3" placeholder="Tuliskan alasan penolakan..."></textarea>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button type="button" class="btn-secondary" onclick="closeStockRejectModal()">Batal</button>
+                <button type="button" id="btnConfirmStockReject" class="btn-danger" onclick="submitStockRejectReason()">Tolak Sekarang</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="stockToast" class="toast-notif">
-        <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: #10b981; color: white; border-radius: 50%; font-size: 11px; flex-shrink: 0;">
+        <span id="stockToastIcon" style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: #10b981; color: white; border-radius: 50%; font-size: 11px; flex-shrink: 0;">
             <i class="fa-solid fa-check"></i>
         </span>
         <span id="stockToastText">Berhasil!</span>
@@ -1145,13 +1163,66 @@
     <script>
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const isProductionUser = {{ $isProduction ? 'true' : 'false' }};
+        let currentStockBalance = {{ (float) $currentBalance }};
+        let pendingRejectCallback = null;
+
+        async function refreshStockPanels() {
+            try {
+                const res = await fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!res.ok) return;
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const curMain = document.querySelector('.main-content');
+                const nextMain = doc.querySelector('.main-content');
+                if (curMain && nextMain) {
+                    const activeTabBtn = document.querySelector('.tab-btn.active');
+                    const activeTabMatch = activeTabBtn ? activeTabBtn.getAttribute('onclick')?.match(/'([^']+)'/) : null;
+                    const activeTabName = activeTabMatch ? activeTabMatch[1] : null;
+                    curMain.innerHTML = nextMain.innerHTML;
+                    if (activeTabName) switchStockTab(activeTabName);
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        function openStockRejectModal(callback) {
+            pendingRejectCallback = callback;
+            const input = document.getElementById('stockRejectReasonInput');
+            if (input) input.value = '';
+            document.getElementById('stockRejectModal').style.display = 'flex';
+        }
+
+        function closeStockRejectModal() {
+            document.getElementById('stockRejectModal').style.display = 'none';
+            pendingRejectCallback = null;
+        }
+
+        function submitStockRejectReason() {
+            const reason = (document.getElementById('stockRejectReasonInput')?.value || '').trim();
+            if (!reason) {
+                showToast('Harap isi alasan penolakan.', true);
+                return;
+            }
+            const cb = pendingRejectCallback;
+            closeStockRejectModal();
+            if (cb) cb(reason);
+        }
 
         // Toast helper
         function showToast(text, isError = false) {
             const toast = document.getElementById('stockToast');
             const toastText = document.getElementById('stockToastText');
+            const toastIcon = document.getElementById('stockToastIcon');
             if (!toast || !toastText) return;
             toastText.innerText = text;
+            toast.style.background = isError ? '#fef2f2' : '#181c32';
+            toast.style.color = isError ? '#991b1b' : '#ffffff';
+            toast.style.border = isError ? '1px solid #fecaca' : 'none';
+            if (toastIcon) {
+                toastIcon.style.background = isError ? '#ef4444' : '#10b981';
+                toastIcon.innerHTML = isError ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-check"></i>';
+            }
             toast.style.display = 'flex';
             setTimeout(() => {
                 toast.style.opacity = '1';
@@ -1276,20 +1347,26 @@
                 if (data.success) {
                     showToast(data.message || 'Barang berhasil disimpan!');
                     closeItemModal();
-                    setTimeout(() => window.location.reload(), 800);
+                    refreshStockPanels();
                 } else {
-                    alert(data.error || 'Gagal menyimpan barang.');
+                    showToast(data.error || 'Gagal menyimpan barang.', true);
                 }
             })
             .catch(err => {
                 btn.disabled = false;
                 btn.innerText = 'Simpan Barang';
-                alert('Terjadi kesalahan koneksi.');
+                showToast('Terjadi kesalahan koneksi.', true);
             });
         }
 
-        function confirmDeleteItem(id, name) {
-            if (!confirm(`Apakah Anda yakin ingin menghapus barang "${name}" dari inventaris?`)) return;
+        async function confirmDeleteItem(id, name) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Barang Inventaris?',
+                message: `Apakah Anda yakin ingin menghapus barang "${name}" dari inventaris?`,
+                confirmText: 'Ya, Hapus Barang',
+                cancelText: 'Batal'
+            });
+            if (!ok) return;
 
             fetch(`/api/stock/items/${id}`, {
                 method: 'DELETE',
@@ -1304,11 +1381,12 @@
                     showToast(data.message);
                     const row = document.getElementById(`item-row-${id}`);
                     if (row) row.remove();
+                    refreshStockPanels();
                 } else {
-                    alert(data.error || 'Gagal menghapus barang.');
+                    showToast(data.error || 'Gagal menghapus barang.', true);
                 }
             })
-            .catch(() => alert('Terjadi kesalahan jaringan.'));
+            .catch(() => showToast('Terjadi kesalahan jaringan.', true));
         }
 
         // --- STOCK OPNAME INTERACTION & SIMULATION ---
@@ -1377,7 +1455,7 @@
             const notes = document.getElementById('opnameNotes').value.trim();
 
             if (!itemId) {
-                alert('Silakan pilih barang yang diperiksa.');
+                showToast('Silakan pilih barang yang diperiksa.', true);
                 return;
             }
 
@@ -1404,15 +1482,15 @@
                 btn.innerText = isProductionUser ? 'Kirim Hasil Pemeriksaan (Menunggu Verifikasi)' : 'Simpan & Sesuaikan Stok Sistem';
                 if (data.success) {
                     showToast(data.message);
-                    setTimeout(() => window.location.reload(), 1000);
+                    refreshStockPanels();
                 } else {
-                    alert(data.error || 'Gagal menyimpan hasil Stock Opname.');
+                    showToast(data.error || 'Gagal menyimpan hasil Stock Opname.', true);
                 }
             })
             .catch(() => {
                 btn.disabled = false;
                 btn.innerText = 'Kirim Hasil Pemeriksaan';
-                alert('Terjadi kesalahan koneksi.');
+                showToast('Terjadi kesalahan koneksi.', true);
             });
         }
 
@@ -1487,37 +1565,42 @@
             document.getElementById('opnameDetailModal').style.display = 'none';
         }
 
-        function verifyOpnameAction(id, action) {
-            let reason = '';
+        async function verifyOpnameAction(id, action) {
+            const sendVerify = (reason = '') => {
+                fetch(`/api/stock/opnames/${id}/verify`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ action, reason })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        showToast(data.message);
+                        closeOpnameDetailModal();
+                        refreshStockPanels();
+                    } else {
+                        showToast(data.error || 'Gagal memverifikasi Stock Opname.', true);
+                    }
+                })
+                .catch(() => showToast('Terjadi kesalahan jaringan.', true));
+            };
+
             if (action === 'reject') {
-                reason = prompt('Masukkan alasan penolakan Stock Opname ini:');
-                if (reason === null) return;
-                if (!reason.trim()) {
-                    alert('Harap isi alasan penolakan.');
-                    return;
-                }
+                openStockRejectModal((reason) => sendVerify(reason));
+                return;
             }
 
-            fetch(`/api/stock/opnames/${id}/verify`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken
-                },
-                body: JSON.stringify({ action, reason })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    showToast(data.message);
-                    closeOpnameDetailModal();
-                    setTimeout(() => window.location.reload(), 1000);
-                } else {
-                    alert(data.error || 'Gagal memverifikasi Stock Opname.');
-                }
-            })
-            .catch(() => alert('Terjadi kesalahan jaringan.'));
+            const ok = await window.confirmModal({
+                title: 'Setujui Stock Opname?',
+                message: 'Stok sistem akan diperbarui sesuai hasil pemeriksaan fisik ini.',
+                confirmText: 'Ya, Setujui & Sesuaikan',
+                cancelText: 'Batal'
+            });
+            if (ok) sendVerify('');
         }
 
         // --- TRANSAKSI PEMBELIAN LOGIC ---
@@ -1558,7 +1641,13 @@
             const receiptInput = document.getElementById('purchaseReceipt');
 
             if (!itemId && !itemName) {
-                alert('Harap pilih atau masukkan nama barang yang dibeli.');
+                showToast('Harap pilih atau masukkan nama barang yang dibeli.', true);
+                return;
+            }
+
+            const totalCost = (parseFloat(qty) || 0) * (parseFloat(unitPrice) || 0);
+            if (!isProductionUser && totalCost > currentStockBalance) {
+                showToast(`Saldo persediaan (Rp ${currentStockBalance.toLocaleString('id-ID')}) tidak mencukupi untuk pembelian Rp ${totalCost.toLocaleString('id-ID')}. Lakukan Top Up terlebih dahulu.`, true);
                 return;
             }
 
@@ -1589,16 +1678,19 @@
                 btn.disabled = false;
                 btn.innerText = isProductionUser ? 'Kirim Pengajuan Pembelian (Menunggu Verifikasi)' : 'Simpan Pembelian & Potong Saldo';
                 if (data.success) {
+                    if (typeof data.new_balance !== 'undefined') currentStockBalance = Number(data.new_balance);
                     showToast(data.message);
-                    setTimeout(() => window.location.reload(), 1000);
+                    document.getElementById('purchaseForm')?.reset();
+                    calculatePurchaseTotal();
+                    refreshStockPanels();
                 } else {
-                    alert(data.error || 'Gagal menyimpan transaksi pembelian.');
+                    showToast(data.error || data.message || 'Gagal menyimpan transaksi pembelian.', true);
                 }
             })
             .catch(() => {
                 btn.disabled = false;
                 btn.innerText = 'Kirim Pengajuan Pembelian';
-                alert('Terjadi kesalahan jaringan.');
+                showToast('Terjadi kesalahan jaringan.', true);
             });
         }
 
@@ -1668,37 +1760,43 @@
             document.getElementById('purchaseDetailModal').style.display = 'none';
         }
 
-        function verifyPurchaseAction(id, action) {
-            let reason = '';
+        async function verifyPurchaseAction(id, action) {
+            const sendVerify = (reason = '') => {
+                fetch(`/api/stock/purchases/${id}/verify`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ action, reason })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        if (typeof data.new_balance !== 'undefined') currentStockBalance = Number(data.new_balance);
+                        showToast(data.message);
+                        closePurchaseDetailModal();
+                        refreshStockPanels();
+                    } else {
+                        showToast(data.error || data.message || 'Gagal memverifikasi transaksi.', true);
+                    }
+                })
+                .catch(() => showToast('Terjadi kesalahan jaringan.', true));
+            };
+
             if (action === 'reject') {
-                reason = prompt('Masukkan alasan penolakan pembelian ini:');
-                if (reason === null) return;
-                if (!reason.trim()) {
-                    alert('Harap masukkan alasan penolakan.');
-                    return;
-                }
+                openStockRejectModal((reason) => sendVerify(reason));
+                return;
             }
 
-            fetch(`/api/stock/purchases/${id}/verify`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken
-                },
-                body: JSON.stringify({ action, reason })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    showToast(data.message);
-                    closePurchaseDetailModal();
-                    setTimeout(() => window.location.reload(), 1000);
-                } else {
-                    alert(data.error || 'Gagal memverifikasi transaksi.');
-                }
-            })
-            .catch(() => alert('Terjadi kesalahan jaringan.'));
+            const ok = await window.confirmModal({
+                title: 'Setujui Pembelian Barang?',
+                message: 'Saldo persediaan akan otomatis terpotong dan stok barang ditambahkan.',
+                confirmText: 'Ya, Setujui Pembelian',
+                cancelText: 'Batal'
+            });
+            if (ok) sendVerify('');
         }
 
         // --- SALDO & TOP UP LOGIC ---
@@ -1714,10 +1812,23 @@
             document.getElementById('topupAmount').value = amt;
         }
 
-        function submitTopupForm(e) {
+        async function submitTopupForm(e) {
             e.preventDefault();
-            const amount = document.getElementById('topupAmount').value;
+            const amount = Number(document.getElementById('topupAmount').value || 0);
             const notes = document.getElementById('topupNotes').value.trim();
+
+            if (!amount || amount < 1000) {
+                showToast('Nominal Top Up minimal Rp 1.000.', true);
+                return;
+            }
+
+            const ok = await window.confirmModal({
+                title: 'Konfirmasi Top Up Saldo Persediaan',
+                message: `Tambahkan saldo persediaan sebesar Rp ${amount.toLocaleString('id-ID')}?`,
+                confirmText: 'Ya, Top Up Sekarang',
+                cancelText: 'Batal'
+            });
+            if (!ok) return;
 
             const btn = document.getElementById('btnSubmitTopup');
             btn.disabled = true;
@@ -1737,17 +1848,18 @@
                 btn.disabled = false;
                 btn.innerText = 'Top Up Saldo';
                 if (data.success) {
+                    if (typeof data.new_balance !== 'undefined') currentStockBalance = Number(data.new_balance);
                     showToast(data.message);
                     closeTopupModal();
-                    setTimeout(() => window.location.reload(), 1000);
+                    refreshStockPanels();
                 } else {
-                    alert(data.error || 'Gagal top up saldo.');
+                    showToast(data.error || data.message || 'Gagal top up saldo.', true);
                 }
             })
             .catch(() => {
                 btn.disabled = false;
                 btn.innerText = 'Top Up Saldo';
-                alert('Terjadi kesalahan koneksi.');
+                showToast('Terjadi kesalahan koneksi.', true);
             });
         }
 

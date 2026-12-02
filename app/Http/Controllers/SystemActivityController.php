@@ -2,36 +2,52 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\SystemActivity;
+use App\Services\StudioHelper;
+use Illuminate\Http\Request;
 
 class SystemActivityController extends Controller
 {
     protected function getUser()
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = auth()->user();
         return $user ? $user->getEffectiveOwner() : null;
     }
 
     public function getActivities()
     {
+        $actorUser = auth()->user();
         $user = $this->getUser();
-        if (!$user) return response()->json([]);
-
-        try {
-            $activities = SystemActivity::where('user_id', $user->id)
-                ->orderBy('created_at', 'desc')
-                ->take(100)
-                ->get();
-        } catch (\Illuminate\Database\QueryException $e) {
-            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            $activities = SystemActivity::where('user_id', $user->id)
-                ->orderBy('created_at', 'desc')
-                ->take(100)
-                ->get();
+        if (!$user || !$actorUser) {
+            return response()->json([]);
         }
 
-        $ownerName = $user->business_name ?: ($user->name ?: 'Owner');
+        $role = $actorUser->getNormalizedRole();
+
+        $query = SystemActivity::where('user_id', $user->id)
+            ->orderBy('created_at', 'desc');
+
+        // SEC-09 RBAC Activity scoping
+        if ($role === 'admin_cs') {
+            $query->where(function ($q) use ($actorUser) {
+                $q->where('actor', $actorUser->name)
+                  ->orWhereIn('type', ['chat_in', 'chat_out', 'follow_up', 'booking_created', 'booking_updated', 'quotation_created', 'quotation_updated', 'lead_created', 'lead_updated']);
+            });
+        } elseif ($role === 'production') {
+            $query->where(function ($q) use ($actorUser) {
+                $q->where('actor', $actorUser->name)
+                  ->orWhereIn('type', ['production_updated', 'stock_opname', 'stock_purchase']);
+            });
+        } elseif ($role === 'finance') {
+            $query->whereIn('type', [
+                'invoice_created', 'invoice_updated', 'invoice_paid', 'invoice_reverted',
+                'invoice_payment_added', 'invoice_payment_deleted', 'payment_verified',
+                'expense_created', 'expense_deleted', 'payroll_published', 'stock_purchase_verified',
+            ]);
+        }
+
+        $activities = $query->take(100)->get();
+        $ownerName = $user->name ?: 'Owner';
 
         $activities->transform(function ($item) use ($ownerName) {
             $desc = $item->desc ?: ($item->description ?? '');
@@ -41,79 +57,31 @@ class SystemActivityController extends Controller
             $color = $item->color;
 
             if (empty($actor)) {
-                $actor = ($item->type === 'chat_in' || str_contains((string)$item->type, 'follow_up')) ? 'Sistem' : $ownerName;
+                $actor = ($item->type === 'chat_in' || str_contains((string) $item->type, 'follow_up')) ? 'Sistem' : $ownerName;
             }
 
             if (empty($title)) {
-                switch ($item->type) {
-                    case 'team_invited':
-                        $title = 'Undangan Admin CS';
-                        $icon = $icon ?: 'fa-paper-plane';
-                        $color = $color ?: 'purple';
-                        break;
-                    case 'team_activated':
-                        $title = 'Admin CS Bergabung';
-                        $icon = $icon ?: 'fa-user-check';
-                        $color = $color ?: 'green';
-                        break;
-                    case 'team_reset_password':
-                        $title = 'Reset Password Admin CS';
-                        $icon = $icon ?: 'fa-key';
-                        $color = $color ?: 'orange';
-                        break;
-                    case 'chat_in':
-                        $title = 'Chat Masuk';
-                        $icon = $icon ?: 'fa-comment-dots';
-                        $color = $color ?: 'blue';
-                        break;
-                    case 'Balasan Admin':
-                    case 'chat_out':
-                        $title = 'Balasan Admin';
-                        $icon = $icon ?: 'fa-user-tie';
-                        $color = $color ?: 'green';
-                        break;
-                    case 'Balasan AI':
-                        $title = 'Balasan AI';
-                        $icon = $icon ?: 'fa-robot';
-                        $color = $color ?: 'purple';
-                        break;
-                    case 'invoice_created':
-                        $title = 'Invoice Baru Dibuat';
-                        $icon = $icon ?: 'fa-file-invoice-dollar';
-                        $color = $color ?: 'green';
-                        break;
-                    case 'quotation_created':
-                        $title = 'Quotation Baru Dibuat';
-                        $icon = $icon ?: 'fa-file-lines';
-                        $color = $color ?: 'blue';
-                        break;
-                    case 'follow_up':
-                        $title = 'Follow-Up Otomatis';
-                        $icon = $icon ?: 'fa-clock-rotate-left';
-                        $color = $color ?: 'purple';
-                        break;
-                    case 'Lead':
-                        $title = 'Aktivitas Lead';
-                        $icon = $icon ?: 'fa-bolt';
-                        $color = $color ?: 'purple';
-                        break;
-                    default:
-                        $title = ucwords(str_replace('_', ' ', $item->type ?: 'Aktivitas Sistem'));
-                        $icon = $icon ?: 'fa-bolt';
-                        $color = $color ?: 'purple';
-                        break;
-                }
-            }
-
-            if (empty($desc)) {
-                $desc = $title;
+                $title = match ($item->type) {
+                    'team_invited' => 'Undang Anggota Tim',
+                    'team_activated' => 'Anggota Tim Bergabung',
+                    'team_reset_password' => 'Reset Password Anggota',
+                    'chat_in' => 'Chat Masuk',
+                    'Balasan Admin', 'chat_out' => 'Balasan Admin',
+                    'Balasan AI' => 'Balasan AI',
+                    'invoice_created' => 'Invoice Baru Dibuat',
+                    'quotation_created' => 'Quotation Baru Dibuat',
+                    'follow_up' => 'Follow-Up Otomatis',
+                    'Lead' => 'Aktivitas Lead',
+                    default => ucwords(str_replace('_', ' ', $item->type ?: 'Aktivitas Sistem')),
+                };
             }
 
             $item->title = $title;
-            $item->desc = $desc;
+            $item->desc = $desc ?: $title;
             $item->actor = $actor;
             $item->icon = $icon ?: 'fa-bolt';
             $item->color = $color ?: 'purple';
+            $item->is_deleted_subject = (bool) ($item->is_deleted_subject ?? false);
 
             return $item;
         });
@@ -124,37 +92,25 @@ class SystemActivityController extends Controller
     public function addActivity(Request $request)
     {
         $user = $this->getUser();
-        if (!$user) return response()->json(['success' => false], 401);
-
-        $currentUser = auth()->user() ?: $user;
-        $actor = $request->input('actor');
-        if ($actor !== 'Sistem') {
-            $actor = $currentUser->name ?: ($user->business_name ?: 'Owner');
+        $currentUser = auth()->user();
+        if (!$user || !$currentUser) {
+            return response()->json(['success' => false], 401);
         }
 
-        try {
-            $activity = SystemActivity::create([
-                'user_id' => $user->id,
-                'type' => $request->input('type'),
-                'actor' => $actor,
-                'title' => $request->input('title'),
-                'desc' => $request->input('desc'),
-                'icon' => $request->input('icon'),
-                'color' => $request->input('color')
-            ]);
-        } catch (\Illuminate\Database\QueryException $e) {
-            \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            $activity = SystemActivity::create([
-                'user_id' => $user->id,
-                'type' => $request->input('type'),
-                'actor' => $actor,
-                'title' => $request->input('title'),
-                'desc' => $request->input('desc'),
-                'icon' => $request->input('icon'),
-                'color' => $request->input('color')
-            ]);
-        }
+        $actor = $request->input('actor') === 'Sistem' ? 'Sistem' : ($currentUser->name ?: 'Owner');
 
-        return response()->json(['success' => true, 'activity' => $activity]);
+        StudioHelper::logActivity(
+            $user->id,
+            strip_tags((string) $request->input('type', 'general')),
+            strip_tags((string) $request->input('title', 'Aktivitas')),
+            strip_tags((string) $request->input('desc', '')),
+            strip_tags((string) $request->input('icon', 'fa-solid fa-bell')),
+            strip_tags((string) $request->input('color', 'purple')),
+            $request->input('subject_type'),
+            $request->input('subject_id'),
+            $actor
+        );
+
+        return response()->json(['success' => true]);
     }
 }

@@ -340,6 +340,10 @@
         let currentSubFilter = 'Semua Anggota';
 
         async function fetchActivities() {
+            const container = document.getElementById('activity_container');
+            if (container && sysActivities.length === 0) {
+                container.innerHTML = `<div class="empty-state"><i class="fa-solid fa-spinner fa-spin"></i> Memuat riwayat aktivitas...</div>`;
+            }
             try {
                 const res = await fetch('/api/activities');
                 sysActivities = await res.json();
@@ -379,6 +383,7 @@
             }
             
             let html = '';
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             filtered.forEach(a => {
                 let timeStr = a.time || '';
                 if (a.created_at) {
@@ -387,11 +392,12 @@
                     timeStr = `${d.getDate().toString().padStart(2, '0')} ${months[d.getMonth()]}, ${d.getHours().toString().padStart(2, '0')}.${d.getMinutes().toString().padStart(2, '0')}`;
                 }
                 
-                let title = a.title || a.type || 'Aktivitas';
-                let desc = a.desc || a.description || '';
-                let actor = a.actor || 'Sistem';
-                let icon = a.icon || 'fa-bolt';
-                let color = a.color || 'purple';
+                let title = esc(a.title || a.type || 'Aktivitas');
+                let desc = esc(a.desc || a.description || '');
+                let actor = esc(a.actor || 'Sistem');
+                let icon = esc(a.icon || 'fa-bolt');
+                let color = esc(a.color || 'purple');
+                let deletedTag = a.is_deleted_subject ? ' <span style="font-size:11px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;margin-left:4px;">(dihapus)</span>' : '';
 
                 html += `
                 <div class="activity-item">
@@ -399,12 +405,12 @@
                         <i class="fa-solid ${icon}"></i>
                     </div>
                     <div class="activity-details">
-                        <h4>${title}</h4>
+                        <h4>${title}${deletedTag}</h4>
                         <p>${desc}</p>
                     </div>
                     <div class="activity-meta">
                         <span>${actor}</span>
-                        <small>${timeStr}</small>
+                        <small>${esc(timeStr)}</small>
                     </div>
                 </div>
                 `;

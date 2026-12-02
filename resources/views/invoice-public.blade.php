@@ -248,7 +248,7 @@
             <div class="inv-meta">
                 <h2>INVOICE</h2>
                 <p>No. <strong>{{ $invoice->invoice_number }}</strong></p>
-                <p>{{ $invoice->invoice_date ? (is_string($invoice->invoice_date) ? $invoice->invoice_date : $invoice->invoice_date->format('d F Y')) : date('d F Y') }}</p>
+                <p>{{ $invoice->invoice_date ? \Carbon\Carbon::parse($invoice->invoice_date)->locale('id')->translatedFormat('d F Y') : \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y') }}</p>
             </div>
         </div>
 
@@ -266,7 +266,7 @@
             </div>
             <div class="inv-bill-to" style="text-align: right;">
                 <p>TANGGAL ACARA</p>
-                <h4>{{ $invoice->event_date ? (is_string($invoice->event_date) ? $invoice->event_date : $invoice->event_date->format('l, d F Y')) : '-' }}</h4>
+                <h4>{{ $invoice->event_date ? \Carbon\Carbon::parse($invoice->event_date)->locale('id')->translatedFormat('l, d F Y') : '-' }}</h4>
                 <div style="font-size: 12px; color: #888;">{{ $invoice->termin_label ?: 'Uang Muka / DP 1' }}</div>
             </div>
         </div>
@@ -408,7 +408,7 @@
             </div>
             @if($invoice->due_date)
             <div style="font-size: 12px; color: #666;">
-                Jatuh tempo pelunasan: {{ is_string($invoice->due_date) ? $invoice->due_date : $invoice->due_date->format('l, d F Y') }}
+                Jatuh tempo pelunasan: {{ \Carbon\Carbon::parse($invoice->due_date)->locale('id')->translatedFormat('l, d F Y') }}
             </div>
             @endif
         </div>
@@ -506,7 +506,11 @@
                 el.style.boxShadow = origShadow;
                 el.style.borderRadius = origRadius;
                 console.error(err);
-                alert("Gagal mengunduh invoice PDF");
+                const errBanner = document.createElement('div');
+                errBanner.style.cssText = 'position:fixed;top:20px;right:20px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;padding:12px 18px;border-radius:8px;z-index:9999;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.12);';
+                errBanner.textContent = 'Gagal mengunduh invoice PDF. Silakan coba lagi.';
+                document.body.appendChild(errBanner);
+                setTimeout(() => errBanner.remove(), 4000);
             });
         }
     </script>

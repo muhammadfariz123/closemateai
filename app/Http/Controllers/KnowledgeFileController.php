@@ -598,122 +598,129 @@ class KnowledgeFileController extends Controller
     public function simulateChat(Request $request)
     {
         try {
-            $user = auth()->user() ?? \App\Models\User::first();
+            $user = auth()->user();
             if (!$user) {
                 return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
             }
+            $owner = $user->getEffectiveOwner();
 
-            $message = $request->input('message');
-            $clientName = $request->input('client_name', 'Klien');
+            $message = (string) $request->input('message', '');
+            $clientName = strip_tags((string) $request->input('client_name', 'Klien'));
+            $history = $request->input('history', []);
+            if (!is_array($history)) {
+                $history = [];
+            }
+
             $apiKey = env('GEMINI_API_KEY');
-
-            if (!$apiKey) {
+            $groqApiKey = env('GROQ_API_KEY');
+            if (!$apiKey && !$groqApiKey) {
                 return response()->json(['success' => false, 'message' => 'API Key belum diatur di .env']);
             }
 
-            $systemPrompt = AiBrainService::buildSystemPrompt($user, $clientName);
+            $systemPrompt = AiBrainService::buildSystemPrompt($owner, $clientName);
 
-            $groqApiKey = env('GROQ_API_KEY');
+            // BUG-28: Build multi-turn messages array (up to last 20 history messages + current message)
+            $groqMessages = [['role' => 'system', 'content' => $systemPrompt]];
+            $geminiContents = [];
+            foreach (array_slice($history, -20) as $turn) {
+                $role = ($turn['role'] ?? 'user') === 'assistant' ? 'assistant' : 'user';
+                $content = trim((string) ($turn['content'] ?? ''));
+                if ($content === '') {
+                    continue;
+                }
+                $groqMessages[] = ['role' => $role, 'content' => $content];
+                $geminiContents[] = [
+                    'role' => $role === 'assistant' ? 'model' : 'user',
+                    'parts' => [['text' => $content]],
+                ];
+            }
+            $groqMessages[] = ['role' => 'user', 'content' => $message];
+            $geminiContents[] = [
+                'role' => 'user',
+                'parts' => [['text' => $message]],
+            ];
 
-            // ==== OPSI 1: JIKA MENGGUNAKAN GROQ (SUPER CEPAT & GRATIS) ====
+            // ==== OPSI 1: GROQ ====
             if ($groqApiKey) {
                 $groqModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'llama-3.1-70b-versatile', 'llama-3.1-8b-instant'];
                 $groqLastError = '';
-                
+
                 foreach ($groqModels as $groqModel) {
                     try {
                         $response = Http::withToken($groqApiKey)
                             ->timeout(15)
                             ->post('https://api.groq.com/openai/v1/chat/completions', [
                                 'model' => $groqModel,
-                                'messages' => [
-                                    ['role' => 'system', 'content' => $systemPrompt],
-                                    ['role' => 'user', 'content' => $message],
-                                ],
-                                'temperature' => 0.8,
+                                'messages' => $groqMessages,
+                                'temperature' => 0.7,
                                 'max_tokens' => 800,
                             ]);
 
                         if ($response->successful()) {
                             $responseData = $response->json();
                             if (isset($responseData['choices'][0]['message']['content'])) {
-                                $rawReply = trim((string)$responseData['choices'][0]['message']['content']);
-                                $businessName = $user->business_name ?: ($user->name ?: 'Kami');
+                                $rawReply = trim((string) $responseData['choices'][0]['message']['content']);
+                                $businessName = $owner->business_name ?: 'PENAPICT';
                                 $detection = AiBrainService::extractBookingFormIntent($rawReply);
-                                if ($detection['should_send_form']) {
-                                    $finalReply = trim($detection['clean_reply']) . "\n\n" . AiBrainService::getBookingFormTemplate($businessName, $user);
-                                } else {
-                                    $finalReply = $rawReply;
-                                }
+                                $finalReply = $detection['should_send_form']
+                                    ? trim($detection['clean_reply']) . "\n\n" . AiBrainService::getBookingFormTemplate($businessName, $owner)
+                                    : $rawReply;
 
                                 return response()->json([
                                     'success' => true,
-                                    'reply' => $finalReply
+                                    'reply' => $finalReply,
                                 ]);
                             }
                         }
-                        
+
                         $groqLastError = $response->body();
                     } catch (\Throwable $e) {
                         $groqLastError = $e->getMessage();
                     }
                 }
 
-                // Jika semua model Groq gagal
                 return response()->json([
                     'success' => false,
-                    'message' => 'Gagal menggunakan Groq AI (Semua model dicoba): ' . $groqLastError
+                    'message' => 'Gagal menggunakan Groq AI (Semua model dicoba): ' . $groqLastError,
                 ]);
             }
 
-            // ==== OPSI 2: JIKA MENGGUNAKAN GEMINI (LAMA) ====
-            $modelsToTry = ['gemini-1.5-flash', 'gemini-1.5-flash-latest', 'gemini-1.5-pro', 'gemini-3.8-flash', 'gemini-3.7-flash'];
+            // ==== OPSI 2: GEMINI ====
+            $modelsToTry = ['gemini-1.5-flash', 'gemini-1.5-flash-latest', 'gemini-1.5-pro'];
             $lastExceptionMessage = 'Gagal mendapatkan balasan dari AI.';
-
-            $finalPrompt = "INSTRUKSI SISTEM:\n" . $systemPrompt . "\n\nPESAN KLIEN:\n" . $message;
 
             foreach ($modelsToTry as $modelName) {
                 try {
-                    // Gunakan timeout 15 detik.
                     $response = Http::timeout(15)->post('https://generativelanguage.googleapis.com/v1beta/models/' . $modelName . ':generateContent?key=' . $apiKey, [
-                        'contents' => [
-                            [
-                                'role' => 'user',
-                                'parts' => [
-                                    ['text' => $finalPrompt]
-                                ]
-                            ]
-                        ],
+                        'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+                        'contents' => $geminiContents,
                         'generationConfig' => [
-                            'temperature' => 0.8,
+                            'temperature' => 0.7,
                             'maxOutputTokens' => 800,
-                        ]
+                        ],
                     ]);
 
                     if ($response->successful()) {
                         $responseData = $response->json();
                         if (isset($responseData['candidates'][0]['content']['parts'][0]['text'])) {
-                            $rawReply = trim((string)$responseData['candidates'][0]['content']['parts'][0]['text']);
-                            $businessName = $user->business_name ?: ($user->name ?: 'Kami');
+                            $rawReply = trim((string) $responseData['candidates'][0]['content']['parts'][0]['text']);
+                            $businessName = $owner->business_name ?: 'PENAPICT';
                             $detection = AiBrainService::extractBookingFormIntent($rawReply);
-                            if ($detection['should_send_form']) {
-                                $finalReply = trim($detection['clean_reply']) . "\n\n" . AiBrainService::getBookingFormTemplate($businessName, $user);
-                            } else {
-                                $finalReply = $rawReply;
-                            }
+                            $finalReply = $detection['should_send_form']
+                                ? trim($detection['clean_reply']) . "\n\n" . AiBrainService::getBookingFormTemplate($businessName, $owner)
+                                : $rawReply;
 
                             return response()->json([
                                 'success' => true,
-                                'reply' => $finalReply
+                                'reply' => $finalReply,
                             ]);
                         }
                     } else {
                         $lastExceptionMessage = $response->body();
-                        
                         if ($response->status() !== 503 && $response->status() !== 429) {
                             break;
                         }
-                        continue; 
+                        continue;
                     }
                 } catch (\Throwable $e) {
                     $lastExceptionMessage = $e->getMessage();

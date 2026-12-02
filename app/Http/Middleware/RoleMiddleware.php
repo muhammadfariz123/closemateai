@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class RoleMiddleware
+{
+    /**
+     * Check authenticated user's role against allowed roles list.
+     * Usage: middleware('role:owner,finance')
+     */
+    public function handle(Request $request, Closure $next, ...$roles): Response
+    {
+        $user = auth()->user();
+        if (!$user) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            }
+            return redirect('/');
+        }
+
+        $userRole = $user->getNormalizedRole();
+
+        if (!in_array($userRole, $roles, true)) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Akses ditolak: Role Anda tidak memiliki izin untuk fitur ini.'
+                ], 403);
+            }
+
+            if ($userRole === 'karyawan') {
+                return redirect('/hris');
+            }
+            if ($userRole === 'production') {
+                return redirect('/stock')->with('error', 'Akses dibatasi sesuai peran Anda.');
+            }
+            if ($userRole === 'finance') {
+                return redirect('/finance')->with('error', 'Akses dibatasi sesuai peran Anda.');
+            }
+            return redirect('/dashboard')->with('error', 'Akses dibatasi sesuai peran Anda.');
+        }
+
+        return $next($request);
+    }
+}

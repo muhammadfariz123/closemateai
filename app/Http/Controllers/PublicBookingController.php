@@ -2,17 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use App\Models\Booking;
 use App\Models\User;
+use App\Services\StudioHelper;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class PublicBookingController extends Controller
 {
-    /**
-     * Show public booking form for clients
-     */
     public function showForm($token = null)
     {
         $owner = null;
@@ -25,45 +23,39 @@ class PublicBookingController extends Controller
         $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
         $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
 
-        if (!$owner) {
+        if (!$effectiveOwner) {
             abort(404, 'Studio tidak ditemukan.');
         }
 
-        // Available packages
-        $packages = [
-            [
-                'id' => 'pkg-wedding-exclusive',
-                'name' => 'Wedding Exclusive (Akad & Resepsi)',
-                'price' => 3500000,
-                'desc' => 'Liputan Lengkap Hari H, 2 Fotografer, 1 Videografer Cinematic, Album Magnetic, Flashdisk Master & Cetak',
-            ],
-            [
-                'id' => 'pkg-wedding-akad',
-                'name' => 'Wedding Intimate (Akad Saja / Resepsi Saja)',
-                'price' => 2000000,
-                'desc' => 'Liputan 4-5 Jam Acara, 1 Fotografer, 1 Videografer, Album Standar & All Edited Files',
-            ],
-            [
-                'id' => 'pkg-prewed',
-                'name' => 'Pre-Wedding Studio & Outdoor',
-                'price' => 1750000,
-                'desc' => '3 Jam Sesi Foto, 2 Kostum, 10 Retouched Photos, Cetak 16RS + Pigura Premium, Video Teaser',
-            ],
-            [
-                'id' => 'pkg-engagement',
-                'name' => 'Lamaran / Engagement Session',
-                'price' => 1500000,
-                'desc' => 'Liputan Acara Tunangan / Lamaran, 1 Fotografer, 1 Videografer Highlight, All High-Res Files',
-            ],
-            [
-                'id' => 'pkg-wisuda-family',
-                'name' => 'Wisuda & Family Studio',
-                'price' => 750000,
-                'desc' => '1 Jam Sesi Studio AC, Max 8 Orang, 5 Edited Photos, Cetak 12R + Frame Minimalis',
-            ],
-        ];
+        $owner = $effectiveOwner;
 
-        // Bank payment accounts (diambil dinamis dari profil Owner / Admin)
+        $studioPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
+        $packages = [];
+
+        foreach ($studioPackages as $pkg) {
+            $packages[] = [
+                'id' => $pkg->id,
+                'name' => $pkg->name,
+                'price' => (float) $pkg->price,
+                'category' => $pkg->category,
+                'desc' => $pkg->description ?: ($pkg->category ?: 'Paket Studio Profesional'),
+            ];
+        }
+
+        $invPackages = \App\Models\InvoicePackage::where('user_id', $ownerId)->get();
+        foreach ($invPackages as $invPkg) {
+            $exists = collect($packages)->firstWhere('name', $invPkg->name);
+            if (!$exists) {
+                $packages[] = [
+                    'id' => 'inv-' . $invPkg->id,
+                    'name' => $invPkg->name,
+                    'price' => (float) $invPkg->price,
+                    'category' => 'Paket Lainnya',
+                    'desc' => 'Paket Layanan Studio',
+                ];
+            }
+        }
+
         $bankAccounts = [];
         if (!empty($owner->bank_account_number)) {
             $bankAccounts[] = [
@@ -71,38 +63,33 @@ class PublicBookingController extends Controller
                 'account_number' => $owner->bank_account_number,
                 'account_name' => $owner->bank_account_name ?: ($owner->name ?? 'Admin'),
             ];
-        } else {
-            $bankAccounts[] = [
-                'bank' => 'BNI',
-                'account_number' => '0431063867',
-                'account_name' => 'Umi Salamah',
-            ];
         }
-
         if (!empty($owner->bank_account_number_2)) {
             $bankAccounts[] = [
                 'bank' => $owner->bank_name_2 ?: 'BANK ALTERNATIF',
                 'account_number' => $owner->bank_account_number_2,
-                'account_name' => $owner->bank_account_name_2 ?: ($owner->bank_account_name ?: 'Umi Salamah'),
-            ];
-        } elseif (empty($owner->bank_account_number)) {
-            $bankAccounts[] = [
-                'bank' => 'BRI',
-                'account_number' => '003201028500532',
-                'account_name' => 'Umi Salamah',
+                'account_name' => $owner->bank_account_name_2 ?: ($owner->bank_account_name ?: ($owner->name ?? 'Admin')),
             ];
         }
 
-        $dpPercentage = !empty($owner->dp_percentage) ? floatval($owner->dp_percentage) : 20.0;
+        $dpPercentage = !empty($owner->dp_percentage) ? (float) $owner->dp_percentage : 20.0;
 
-        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage'));
+        // BUG-37: Simple math challenge for anti-bot protection
+        $a = random_int(2, 9);
+        $b = random_int(1, 9);
+        session(['public_booking_captcha' => $a + $b]);
+        $captchaQuestion = "Berapa hasil {$a} + {$b}?";
+
+        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage', 'captchaQuestion'));
     }
 
-    /**
-     * Store public client booking submission
-     */
     public function submitForm(Request $request, $token = null)
     {
+        // BUG-37: Honeypot check
+        if ($request->filled('website_url')) {
+            return response()->json(['success' => false, 'message' => 'Permintaan ditolak.'], 422);
+        }
+
         $owner = null;
         if ($token) {
             $owner = User::where('public_booking_token', $token)->first();
@@ -112,17 +99,9 @@ class PublicBookingController extends Controller
         }
         $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
         $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
+        $owner = $effectiveOwner ?: $owner;
 
-        // Validate strictly according to client instructions:
-        // Wajib diisi:
-        // 1. paket yang dipilih
-        // 2. nama mempelai laki laki
-        // 3. nama mempelai perempuan
-        // 4. nama ortu
-        // 5. tanggal acara
-        // 6. Email
-        // 7. instagram
-        // 8. Total dp
+        // AMB-06 & UI-09: WhatsApp wajib, Instagram opsional, Sumber klien wajib dipilih
         $validated = $request->validate([
             'paket' => 'required|string|max:255',
             'groom_name' => 'required|string|max:255',
@@ -130,153 +109,180 @@ class PublicBookingController extends Controller
             'parents_name' => 'required|string|max:255',
             'event_date' => 'required|date',
             'email' => 'required|email|max:255',
-            'instagram' => 'required|string|max:255',
-            'total_dp' => 'required|numeric|min:0',
+            'whatsapp' => 'required|string|min:8|max:30',
+            'instagram' => 'nullable|string|max:255',
+            'lead_source' => 'required|string|max:120',
         ], [
             'paket.required' => 'Paket yang dipilih wajib diisi.',
-            'groom_name.required' => 'Nama mempelai laki-laki wajib diisi.',
-            'bride_name.required' => 'Nama mempelai perempuan wajib diisi.',
-            'parents_name.required' => 'Nama orang tua wajib diisi.',
+            'groom_name.required' => 'Nama pengantin pria wajib diisi.',
+            'bride_name.required' => 'Nama pengantin wanita wajib diisi.',
+            'parents_name.required' => 'Nama kedua orang tua mempelai wajib diisi.',
             'event_date.required' => 'Tanggal acara wajib diisi.',
-            'email.required' => 'Email wajib diisi.',
+            'email.required' => 'Alamat email aktif wajib diisi.',
             'email.email' => 'Format email tidak valid.',
-            'instagram.required' => 'Akun Instagram wajib diisi.',
-            'total_dp.required' => 'Total DP yang dibayarkan wajib diisi.',
+            'whatsapp.required' => 'Nomor WhatsApp aktif wajib diisi.',
+            'lead_source.required' => 'Sumber informasi wajib dipilih.',
         ]);
 
-        $uuid = (string) Str::uuid();
-
-        // Groom & Bride combined into client_name for dashboard & calendar display
-        $groomName = trim($validated['groom_name']);
-        $brideName = trim($validated['bride_name']);
-        $clientName = "{$groomName} & {$brideName}";
-
-        // WhatsApp Contact (optional or filled)
-        $clientPhone = $request->input('client_phone') ?: ($request->input('whatsapp') ?: '-');
-        $cleanPhone = preg_replace('/[^0-9]/', '', $clientPhone);
-        if ($cleanPhone && str_starts_with($cleanPhone, '0')) {
-            $cleanPhone = '62' . substr($cleanPhone, 1);
-        }
-
-        // Time fields
-        $akadTime = $request->input('akad_time');
-        $receptionTime = $request->input('reception_time');
-        $startTime = $akadTime ?: ($receptionTime ?: '08:00');
-
-        // Financial fields
-        $packagePrice = floatval($request->input('package_price', 0));
-        $dpAmount = floatval($request->input('dp_amount', 0));
-        $transportCost = floatval($request->input('transport_fee', $request->input('transport_cost', 0)));
-        $totalDp = floatval($validated['total_dp']);
-
-        // If package price wasn't specified directly, infer from master packages or default
-        if ($packagePrice <= 0) {
-            $matchedPkg = \App\Models\StudioPackage::where('name', $validated['paket'])->first();
-            if ($matchedPkg && $matchedPkg->price > 0) {
-                $packagePrice = (float) $matchedPkg->price;
-            } elseif (stripos($validated['paket'], 'exclusive') !== false) {
-                $packagePrice = 3500000;
-            } elseif (stripos($validated['paket'], 'wisuda') !== false) {
-                $packagePrice = 1500000;
-            } elseif (stripos($validated['paket'], 'prewed') !== false) {
-                $packagePrice = 2500000;
-            } elseif ($totalDp > 0) {
-                $packagePrice = max($totalDp * 2, 1000000);
-            } else {
-                $packagePrice = 1500000;
+        // Verify math captcha when presented in session
+        if ($request->has('captcha_answer')) {
+            $expected = session('public_booking_captcha');
+            if ($expected !== null && (int) $request->input('captcha_answer') !== (int) $expected) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Jawaban verifikasi anti-bot salah. Silakan coba lagi.',
+                ], 422);
             }
         }
 
-        $totalIncome = $packagePrice > 0 ? ($packagePrice + $transportCost) : max($totalDp, 0);
+        $groomName = strip_tags(trim($validated['groom_name']));
+        $brideName = strip_tags(trim($validated['bride_name']));
+        $clientName = "{$groomName} & {$brideName}";
+        $parentsName = strip_tags(trim($validated['parents_name']));
+        $paketName = strip_tags(trim($validated['paket']));
+        $eventAddress = strip_tags(trim((string) $request->input('event_address', '')));
+        $instagram = strip_tags(trim((string) ($validated['instagram'] ?? '')));
+        $leadSource = strip_tags(trim($validated['lead_source']));
 
-        // Sortir Foto selection (Sortir Sendiri / Diserahkan Tim Penapict)
-        $photoSortOption = $request->input('photo_sort_option', 'Diserahkan Tim Penapict');
+        // BUG-09: Normalize phone number cleanly
+        $normalizedPhone = StudioHelper::normalizePhone($validated['whatsapp']);
+        if (strlen($normalizedPhone) < 8) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp tidak valid.',
+            ], 422);
+        }
 
-        // Create booking record
+        $akadTime = strip_tags(trim((string) $request->input('akad_time', '')));
+        $receptionTime = strip_tags(trim((string) $request->input('reception_time', '')));
+        $startTime = $akadTime ?: ($receptionTime ?: '08:00');
+
+        // SEC-08: NEVER trust browser-submitted package_price, dp_amount, transport_fee, or total_dp
+        $packagePrice = 0.0;
+        $pkgId = $request->input('package_id');
+        if ($pkgId) {
+            if (is_string($pkgId) && str_starts_with($pkgId, 'inv-')) {
+                $invPkg = \App\Models\InvoicePackage::where('user_id', $ownerId)->find(substr($pkgId, 4));
+                if ($invPkg) {
+                    $packagePrice = (float) $invPkg->price;
+                    $paketName = $invPkg->name;
+                }
+            } else {
+                $studioPkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($pkgId);
+                if ($studioPkg) {
+                    $packagePrice = (float) $studioPkg->price;
+                    $paketName = $studioPkg->name;
+                }
+            }
+        }
+
+        if ($packagePrice <= 0) {
+            $matchedPkg = \App\Models\StudioPackage::where('user_id', $ownerId)
+                ->whereRaw('LOWER(name) = ?', [strtolower($paketName)])
+                ->first();
+            if ($matchedPkg && $matchedPkg->price > 0) {
+                $packagePrice = (float) $matchedPkg->price;
+                $paketName = $matchedPkg->name;
+            } else {
+                $invPkg = \App\Models\InvoicePackage::where('user_id', $ownerId)
+                    ->whereRaw('LOWER(name) = ?', [strtolower($paketName)])
+                    ->first();
+                if ($invPkg && $invPkg->price > 0) {
+                    $packagePrice = (float) $invPkg->price;
+                    $paketName = $invPkg->name;
+                }
+            }
+        }
+
+        $dpPercentage = ($owner && !empty($owner->dp_percentage)) ? (float) $owner->dp_percentage : 20.0;
+        $dpExpected = round($packagePrice * ($dpPercentage / 100));
+
+        $notesArr = [];
+        $notesArr[] = "Form Booking Publik — Menunggu Verifikasi Transfer DP";
+        $notesArr[] = "Orang Tua: {$parentsName}";
+        if ($akadTime) $notesArr[] = "Jam Akad/Pemberkatan: {$akadTime}";
+        if ($receptionTime) $notesArr[] = "Jam Resepsi: {$receptionTime}";
+        if ($request->filled('vendor_mua')) $notesArr[] = "Vendor MUA: " . strip_tags((string) $request->input('vendor_mua'));
+        if ($request->filled('vendor_dekor')) $notesArr[] = "Vendor Dekor: " . strip_tags((string) $request->input('vendor_dekor'));
+        if ($request->filled('vendor_attire')) $notesArr[] = "Vendor Attire: " . strip_tags((string) $request->input('vendor_attire'));
+        if ($request->filled('notes')) $notesArr[] = "Catatan: " . strip_tags((string) $request->input('notes'));
+
+        // BUG-04: Never record paid_amount = dpExpected before transfer verification!
         $booking = Booking::create([
             'user_id' => $ownerId,
-            'uuid' => $uuid,
+            'uuid' => (string) Str::uuid(),
             'client_name' => $clientName,
             'groom_name' => $groomName,
             'bride_name' => $brideName,
-            'parents_name' => $validated['parents_name'],
-            'client_wa_number' => $clientPhone ?: '-',
+            'parents_name' => $parentsName,
+            'client_wa_number' => $normalizedPhone,
             'client_email' => $validated['email'],
-            'client_instagram' => $validated['instagram'],
+            'client_instagram' => $instagram ?: '-',
             'event_date' => $validated['event_date'],
             'start_time' => $startTime,
-            'akad_time' => $akadTime,
-            'reception_time' => $receptionTime,
-            'client_address' => $request->input('event_address', ''),
-            'event_address' => $request->input('event_address', ''),
-            'maps_link' => $request->input('maps_link'),
-            'package_name' => $validated['paket'],
+            'akad_time' => $akadTime ?: null,
+            'reception_time' => $receptionTime ?: null,
+            'event_address' => $eventAddress,
+            'package_name' => $paketName,
             'package_price' => $packagePrice,
             'package_qty' => 1,
-            'vendor_mua' => $request->input('vendor_mua'),
-            'vendor_henna' => $request->input('vendor_henna'),
-            'vendor_busana' => $request->input('vendor_busana'),
-            'vendor_hiburan' => $request->input('vendor_hiburan'),
-            'vendor_mc' => $request->input('vendor_mc'),
-            'vendor_dekorasi' => $request->input('vendor_dekorasi'),
-            'vendor_wo' => $request->input('vendor_wo'),
-            'notes' => $request->input('special_request', $request->input('notes')),
-            'sort_foto' => $photoSortOption,
-            'dp_amount' => $dpAmount,
-            'transport_cost' => $transportCost,
-            'total_dp' => $totalDp,
-            'paid_amount' => $totalDp,
-            'total_income' => $totalIncome,
-            'lead_source' => $request->input('lead_source', 'Form Booking Website Penapict'),
-            'source' => $request->input('lead_source', 'Form Booking Website Penapict'),
-            'payment_status' => $totalDp > 0 ? 'DP 1' : 'Belum DP',
+            'vendor_mua' => strip_tags((string) $request->input('vendor_mua', '')),
+            'vendor_dekorasi' => strip_tags((string) $request->input('vendor_dekor', '')),
+            'vendor_busana' => strip_tags((string) $request->input('vendor_attire', '')),
+            'dp_required' => $dpExpected,
+            'dp_amount' => $dpExpected,
+            'transport_cost' => 0,
+            'total_dp' => 0,
+            'paid_amount' => 0,
+            'total_income' => $packagePrice,
+            'net_profit' => StudioHelper::calculateBookingProfit(new Booking([
+                'user_id' => $ownerId,
+                'package_name' => $paketName,
+                'package_price' => $packagePrice,
+                'package_qty' => 1,
+            ]))['net_profit'],
+            'lead_source' => $leadSource,
+            'source' => $leadSource,
+            'payment_status' => 'Menunggu DP',
             'production_status' => 'Pre-Event',
-            'wa_form_filled_at' => Carbon::now(),
+            'wa_form_filled_at' => Carbon::now('Asia/Jakarta'),
+            'notes' => implode("\n", $notesArr),
         ]);
 
-        // Record Activity Feed on Dashboard
-        try {
-            if (class_exists(\App\Models\SystemActivity::class)) {
-                \App\Models\SystemActivity::create([
-                    'user_id' => $ownerId,
-                    'type' => 'booking_created',
-                    'title' => "Booking Baru: {$clientName}",
-                    'description' => "Paket {$booking->package_name} tgl {$booking->event_date->format('d/m/Y')}. DP Rp " . number_format($totalDp, 0, ',', '.'),
-                    'icon' => 'fa-calendar-check',
-                ]);
-            }
-        } catch (\Throwable $e) {
-            // Non-critical, ignore if table differs
-        }
+        // BUG-09: Link or create Lead and mark Booked
+        StudioHelper::syncLeadForBooking($ownerId, $booking);
 
-        // WhatsApp Confirmation Link to Studio Admin/Owner
+        StudioHelper::logActivity(
+            $ownerId,
+            'booking_created',
+            "Booking Publik Baru: {$clientName}",
+            "{$clientName} mengisi form booking ({$paketName}) — status Menunggu DP Rp " . number_format($dpExpected, 0, ',', '.'),
+            'fa-regular fa-calendar-check',
+            'purple',
+            'Booking',
+            (string) $booking->id,
+            $clientName
+        );
+
         $ownerPhone = $owner ? ($owner->business_wa_number ?: $owner->wa_number) : '';
-        $ownerCleanPhone = preg_replace('/[^0-9]/', '', $ownerPhone);
-        if (str_starts_with($ownerCleanPhone, '0')) {
-            $ownerCleanPhone = '62' . substr($ownerCleanPhone, 1);
-        }
+        $ownerCleanPhone = StudioHelper::normalizePhone($ownerPhone);
+        $formattedDp = number_format($dpExpected, 0, ',', '.');
+        $studioName = ($owner && $owner->business_name) ? $owner->business_name : 'PENAPICT';
 
-        $formattedDate = Carbon::parse($booking->event_date)->translatedFormat('d F Y');
-        $formattedDp = number_format($totalDp, 0, ',', '.');
-        $studioName = $owner->business_name ?? 'Penapict';
+        $waMessage = "Halo Kak Admin {$studioName}, saya telah mengisi Form Booking {$studioName}:\n\n"
+            . "Nama: *{$clientName}*\n"
+            . "Tanggal Acara: *{$validated['event_date']}*\n"
+            . "Paket: *{$paketName}*\n"
+            . "Nominal DP ({$dpPercentage}%): *Rp {$formattedDp}*\n\n"
+            . "Berikut saya lampirkan bukti transfer untuk verifikasi ya Kak.";
 
-        $waMessage = "Halo Kak Admin {$studioName}, saya telah mengisi Form Booking PENAPICT:\n\n"
-            . "📋 *Data Booking:*\n"
-            . "• Mempelai: {$clientName}\n"
-            . "• Paket: {$booking->package_name}\n"
-            . "• Tanggal: {$formattedDate}\n"
-            . "• Sortir Foto: {$booking->sort_foto}\n"
-            . "• Total DP: Rp {$formattedDp}\n\n"
-            . "Berikut saya lampirkan bukti transfer DP agar tanggal acara dapat segera diamankan. Terima kasih! 📅💌";
-
-        $waUrl = $ownerCleanPhone ? "https://wa.me/{$ownerCleanPhone}?text=" . rawurlencode($waMessage) : null;
+        $waUrl = $ownerCleanPhone !== '' ? "https://wa.me/{$ownerCleanPhone}?text=" . rawurlencode($waMessage) : null;
 
         return response()->json([
             'success' => true,
-            'message' => 'Formulir Booking PENAPICT berhasil dikirim dan tersimpan di sistem!',
+            'message' => 'Data Booking Berhasil Tersimpan! Silakan kirim bukti transfer DP melalui WhatsApp untuk verifikasi admin.',
             'booking_id' => $booking->id,
-            'uuid' => $booking->uuid,
-            'client_name' => $clientName,
+            'dp_required' => $dpExpected,
             'wa_url' => $waUrl,
         ]);
     }

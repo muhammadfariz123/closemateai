@@ -2,146 +2,197 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Invoice;
 use App\Models\Booking;
+use App\Models\Invoice;
 use App\Models\InvoicePackage;
-use App\Models\SystemActivity;
-use Illuminate\Support\Str;
+use App\Models\Payment;
+use App\Models\StudioPackage;
+use App\Services\StudioHelper;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class InvoiceController extends Controller
 {
     protected function getUser()
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = auth()->user();
         return $user ? $user->getEffectiveOwner() : null;
     }
 
     protected function ensureSchemaReady()
     {
         static $ready = false;
-        if ($ready) return;
+        if ($ready) {
+            return;
+        }
         $ready = true;
+    }
 
-        try {
-            if (config('database.default') === 'sqlite') {
-                $dbPath = config('database.connections.sqlite.database');
-                if ($dbPath) {
-                    $dir = dirname($dbPath);
-                    if (!is_dir($dir)) {
-                        @mkdir($dir, 0777, true);
-                    }
-                    if (!file_exists($dbPath)) {
-                        @touch($dbPath);
-                    }
-                    @chmod($dir, 0777);
-                    @chmod($dbPath, 0666);
+    protected function generateInvoiceNumberLocked(int $ownerId, ?string $invoiceDate = null, ?string $format = null): string
+    {
+        return DB::transaction(function () use ($ownerId, $invoiceDate, $format) {
+            $dt = $invoiceDate ? Carbon::parse($invoiceDate, 'Asia/Jakarta') : Carbon::now('Asia/Jakarta');
+            $yyyy = $dt->format('Y');
+            $mm = $dt->format('m');
+            $prefix = "INV-{$yyyy}{$mm}-";
+
+            $existing = Invoice::where('user_id', $ownerId)
+                ->where('invoice_number', 'like', $prefix . '%')
+                ->lockForUpdate()
+                ->pluck('invoice_number');
+
+            $maxSeq = 0;
+            foreach ($existing as $num) {
+                $parts = explode('-', (string) $num);
+                $tail = end($parts);
+                if (is_numeric($tail)) {
+                    $maxSeq = max($maxSeq, (int) $tail);
                 }
             }
 
-            $needsMigration = false;
-            if (!Schema::hasTable('invoices')) {
-                $needsMigration = true;
-            }
-            if (!Schema::hasColumn('users', 'bank_name')) {
-                $needsMigration = true;
-            }
-            if (Schema::hasTable('invoices') && !Schema::hasColumn('invoices', 'payments')) {
-                $needsMigration = true;
-            }
-            if (!Schema::hasTable('invoice_packages')) {
-                $needsMigration = true;
-            }
-
-            if ($needsMigration) {
-                Artisan::call('migrate', ['--force' => true]);
-            }
-
-            if (Schema::hasTable('bookings')) {
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('payment_status')
-                    ->orWhere('payment_status', '')
-                    ->update(['payment_status' => 'DP 1']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('production_status')
-                    ->orWhere('production_status', '')
-                    ->update(['production_status' => 'Pre-Event']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('client_name')
-                    ->orWhere('client_name', '')
-                    ->update(['client_name' => 'Klien Baru']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('client_wa_number')
-                    ->orWhere('client_wa_number', '')
-                    ->update(['client_wa_number' => '-']);
-            }
-        } catch (\Throwable $e) {
-            Log::error('Schema auto-migration error: ' . $e->getMessage());
-        }
+            return $prefix . str_pad((string) ($maxSeq + 1), 3, '0', STR_PAD_LEFT);
+        });
     }
 
-    // List all invoices for vendor
+    protected function hydrateInvoicePaymentState(Invoice $invoice): Invoice
+    {
+        $userId = $invoice->user_id;
+        $paymentsQuery = Payment::where('user_id', $userId);
+
+        if (!empty($invoice->booking_id)) {
+            $paymentsQuery->where(function ($q) use ($invoice) {
+                $q->where('booking_id', $invoice->booking_id)
+                  ->orWhere('invoice_id', $invoice->id);
+            });
+        } else {
+            $paymentsQuery->where('invoice_id', $invoice->id);
+        }
+
+        $paymentRows = $paymentsQuery->orderBy('payment_date', 'asc')->orderBy('id', 'asc')->get();
+
+        $grandTotal = (float) ($invoice->grand_total ?? 0);
+
+        if ($paymentRows->isNotEmpty()) {
+            $totalPaid = (float) $paymentRows->sum('amount');
+            $formattedPayments = $paymentRows->map(function ($p) {
+                return [
+                    'id' => $p->id,
+                    'amount' => (float) $p->amount,
+                    'date' => $p->payment_date ? Carbon::parse($p->payment_date)->format('Y-m-d') : now('Asia/Jakarta')->format('Y-m-d'),
+                    'method' => $p->method ?: 'Transfer Bank',
+                    'note' => $p->note ?: 'Pembayaran',
+                    'recorded_by' => $p->recorded_by ?: 'System',
+                ];
+            })->values()->all();
+
+            $remaining = max(0, $grandTotal - $totalPaid);
+            $status = 'Belum Dibayar';
+            if ($remaining <= 0 && $grandTotal > 0) {
+                $status = 'Lunas';
+            } elseif ($totalPaid > 0) {
+                $status = 'Terbayar Sebagian';
+            }
+
+            $invoice->setAttribute('payments', $formattedPayments);
+            $invoice->setAttribute('total_dp', $totalPaid);
+            $invoice->setAttribute('remaining_balance', $remaining);
+            $invoice->setAttribute('payment_status', $status);
+        } elseif (!empty($invoice->booking_id)) {
+            $booking = Booking::where('user_id', $userId)->find($invoice->booking_id);
+            if ($booking) {
+                $paid = (float) ($booking->paid_amount ?? 0);
+                $remaining = max(0, $grandTotal - $paid);
+                $status = $invoice->payment_status ?: 'Belum Dibayar';
+                if ($paid >= $grandTotal && $grandTotal > 0) {
+                    $status = 'Lunas';
+                } elseif ($paid > 0) {
+                    $status = 'Terbayar Sebagian';
+                } elseif (empty($booking->paid_amount) || (float) $booking->paid_amount === 0.0) {
+                    $status = 'Belum Dibayar';
+                }
+                $invoice->setAttribute('total_dp', $paid);
+                $invoice->setAttribute('remaining_balance', $remaining);
+                $invoice->setAttribute('payment_status', $status);
+            }
+        }
+
+        return $invoice;
+    }
+
     public function getInvoices()
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json([]);
+            if (!$user) {
+                return response()->json([]);
+            }
 
             $invoices = Invoice::where('user_id', $user->id)
                 ->orderBy('created_at', 'desc')
-                ->get();
+                ->get()
+                ->map(fn ($inv) => $this->hydrateInvoicePaymentState($inv));
 
             return response()->json($invoices);
         } catch (\Throwable $e) {
             Log::error('getInvoices error: ' . $e->getMessage());
-            return response()->json(['error' => $e->getMessage()], 500);
+            return response()->json([]);
         }
     }
 
-    // Get single invoice
     public function getInvoice($id)
     {
         $user = $this->getUser();
-        if (!$user) return response()->json(['error' => 'Unauthorized'], 401);
-
-        $invoice = null;
-        if (Str::isUuid($id)) {
-            $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+        if (!$user) {
+            return response()->json(['error' => 'Unauthorized'], 401);
         }
+
+        $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
         if (!$invoice) {
             $invoice = Invoice::where('user_id', $user->id)->where('invoice_number', $id)->first();
         }
-        if (!$invoice) return response()->json(['error' => 'Not found'], 404);
+        if (!$invoice) {
+            return response()->json(['error' => 'Not found'], 404);
+        }
 
-        return response()->json($invoice);
+        return response()->json($this->hydrateInvoicePaymentState($invoice));
     }
 
-    // Save or update invoice with automatic calculations
     public function addInvoice(Request $request)
+    {
+        return $this->saveInvoice($request, null);
+    }
+
+    public function updateInvoice(Request $request, $id)
+    {
+        return $this->saveInvoice($request, $id);
+    }
+
+    protected function saveInvoice(Request $request, ?string $routeId = null)
     {
         $this->ensureSchemaReady();
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
-
-            $id = $request->input('id');
-            if (empty($id) || str_starts_with($id, 'inv_temp_')) {
-                $id = (string) Str::uuid();
+            if (!$user || !$actor) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
             }
 
-            // Server-side calculation
-            $pkgPrice = (float) $this->parseNumber($request->input('package_price', 0));
-            $pkgQty = (int) ($request->input('package_qty', 1) ?: 1);
-            $discount = (float) $this->parseNumber($request->input('discount', 0));
+            $payloadId = $routeId ?: $request->input('id');
+            $existing = null;
+            if (!empty($payloadId)) {
+                $existing = Invoice::where('user_id', $user->id)->where('id', $payloadId)->first();
+            }
+
+            $id = $existing ? $existing->id : ($payloadId && Str::isUuid((string) $payloadId) ? (string) $payloadId : Str::uuid()->toString());
+
+            $pkgPrice = $this->parseNumber($request->input('package_price', 0));
+            $pkgQty = max(1, (int) $request->input('package_qty', 1));
+            $discount = $this->parseNumber($request->input('discount', 0));
 
             $extraPackages = $request->input('extra_packages', []);
             if (is_string($extraPackages)) {
@@ -153,66 +204,96 @@ class InvoiceController extends Controller
                 $addons = json_decode($addons, true) ?: [];
             }
 
-            // Subtotal package
             $subtotalPackage = $pkgPrice * $pkgQty;
             $totalDiscount = $discount;
-            foreach ($extraPackages as $extra) {
-                $p = (float) $this->parseNumber($extra['price'] ?? 0);
-                $d = (float) $this->parseNumber($extra['discount'] ?? 0);
-                $subtotalPackage += $p;
-                $totalDiscount += $d;
+            foreach ($extraPackages as $ep) {
+                $epQty = max(1, (int) ($ep['qty'] ?? 1));
+                $epPrice = $this->parseNumber($ep['price'] ?? 0);
+                $epDisc = $this->parseNumber($ep['discount'] ?? 0);
+                $subtotalPackage += ($epPrice * $epQty);
+                $totalDiscount += $epDisc;
             }
 
-            // Total addons
             $totalAddon = 0;
-            foreach ($addons as $addon) {
-                $qty = (int) ($addon['qty'] ?? 1);
-                if ($qty < 1) $qty = 1;
-                $price = (float) $this->parseNumber($addon['price'] ?? 0);
-                $totalAddon += ($qty * $price);
+            foreach ($addons as $ad) {
+                $adQty = max(1, (int) ($ad['qty'] ?? 1));
+                $adPrice = $this->parseNumber($ad['price'] ?? 0);
+                $totalAddon += ($adPrice * $adQty);
             }
 
-            // Grand Total
-            $grandTotal = $subtotalPackage + $totalAddon - $totalDiscount;
+            $grandTotal = max(0, $subtotalPackage + $totalAddon - $totalDiscount);
+            $bookingId = $request->input('booking_id') ?: ($existing ? $existing->booking_id : null);
 
-            // DP and remaining balance
-            $dp1 = (float) $this->parseNumber($request->input('dp1_amount', 0));
-            $dp2 = (float) $this->parseNumber($request->input('dp2_amount', 0));
-            $totalDp = $dp1 + $dp2;
-            if ($request->has('total_dp') && $request->input('total_dp') !== null && $request->input('total_dp') !== '') {
-                $totalDp = (float) $this->parseNumber($request->input('total_dp'));
+            // BUG-01: Never overwrite existing payments / booking paid_amount on invoice save!
+            // Read current payments from Payment table if booking or existing invoice already has Payment records.
+            $canModifyPayments = $actor->isOwner() || $actor->isFinance();
+            $paymentsQuery = Payment::where('user_id', $user->id);
+            if ($bookingId) {
+                $paymentsQuery->where(function ($q) use ($bookingId, $id) {
+                    $q->where('booking_id', $bookingId)->orWhere('invoice_id', $id);
+                });
+            } else {
+                $paymentsQuery->where('invoice_id', $id);
             }
+            $existingPayments = $paymentsQuery->orderBy('payment_date', 'asc')->get();
+
+            $dp1 = 0;
+            $dp2 = 0;
+            $totalDp = 0;
+            $paymentsArr = [];
+
+            if ($existingPayments->isNotEmpty()) {
+                $totalDp = (float) $existingPayments->sum('amount');
+                foreach ($existingPayments as $idx => $p) {
+                    if ($idx === 0) $dp1 += (float) $p->amount;
+                    else $dp2 += (float) $p->amount;
+                    $paymentsArr[] = [
+                        'id' => $p->id,
+                        'amount' => (float) $p->amount,
+                        'date' => $p->payment_date ? Carbon::parse($p->payment_date)->format('Y-m-d') : now('Asia/Jakarta')->format('Y-m-d'),
+                        'method' => $p->method ?: 'Transfer Bank',
+                        'note' => $p->note ?: 'Pembayaran',
+                        'recorded_by' => $p->recorded_by ?: 'System',
+                    ];
+                }
+            } elseif ($existing) {
+                $paymentsArr = is_array($existing->payments) ? $existing->payments : [];
+                $totalDp = (float) ($existing->total_dp ?? 0);
+                $dp1 = (float) ($existing->dp1_amount ?? 0);
+                $dp2 = (float) ($existing->dp2_amount ?? 0);
+            } elseif ($canModifyPayments) {
+                $reqPayments = $request->input('payments', []);
+                if (is_string($reqPayments)) {
+                    $reqPayments = json_decode($reqPayments, true) ?: [];
+                }
+                if (!empty($reqPayments)) {
+                    foreach ($reqPayments as $idx => $rp) {
+                        $amt = (float) $this->parseNumber($rp['amount'] ?? 0);
+                        if ($amt > 0) {
+                            $totalDp += $amt;
+                            if ($idx === 0) $dp1 += $amt;
+                            else $dp2 += $amt;
+                            $paymentsArr[] = $rp;
+                        }
+                    }
+                } else {
+                    $dp1 = (float) $this->parseNumber($request->input('dp1_amount', 0));
+                    $dp2 = (float) $this->parseNumber($request->input('dp2_amount', 0));
+                    $totalDp = (float) $this->parseNumber($request->input('total_dp', $dp1 + $dp2));
+                    if ($totalDp > 0) {
+                        $paymentsArr[] = [
+                            'id' => Str::uuid()->toString(),
+                            'amount' => $totalDp,
+                            'date' => $this->parseDate($request->input('invoice_date')) ?: Carbon::now('Asia/Jakarta')->toDateString(),
+                            'method' => 'Transfer Bank',
+                            'note' => $request->input('termin_label', 'Pembayaran Awal / DP'),
+                            'recorded_by' => $actor->name,
+                        ];
+                    }
+                }
+            }
+
             $remaining = max(0, $grandTotal - $totalDp);
-            if ($request->has('remaining_balance') && $request->input('remaining_balance') !== null && $request->input('remaining_balance') !== '') {
-                $remaining = (float) $this->parseNumber($request->input('remaining_balance'));
-            }
-
-            $existing = Invoice::find($id);
-            $payments = $request->has('payments') ? $request->input('payments') : ($existing ? $existing->payments : []);
-            if (is_string($payments)) {
-                $payments = json_decode($payments, true) ?: [];
-            }
-
-            if (!empty($payments)) {
-                $paidFromPayments = 0;
-                foreach ($payments as $p) {
-                    $paidFromPayments += (float) $this->parseNumber($p['amount'] ?? 0);
-                }
-                if ($paidFromPayments > 0) {
-                    $totalDp = $paidFromPayments;
-                    $remaining = max(0, $grandTotal - $totalDp);
-                }
-            } elseif ($totalDp > 0) {
-                $payments = [
-                    [
-                        'id' => (string) Str::uuid(),
-                        'amount' => $totalDp,
-                        'date' => $this->parseDate($request->input('invoice_date')) ?: Carbon::now()->toDateString(),
-                        'note' => $request->input('termin_label', 'Uang Muka / DP 1'),
-                    ]
-                ];
-            }
-
             $paymentStatus = 'Belum Dibayar';
             if ($remaining <= 0 && $grandTotal > 0) {
                 $paymentStatus = 'Lunas';
@@ -220,20 +301,40 @@ class InvoiceController extends Controller
                 $paymentStatus = 'Terbayar Sebagian';
             }
 
+            $parsedInvDate = $this->parseDate($request->input('invoice_date')) ?: Carbon::now('Asia/Jakarta')->toDateString();
+
+            // BUG-02 & BUG-10: Update keeps existing invoice_number; new invoice generates locked sequential number from invoice_date
+            if ($existing) {
+                $invoiceNumber = $existing->invoice_number;
+            } else {
+                $requestedNum = trim((string) $request->input('invoice_number', ''));
+                $collision = $requestedNum !== '' && Invoice::where('user_id', $user->id)->where('invoice_number', $requestedNum)->exists();
+                if ($requestedNum === '' || $collision) {
+                    $invoiceNumber = $this->generateInvoiceNumberLocked($user->id, $parsedInvDate, $user->invoice_format);
+                } else {
+                    $invoiceNumber = $requestedNum;
+                }
+            }
+
+            $termsInput = $request->input('terms_and_conditions');
+            if (is_string($termsInput)) {
+                $termsInput = json_decode($termsInput, true) ?: [$termsInput];
+            }
+
             $data = [
                 'id' => $id,
                 'user_id' => $user->id,
-                'booking_id' => $request->input('booking_id'),
-                'invoice_number' => $request->input('invoice_number', 'INV-' . date('Ym') . '-001'),
-                'invoice_date' => $this->parseDate($request->input('invoice_date')),
-                'vendor_name' => $request->input('vendor_name', $user->business_name ?? $user->name),
-                'vendor_address' => $request->input('vendor_address'),
-                'client_name' => $request->input('client_name'),
-                'client_wa' => $request->input('client_wa'),
-                'client_address' => $request->input('client_address'),
+                'booking_id' => $bookingId,
+                'invoice_number' => $invoiceNumber,
+                'invoice_date' => $parsedInvDate,
+                'vendor_name' => strip_tags((string) $request->input('vendor_name', $user->business_name ?? $user->name)),
+                'vendor_address' => strip_tags((string) $request->input('vendor_address', $user->vendor_address ?? '')),
+                'client_name' => strip_tags((string) $request->input('client_name', '')),
+                'client_wa' => StudioHelper::normalizePhone($request->input('client_wa', '')),
+                'client_address' => strip_tags((string) $request->input('client_address', '')),
                 'event_date' => $this->parseDate($request->input('event_date')),
-                'termin_label' => $request->input('termin_label', 'Uang Muka / DP 1'),
-                'package_name' => $request->input('package_name'),
+                'termin_label' => strip_tags((string) $request->input('termin_label', 'Uang Muka / DP 1')),
+                'package_name' => strip_tags((string) $request->input('package_name', '')),
                 'package_price' => $pkgPrice,
                 'package_qty' => $pkgQty,
                 'discount' => $discount,
@@ -247,125 +348,129 @@ class InvoiceController extends Controller
                 'dp2_amount' => $dp2,
                 'total_dp' => $totalDp,
                 'remaining_balance' => $remaining,
-                'payments' => $payments,
+                'payments' => $paymentsArr,
                 'payment_status' => $paymentStatus,
                 'due_date' => $this->parseDate($request->input('due_date')),
-                'bank_name' => $request->input('bank_name', 'BCA'),
-                'bank_account_number' => $request->input('bank_account_number'),
-                'bank_account_name' => $request->input('bank_account_name'),
-                'terms_and_conditions' => $request->input('terms_and_conditions'),
+                'bank_name' => strip_tags((string) $request->input('bank_name', $user->bank_name ?: 'BCA')),
+                'bank_account_number' => strip_tags((string) $request->input('bank_account_number', $user->bank_account_number ?: '')),
+                'bank_account_name' => strip_tags((string) $request->input('bank_account_name', $user->bank_account_name ?: '')),
+                'terms_and_conditions' => $termsInput,
                 'theme' => $request->input('theme', 'theme-minimalist'),
                 'status' => 'saved',
             ];
 
-            $invoice = Invoice::updateOrCreate(
-                ['id' => $id],
-                $data
-            );
+            $invoice = Invoice::updateOrCreate(['id' => $id], $data);
 
-            // Sync with Booking if connected
-            if (!empty($data['booking_id'])) {
-                $booking = Booking::where('user_id', $user->id)->find($data['booking_id']);
-                if ($booking) {
-                    $booking->paid_amount = $totalDp;
-                    if ($totalDp >= $grandTotal && $grandTotal > 0) {
-                        $booking->payment_status = 'Lunas';
-                    } elseif ($dp2 > 0) {
-                        $booking->payment_status = 'DP 2';
-                    } elseif ($dp1 > 0) {
-                        $booking->payment_status = 'DP 1';
-                    } else {
-                        if (empty($booking->payment_status)) {
-                            $booking->payment_status = 'DP 1';
-                        }
-                    }
-                    if (empty($booking->payment_status)) {
-                        $booking->payment_status = 'DP 1';
-                    }
-                    if (empty($booking->production_status)) {
-                        $booking->production_status = 'Pre-Event';
-                    }
-                    $booking->save();
+            // Only seed initial Payment rows when creating a brand new invoice that has initial payments and no prior Payment rows
+            if (!$existing && $canModifyPayments && $existingPayments->isEmpty() && $totalDp > 0) {
+                Payment::create([
+                    'user_id' => $user->id,
+                    'booking_id' => $bookingId,
+                    'invoice_id' => $invoice->id,
+                    'amount' => $totalDp,
+                    'payment_date' => $parsedInvDate,
+                    'method' => 'Transfer Bank',
+                    'note' => $data['termin_label'] ?: 'Pembayaran Awal',
+                    'recorded_by' => $actor->name,
+                ]);
+                if ($bookingId) {
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $bookingId);
                 }
             }
 
-            // Log system activity if class exists
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $user->id,
-                    'type' => 'invoice_created',
-                    'description' => "Menyimpan invoice {$invoice->invoice_number} untuk klien " . ($invoice->client_name ?: '-'),
-                ]);
-            }
+            StudioHelper::logActivity(
+                $user->id,
+                $existing ? 'invoice_updated' : 'invoice_created',
+                $existing ? 'Invoice Diperbarui' : 'Invoice Baru Dibuat',
+                ($existing ? 'Memperbarui' : 'Menyimpan') . " invoice {$invoice->invoice_number} untuk klien " . ($invoice->client_name ?: '-'),
+                'fa-solid fa-file-invoice-dollar',
+                'blue',
+                'Invoice',
+                (string) $invoice->id,
+                $actor->name
+            );
 
             $count = Invoice::where('user_id', $user->id)->count();
+            $invoice = $this->hydrateInvoicePaymentState($invoice);
 
             return response()->json([
                 'success' => true,
+                'id' => $invoice->id,
+                'invoice_number' => $invoice->invoice_number,
                 'invoice' => $invoice,
-                'saved_count' => $count
+                'saved_count' => $count,
+                'next_number' => $this->generateInvoiceNumberLocked($user->id, $parsedInvDate, $user->invoice_format),
             ]);
         } catch (\Throwable $e) {
-            Log::error('addInvoice error: ' . $e->getMessage());
+            Log::error('saveInvoice error: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
 
-    // Mark invoice as paid
     public function markPaid($id)
     {
         $this->ensureSchemaReady();
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
-
-            $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
-            if (!$invoice) return response()->json(['error' => 'Not found'], 404);
-
-            $prevTotalDp = (float) $invoice->total_dp;
-            $grandTotal = (float) $invoice->grand_total;
-            $unpaid = max(0, $grandTotal - $prevTotalDp);
-
-            $payments = $invoice->payments ?: [];
-            if ($unpaid > 0) {
-                $payments[] = [
-                    'id' => (string) Str::uuid(),
-                    'amount' => $unpaid,
-                    'date' => Carbon::now()->toDateString(),
-                    'note' => 'Pelunasan',
-                ];
+            if (!$user || !$actor || $actor->isAdminCs() || $actor->isProduction()) {
+                return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat melunasi invoice.'], 403);
             }
 
-            $invoice->payments = $payments;
-            $invoice->total_dp = $grandTotal;
-            $invoice->remaining_balance = 0;
-            $invoice->payment_status = 'Lunas';
-            $invoice->save();
+            $invoice = Invoice::where('user_id', $user->id)
+                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
+                ->first();
+            if (!$invoice) {
+                return response()->json(['error' => 'Not found'], 404);
+            }
 
-            if (!empty($invoice->booking_id)) {
-                $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
-                if ($booking) {
-                    $booking->paid_amount = $grandTotal;
-                    $booking->payment_status = 'Lunas';
-                    if (empty($booking->production_status)) {
-                        $booking->production_status = 'Pre-Event';
-                    }
-                    $booking->save();
+            DB::transaction(function () use ($user, $actor, $invoice) {
+                $hydrated = $this->hydrateInvoicePaymentState($invoice);
+                $grandTotal = (float) ($invoice->grand_total ?? 0);
+                $alreadyPaid = (float) ($hydrated->total_dp ?? 0);
+                $remaining = max(0, $grandTotal - $alreadyPaid);
+
+                if ($remaining > 0 || $alreadyPaid <= 0) {
+                    Payment::create([
+                        'user_id' => $user->id,
+                        'booking_id' => $invoice->booking_id,
+                        'invoice_id' => $invoice->id,
+                        'amount' => $remaining > 0 ? $remaining : $grandTotal,
+                        'payment_date' => Carbon::now('Asia/Jakarta')->toDateString(),
+                        'method' => 'Transfer Bank',
+                        'note' => 'Pelunasan Invoice',
+                        'recorded_by' => $actor->name,
+                    ]);
                 }
-            }
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $user->id,
-                    'type' => 'invoice_paid',
-                    'description' => "Invoice {$invoice->invoice_number} ditandai lunas",
-                ]);
-            }
+                if ($invoice->booking_id) {
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                }
 
+                $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
+                $invoice->total_dp = $updated->total_dp;
+                $invoice->remaining_balance = $updated->remaining_balance;
+                $invoice->payment_status = $updated->payment_status;
+                $invoice->payments = $updated->payments;
+                $invoice->save();
+            });
+
+            StudioHelper::logActivity(
+                $user->id,
+                'invoice_paid',
+                'Invoice Dilunasi',
+                "Invoice {$invoice->invoice_number} ditandai lunas oleh {$actor->name}",
+                'fa-solid fa-check-double',
+                'green',
+                'Invoice',
+                (string) $invoice->id,
+                $actor->name
+            );
+
+            $invoice = $this->hydrateInvoicePaymentState($invoice->fresh());
             return response()->json([
                 'success' => true,
-                'message' => 'Invoice ditandai lunas',
-                'invoice' => $invoice
+                'invoice' => $invoice,
             ]);
         } catch (\Throwable $e) {
             Log::error('markPaid error: ' . $e->getMessage());
@@ -373,128 +478,68 @@ class InvoiceController extends Controller
         }
     }
 
-    // Revert marked paid status to previous status
     public function revertPaid(Request $request, $id)
     {
         $this->ensureSchemaReady();
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user || !$actor || $actor->isAdminCs() || $actor->isProduction()) {
+                return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat mengubah status pelunasan.'], 403);
+            }
 
-            $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+            $invoice = Invoice::where('user_id', $user->id)
+                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
+                ->first();
             if (!$invoice) {
-                $invoice = Invoice::where('user_id', $user->id)->where('invoice_number', $id)->first();
-            }
-            if (!$invoice) return response()->json(['error' => 'Not found'], 404);
-
-            $targetStatus = $request->input('target_status', 'auto');
-
-            $payments = $invoice->payments ?: [];
-            if (is_string($payments)) {
-                $payments = json_decode($payments, true) ?: [];
+                return response()->json(['error' => 'Not found'], 404);
             }
 
-            // Remove the pelunasan payment record (note: 'Pelunasan')
-            for ($i = count($payments) - 1; $i >= 0; $i--) {
-                $note = trim($payments[$i]['note'] ?? '');
-                if (stripos($note, 'Pelunasan') !== false) {
-                    array_splice($payments, $i, 1);
-                    break;
-                }
-            }
-
-            // If target status is specifically 'Belum Dibayar', clear all payments
-            if ($targetStatus === 'Belum Dibayar') {
-                $payments = [];
-                $totalPaid = 0;
-                $newStatus = 'Belum Dibayar';
-                $bookingStatus = 'Belum DP';
-            } else {
-                $totalPaid = 0;
-                foreach ($payments as $p) {
-                    $totalPaid += (float) $this->parseNumber($p['amount'] ?? 0);
+            DB::transaction(function () use ($user, $invoice) {
+                // Remove last pelunasan / last payment row
+                $lastPayment = Payment::where('user_id', $user->id)
+                    ->where(function ($q) use ($invoice) {
+                        $q->where('invoice_id', $invoice->id);
+                        if ($invoice->booking_id) {
+                            $q->orWhere('booking_id', $invoice->booking_id);
+                        }
+                    })
+                    ->orderByDesc('id')
+                    ->first();
+                if ($lastPayment) {
+                    $lastPayment->delete();
                 }
 
-                // If no remaining payments in array, check dp1_amount and dp2_amount from invoice
-                if ($totalPaid <= 0 && (float) $invoice->dp1_amount > 0 && $targetStatus !== 'Belum Dibayar') {
-                    $totalPaid = (float) $invoice->dp1_amount + (float) $invoice->dp2_amount;
-                    if ($totalPaid > 0) {
-                        $payments = [
-                            [
-                                'id' => (string) Str::uuid(),
-                                'amount' => $totalPaid,
-                                'date' => $invoice->invoice_date ?: Carbon::now()->toDateString(),
-                                'note' => $invoice->termin_label ?: 'Uang Muka / DP 1',
-                            ]
-                        ];
-                    }
+                if ($invoice->booking_id) {
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
                 }
 
-                if ($targetStatus === 'Terbayar Sebagian') {
-                    $newStatus = 'Terbayar Sebagian';
-                    if ($totalPaid <= 0) {
-                        $totalPaid = (float) $invoice->dp1_amount > 0 ? (float) $invoice->dp1_amount : round((float) $invoice->grand_total * 0.3);
-                        $payments = [
-                            [
-                                'id' => (string) Str::uuid(),
-                                'amount' => $totalPaid,
-                                'date' => $invoice->invoice_date ?: Carbon::now()->toDateString(),
-                                'note' => 'Uang Muka / DP 1',
-                            ]
-                        ];
-                    }
-                    $bookingStatus = count($payments) >= 2 ? 'Termin ' . count($payments) : 'DP 1';
-                } else {
-                    // Auto
-                    if ($totalPaid > 0 && $totalPaid < (float) $invoice->grand_total) {
-                        $newStatus = 'Terbayar Sebagian';
-                        $bookingStatus = count($payments) >= 2 ? 'Termin ' . count($payments) : 'DP 1';
-                    } else if ($totalPaid <= 0) {
-                        $newStatus = 'Belum Dibayar';
-                        $bookingStatus = 'Belum DP';
-                    } else {
-                        // In case totalPaid equaled grandTotal before
-                        $totalPaid = (float) $invoice->dp1_amount > 0 ? (float) $invoice->dp1_amount : 0;
-                        $newStatus = $totalPaid > 0 ? 'Terbayar Sebagian' : 'Belum Dibayar';
-                        $bookingStatus = $totalPaid > 0 ? 'DP 1' : 'Belum DP';
-                    }
-                }
-            }
+                $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
+                $invoice->total_dp = $updated->total_dp;
+                $invoice->remaining_balance = $updated->remaining_balance;
+                $invoice->payment_status = $updated->payment_status;
+                $invoice->payments = $updated->payments;
+                $invoice->save();
+            });
 
-            $grandTotal = (float) $invoice->grand_total;
-            $remaining = max(0, $grandTotal - $totalPaid);
+            $invoice = $this->hydrateInvoicePaymentState($invoice->fresh());
+            $newStatus = $invoice->payment_status ?: 'Belum Dibayar';
 
-            $invoice->payments = array_values($payments);
-            $invoice->total_dp = $totalPaid;
-            $invoice->remaining_balance = $remaining;
-            $invoice->payment_status = $newStatus;
-            $invoice->save();
-
-            if (!empty($invoice->booking_id)) {
-                $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
-                if ($booking) {
-                    $booking->paid_amount = $totalPaid;
-                    $booking->payment_status = !empty($bookingStatus) ? $bookingStatus : 'DP 1';
-                    if (empty($booking->production_status)) {
-                        $booking->production_status = 'Pre-Event';
-                    }
-                    $booking->save();
-                }
-            }
-
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $user->id,
-                    'type' => 'invoice_status_reverted',
-                    'description' => "Status invoice {$invoice->invoice_number} dikembalikan menjadi {$newStatus}",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $user->id,
+                'invoice_reverted',
+                'Status Invoice Dikembalikan',
+                "Status invoice {$invoice->invoice_number} dikembalikan menjadi {$newStatus}",
+                'fa-solid fa-rotate-left',
+                'orange',
+                'Invoice',
+                (string) $invoice->id,
+                $actor->name
+            );
 
             return response()->json([
                 'success' => true,
-                'message' => "Status invoice berhasil dikembalikan menjadi {$newStatus}",
                 'invoice' => $invoice,
-                'new_status' => $newStatus
             ]);
         } catch (\Throwable $e) {
             Log::error('revertPaid error: ' . $e->getMessage());
@@ -502,92 +547,72 @@ class InvoiceController extends Controller
         }
     }
 
-    // Record payment
     public function recordPayment(Request $request, $id)
     {
         $this->ensureSchemaReady();
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
-
-            $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
-            if (!$invoice) {
-                $invoice = Invoice::where('user_id', $user->id)->where('invoice_number', $id)->first();
+            if (!$user || !$actor || $actor->isAdminCs() || $actor->isProduction()) {
+                return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat mencatat pembayaran.'], 403);
             }
-            if (!$invoice) return response()->json(['error' => 'Not found'], 404);
+
+            $invoice = Invoice::where('user_id', $user->id)
+                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
+                ->first();
+            if (!$invoice) {
+                return response()->json(['error' => 'Not found'], 404);
+            }
 
             $amount = (float) $this->parseNumber($request->input('amount', 0));
             if ($amount <= 0) {
-                return response()->json(['success' => false, 'error' => 'Nominal harus lebih dari 0'], 422);
+                return response()->json(['success' => false, 'error' => 'Nominal pembayaran harus lebih dari Rp 0.'], 422);
             }
 
-            $date = $request->input('date') ? $this->parseDate($request->input('date')) : Carbon::now()->toDateString();
-            $note = $request->input('note', '');
+            $date = $this->parseDate($request->input('date')) ?: Carbon::now('Asia/Jakarta')->toDateString();
+            $method = strip_tags((string) $request->input('method', 'Transfer Bank'));
+            $note = strip_tags((string) $request->input('note', 'Pembayaran Termin'));
 
-            $payments = $invoice->payments ?: [];
-            if (is_string($payments)) {
-                $payments = json_decode($payments, true) ?: [];
-            }
-            $newPayment = [
-                'id' => (string) Str::uuid(),
-                'amount' => $amount,
-                'date' => $date ?: Carbon::now()->toDateString(),
-                'note' => $note,
-            ];
-            $payments[] = $newPayment;
-
-            $totalPaid = 0;
-            foreach ($payments as $p) {
-                $totalPaid += (float) ($p['amount'] ?? 0);
-            }
-
-            $grandTotal = (float) $invoice->grand_total;
-            $remaining = max(0, $grandTotal - $totalPaid);
-
-            $invoice->payments = $payments;
-            $invoice->total_dp = $totalPaid;
-            $invoice->remaining_balance = $remaining;
-
-            $bookingStatus = 'DP 1';
-            if ($remaining <= 0 && $grandTotal > 0) {
-                $invoice->payment_status = 'Lunas';
-                $bookingStatus = 'Lunas';
-            } else {
-                $invoice->payment_status = 'Terbayar Sebagian';
-                $paymentCount = count($payments);
-                if ($paymentCount >= 2) {
-                    $bookingStatus = 'Termin ' . $paymentCount;
-                } else {
-                    $bookingStatus = 'DP 1';
-                }
-            }
-            $invoice->save();
-
-            if (!empty($invoice->booking_id)) {
-                $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
-                if ($booking) {
-                    $booking->paid_amount = $totalPaid;
-                    $booking->payment_status = !empty($bookingStatus) ? $bookingStatus : 'DP 1';
-                    if (empty($booking->production_status)) {
-                        $booking->production_status = 'Pre-Event';
-                    }
-                    $booking->save();
-                }
-            }
-
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
+            DB::transaction(function () use ($user, $actor, $invoice, $amount, $date, $method, $note) {
+                Payment::create([
                     'user_id' => $user->id,
-                    'type' => 'invoice_payment_added',
-                    'description' => "Mencatat pembayaran Rp " . number_format($amount, 0, ',', '.') . " untuk invoice {$invoice->invoice_number}",
+                    'booking_id' => $invoice->booking_id,
+                    'invoice_id' => $invoice->id,
+                    'amount' => $amount,
+                    'payment_date' => $date,
+                    'method' => $method,
+                    'note' => $note,
+                    'recorded_by' => $actor->name,
                 ]);
-            }
 
+                if ($invoice->booking_id) {
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                }
+
+                $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
+                $invoice->total_dp = $updated->total_dp;
+                $invoice->remaining_balance = $updated->remaining_balance;
+                $invoice->payment_status = $updated->payment_status;
+                $invoice->payments = $updated->payments;
+                $invoice->save();
+            });
+
+            StudioHelper::logActivity(
+                $user->id,
+                'invoice_payment_added',
+                'Pembayaran Invoice Dicatat',
+                "Mencatat pembayaran Rp " . number_format($amount, 0, ',', '.') . " untuk invoice {$invoice->invoice_number}",
+                'fa-solid fa-money-bill-wave',
+                'green',
+                'Invoice',
+                (string) $invoice->id,
+                $actor->name
+            );
+
+            $invoice = $this->hydrateInvoicePaymentState($invoice->fresh());
             return response()->json([
                 'success' => true,
-                'message' => "Pembayaran tercatat dan status Booking diperbarui menjadi {$bookingStatus}.",
-                'booking_status' => $bookingStatus,
-                'invoice' => $invoice
+                'invoice' => $invoice,
             ]);
         } catch (\Throwable $e) {
             Log::error('recordPayment error: ' . $e->getMessage());
@@ -595,76 +620,60 @@ class InvoiceController extends Controller
         }
     }
 
-    // Delete payment
     public function deletePayment($id, $paymentId)
     {
         $this->ensureSchemaReady();
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user || !$actor || $actor->isAdminCs() || $actor->isProduction()) {
+                return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat menghapus pembayaran.'], 403);
+            }
 
-            $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+            $invoice = Invoice::where('user_id', $user->id)
+                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
+                ->first();
             if (!$invoice) {
-                $invoice = Invoice::where('user_id', $user->id)->where('invoice_number', $id)->first();
+                return response()->json(['error' => 'Not found'], 404);
             }
-            if (!$invoice) return response()->json(['error' => 'Not found'], 404);
 
-            $payments = $invoice->payments ?: [];
-            if (is_string($payments)) {
-                $payments = json_decode($payments, true) ?: [];
-            }
-            $filtered = [];
-            $removed = false;
-            foreach ($payments as $idx => $p) {
-                $pid = (string) ($p['id'] ?? '');
-                if (!$removed && ($pid === (string) $paymentId || (string) $idx === (string) $paymentId)) {
-                    $removed = true;
-                    continue;
+            DB::transaction(function () use ($user, $invoice, $paymentId) {
+                if (is_numeric($paymentId)) {
+                    Payment::where('user_id', $user->id)->where('id', (int) $paymentId)->delete();
+                } else {
+                    $payments = is_array($invoice->payments) ? $invoice->payments : [];
+                    $filtered = array_values(array_filter($payments, fn ($p) => ($p['id'] ?? null) !== $paymentId));
+                    $invoice->payments = $filtered;
+                    $invoice->save();
                 }
-                $filtered[] = $p;
-            }
-            $filtered = array_values($filtered);
 
-            $totalPaid = 0;
-            foreach ($filtered as $p) {
-                $totalPaid += (float) ($p['amount'] ?? 0);
-            }
-
-            $grandTotal = (float) $invoice->grand_total;
-            $remaining = max(0, $grandTotal - $totalPaid);
-
-            $invoice->payments = $filtered;
-            $invoice->total_dp = $totalPaid;
-            $invoice->remaining_balance = $remaining;
-
-            if ($totalPaid <= 0) {
-                $invoice->payment_status = 'Belum Dibayar';
-                $bookingStatus = 'Belum DP';
-            } elseif ($remaining <= 0 && $grandTotal > 0) {
-                $invoice->payment_status = 'Lunas';
-                $bookingStatus = 'Lunas';
-            } else {
-                $invoice->payment_status = 'Terbayar Sebagian';
-                $bookingStatus = count($filtered) >= 2 ? 'Termin ' . count($filtered) : 'DP 1';
-            }
-            $invoice->save();
-
-            if (!empty($invoice->booking_id)) {
-                $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
-                if ($booking) {
-                    $booking->paid_amount = $totalPaid;
-                    $booking->payment_status = !empty($bookingStatus) ? $bookingStatus : 'DP 1';
-                    if (empty($booking->production_status)) {
-                        $booking->production_status = 'Pre-Event';
-                    }
-                    $booking->save();
+                if ($invoice->booking_id) {
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
                 }
-            }
+
+                $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
+                $invoice->total_dp = $updated->total_dp;
+                $invoice->remaining_balance = $updated->remaining_balance;
+                $invoice->payment_status = $updated->payment_status;
+                $invoice->payments = $updated->payments;
+                $invoice->save();
+            });
+
+            StudioHelper::logActivity(
+                $user->id,
+                'invoice_payment_deleted',
+                'Riwayat Pembayaran Dihapus',
+                "Menghapus riwayat pembayaran pada invoice {$invoice->invoice_number}",
+                'fa-solid fa-trash',
+                'red',
+                'Invoice',
+                (string) $invoice->id,
+                $actor->name
+            );
 
             return response()->json([
                 'success' => true,
-                'message' => 'Pembayaran dihapus',
-                'invoice' => $invoice
+                'invoice' => $this->hydrateInvoicePaymentState($invoice->fresh()),
             ]);
         } catch (\Throwable $e) {
             Log::error('deletePayment error: ' . $e->getMessage());
@@ -672,185 +681,134 @@ class InvoiceController extends Controller
         }
     }
 
-    // Public view for /inv/{id}
+    /**
+     * SEC-05 & BUG-08: Public invoice page reads live synced payment totals dynamically.
+     */
     public function showPublic($id)
     {
-        $invoice = Invoice::where('id', $id)->first();
+        $invoice = Invoice::where('public_token', $id)->first();
         if (!$invoice) {
-            $invoice = Invoice::where('invoice_number', $id)->first();
+            $invoice = Invoice::where('id', $id)->orWhere('invoice_number', $id)->first();
         }
         if (!$invoice) {
             abort(404, 'Invoice tidak ditemukan');
         }
 
+        $invoice = $this->hydrateInvoicePaymentState($invoice);
         $user = \App\Models\User::find($invoice->user_id);
 
         return view('invoice-public', compact('invoice', 'user'));
     }
 
-    // Export CSV
     public function exportCsv()
     {
         $user = $this->getUser();
-        if (!$user) return response()->json(['error' => 'Unauthorized'], 401);
+        if (!$user) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
 
         $invoices = Invoice::where('user_id', $user->id)->orderBy('created_at', 'desc')->get();
-
-        $filename = "invoices-" . date('Ymd-His') . ".csv";
-        $headers = [
-            "Content-type" => "text/csv; charset=UTF-8",
-            "Content-Disposition" => "attachment; filename=$filename",
-            "Pragma" => "no-cache",
-            "Cache-Control" => "must-revalidate, post-check=0, pre-check=0",
-            "Expires" => "0"
-        ];
-
         $columns = ['No Invoice', 'Klien', 'WhatsApp', 'Tanggal Acara', 'Grand Total', 'Terbayar', 'Status', 'Dibuat'];
 
-        $callback = function() use ($invoices, $columns) {
-            $file = fopen('php://output', 'w');
-            fputs($file, "\xEF\xBB\xBF"); // UTF-8 BOM
-            fputcsv($file, $columns);
+        $csv = "\xEF\xBB\xBF" . implode(',', $columns) . "\n";
+        foreach ($invoices as $inv) {
+            $inv = $this->hydrateInvoicePaymentState($inv);
+            $eventDateStr = $inv->event_date ? Carbon::parse($inv->event_date)->format('Y-m-d') : '-';
+            $createdStr = $inv->created_at ? Carbon::parse($inv->created_at)->timezone('Asia/Jakarta')->format('Y-m-d H:i') : '-';
+            $row = [
+                '"' . str_replace('"', '""', $inv->invoice_number) . '"',
+                '"' . str_replace('"', '""', $inv->client_name ?: '') . '"',
+                '"' . str_replace('"', '""', $inv->client_wa ?: '') . '"',
+                $eventDateStr,
+                (float) ($inv->grand_total ?? 0),
+                (float) ($inv->total_dp ?? 0),
+                '"' . str_replace('"', '""', $inv->payment_status ?: 'Belum Dibayar') . '"',
+                $createdStr,
+            ];
+            $csv .= implode(',', $row) . "\n";
+        }
 
-            foreach ($invoices as $inv) {
-                $grandTotal = round((float) ($inv->grand_total ?? 0));
-                $totalPaid = round((float) ($inv->total_dp ?? 0));
-                $rem = round((float) ($inv->remaining_balance ?? 0));
-                
-                $status = $inv->payment_status ?: 'Belum Dibayar';
-                if ($rem <= 0 && $grandTotal > 0) {
-                    $status = 'Lunas';
-                } elseif ($totalPaid > 0 && $status !== 'Lunas') {
-                    $status = 'Terbayar Sebagian';
-                }
-
-                $eventDateStr = '';
-                if ($inv->event_date) {
-                    try {
-                        $eventDateStr = is_string($inv->event_date) ? Carbon::parse($inv->event_date)->format('d/m/Y') : $inv->event_date->format('d/m/Y');
-                    } catch (\Throwable $e) {
-                        $eventDateStr = (string) $inv->event_date;
-                    }
-                }
-
-                $createdStr = '';
-                if ($inv->created_at) {
-                    try {
-                        $createdStr = is_string($inv->created_at) ? Carbon::parse($inv->created_at)->format('m/d/Y') : $inv->created_at->format('m/d/Y');
-                    } catch (\Throwable $e) {
-                        $createdStr = date('m/d/Y');
-                    }
-                } else {
-                    $createdStr = date('m/d/Y');
-                }
-
-                fputcsv($file, [
-                    $inv->invoice_number,
-                    $inv->client_name ?: '',
-                    $inv->client_wa ?: '',
-                    $eventDateStr,
-                    $grandTotal,
-                    $totalPaid,
-                    $status,
-                    $createdStr
-                ]);
-            }
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="invoices-penapict-' . date('Y-m-d') . '.csv"',
+        ]);
     }
 
-    // Duplicate invoice
     public function duplicateInvoice($id)
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            }
 
             $source = Invoice::where('user_id', $user->id)->where('id', $id)->first();
             if (!$source) {
                 return response()->json(['success' => false, 'error' => 'Invoice sumber tidak ditemukan'], 404);
             }
 
-            // Generate next invoice number
-            $prefix = 'INV-' . date('Ym') . '-';
-            $invoices = Invoice::where('user_id', $user->id)
-                ->where('invoice_number', 'like', $prefix . '%')
-                ->pluck('invoice_number');
-
-            $maxSeq = 0;
-            foreach ($invoices as $num) {
-                $parts = explode('-', $num);
-                $last = end($parts);
-                if (is_numeric($last)) {
-                    $seq = (int) $last;
-                    if ($seq > $maxSeq) {
-                        $maxSeq = $seq;
-                    }
-                }
-            }
-            $nextSeq = $maxSeq + 1;
-            $newNumber = $prefix . sprintf('%03d', $nextSeq);
-
-            $newId = (string) Str::uuid();
-            $grandTotal = (float) $source->grand_total;
+            $today = Carbon::now('Asia/Jakarta')->toDateString();
+            $newNumber = $this->generateInvoiceNumberLocked($user->id, $today, $user->invoice_format);
+            $newId = Str::uuid()->toString();
 
             $newInvoice = Invoice::create([
                 'id' => $newId,
                 'user_id' => $user->id,
-                'booking_id' => $source->booking_id,
+                'booking_id' => null, // copy starts clean without overwriting another booking's payments
                 'invoice_number' => $newNumber,
-                'invoice_date' => Carbon::now()->toDateString(),
+                'invoice_date' => $today,
                 'vendor_name' => $source->vendor_name ?: ($user->business_name ?? $user->name),
                 'vendor_address' => $source->vendor_address,
                 'client_name' => $source->client_name,
                 'client_wa' => $source->client_wa,
                 'client_address' => $source->client_address,
                 'event_date' => $source->event_date,
-                'termin_label' => $source->termin_label ?: 'Uang Muka / DP 1',
+                'termin_label' => $source->termin_label,
                 'package_name' => $source->package_name,
                 'package_price' => $source->package_price,
-                'package_qty' => $source->package_qty ?: 1,
-                'discount' => $source->discount ?: 0,
+                'package_qty' => $source->package_qty,
+                'discount' => $source->discount,
                 'extra_packages' => $source->extra_packages ?: [],
                 'addons' => $source->addons ?: [],
                 'subtotal_package' => $source->subtotal_package,
-                'total_addon' => $source->total_addon ?: 0,
-                'total_discount' => $source->total_discount ?: 0,
-                'grand_total' => $grandTotal,
-                'dp1_amount' => $source->dp1_amount ?: 0,
-                'dp2_amount' => $source->dp2_amount ?: 0,
-                'total_dp' => $source->total_dp !== null ? $source->total_dp : 0,
-                'remaining_balance' => $source->remaining_balance !== null ? $source->remaining_balance : $grandTotal,
-                'payments' => $source->payments ?: [],
-                'payment_status' => $source->payment_status ?: 'Belum Dibayar',
+                'total_addon' => $source->total_addon,
+                'total_discount' => $source->total_discount,
+                'grand_total' => $source->grand_total,
+                'dp1_amount' => 0,
+                'dp2_amount' => 0,
+                'total_dp' => 0,
+                'remaining_balance' => $source->grand_total,
+                'payments' => [],
+                'payment_status' => 'Belum Dibayar',
                 'due_date' => $source->due_date,
-                'bank_name' => $source->bank_name ?: 'BCA',
-                'bank_account_number' => $source->bank_account_number,
-                'bank_account_name' => $source->bank_account_name,
+                'bank_name' => $source->bank_name ?: ($user->bank_name ?: 'BCA'),
+                'bank_account_number' => $source->bank_account_number ?: $user->bank_account_number,
+                'bank_account_name' => $source->bank_account_name ?: $user->bank_account_name,
                 'terms_and_conditions' => $source->terms_and_conditions,
                 'theme' => $source->theme ?: 'theme-minimalist',
                 'status' => 'saved',
             ]);
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $user->id,
-                    'type' => 'invoice_created',
-                    'description' => "Menduplikasi invoice {$source->invoice_number} menjadi {$newNumber}",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $user->id,
+                'invoice_duplicated',
+                'Salinan Invoice Dibuat',
+                "Menduplikasi invoice {$source->invoice_number} menjadi {$newNumber}",
+                'fa-regular fa-copy',
+                'blue',
+                'Invoice',
+                (string) $newInvoice->id,
+                auth()->user()?->name
+            );
 
             $count = Invoice::where('user_id', $user->id)->count();
 
             return response()->json([
                 'success' => true,
-                'message' => "Invoice diduplikat sebagai {$newNumber}",
                 'invoice_number' => $newNumber,
                 'invoice' => $newInvoice,
-                'saved_count' => $count
+                'saved_count' => $count,
             ]);
         } catch (\Throwable $e) {
             Log::error('duplicateInvoice error: ' . $e->getMessage());
@@ -858,32 +816,51 @@ class InvoiceController extends Controller
         }
     }
 
-    // Delete invoice
     public function deleteInvoice($id)
     {
         $user = $this->getUser();
-        if (!$user) return response()->json(['success' => false], 401);
+        if (!$user) {
+            return response()->json(['success' => false], 401);
+        }
 
-        Invoice::where('user_id', $user->id)->where('id', $id)->delete();
+        $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+        if (!$invoice) {
+            return response()->json(['success' => false, 'error' => 'Not found'], 404);
+        }
+
+        $invNo = $invoice->invoice_number;
+        $clientName = $invoice->client_name ?: '-';
+        $invoice->delete();
+
+        StudioHelper::markActivitySubjectDeleted($user->id, 'Invoice', (string) $id);
+        StudioHelper::logActivity(
+            $user->id,
+            'invoice_deleted',
+            'Invoice Dihapus',
+            "Menghapus invoice {$invNo} ({$clientName})",
+            'fa-regular fa-trash-can',
+            'red',
+            'Invoice',
+            (string) $id,
+            auth()->user()?->name
+        );
+
         $count = Invoice::where('user_id', $user->id)->count();
-
-        return response()->json([
-            'success' => true,
-            'saved_count' => $count
-        ]);
+        return response()->json(['success' => true, 'saved_count' => $count]);
     }
 
-    // Save vendor bank details to user profile
     public function saveBank(Request $request)
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['error' => 'Unauthorized'], 401);
+            }
 
-            $user->bank_name = $request->input('bank_name', 'BCA');
-            $user->bank_account_number = $request->input('bank_account_number');
-            $user->bank_account_name = $request->input('bank_account_name');
+            $user->bank_name = strip_tags((string) $request->input('bank_name', 'BCA'));
+            $user->bank_account_number = strip_tags((string) $request->input('bank_account_number', ''));
+            $user->bank_account_name = strip_tags((string) $request->input('bank_account_name', ''));
             $user->save();
 
             return response()->json(['success' => true]);
@@ -893,16 +870,16 @@ class InvoiceController extends Controller
         }
     }
 
-    // Save terms & conditions
     public function saveTerms(Request $request)
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['error' => 'Unauthorized'], 401);
+            }
 
-            $terms = $request->input('terms', []);
-            $user->default_terms = is_array($terms) ? implode("\n", $terms) : (string)$terms;
+            $user->default_terms = $request->input('terms');
             $user->save();
 
             return response()->json(['success' => true]);
@@ -912,83 +889,107 @@ class InvoiceController extends Controller
         }
     }
 
-    // Get settings
     public function getSettings()
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json([]);
+            $today = Carbon::now('Asia/Jakarta')->toDateString();
 
-            $count = 0;
-            try {
+            if ($user) {
                 $count = Invoice::where('user_id', $user->id)->count();
-            } catch (\Throwable $e) {}
+                $dpPct = (int) ($user->dp_percentage ?? 20);
+                $pelunasanDays = (int) ($user->pelunasan_days ?? 7);
+                $rescheduleMax = (int) ($user->reschedule_max ?? 1);
+                $rescheduleDays = (int) ($user->reschedule_days ?? 60);
+                $transportRule = $user->transport_rule ?: 'Biaya akomodasi & transport luar kota dibebankan ke klien sesuai kesepakatan.';
+
+                $defaultTerms = $user->default_terms;
+                if (empty($defaultTerms)) {
+                    $defaultTerms = [
+                        "Pembayaran DP minimal {$dpPct}% wajib ditransfer untuk mengunci tanggal acara.",
+                        "Pelunasan sisa tagihan maksimal dilakukan H-{$pelunasanDays} sebelum hari pelaksanaan.",
+                        "Reschedule jadwal maksimal {$rescheduleMax}x dengan konfirmasi paling lambat H-{$rescheduleDays} sebelum acara.",
+                        $transportRule,
+                    ];
+                }
+
+                return response()->json([
+                    'bank_name' => $user->bank_name ?: '',
+                    'bank_account_number' => $user->bank_account_number ?: '',
+                    'bank_account_name' => $user->bank_account_name ?: '',
+                    'default_terms' => $defaultTerms,
+                    'vendor_name' => $user->business_name ?: 'PENAPICT',
+                    'vendor_address' => $user->vendor_address ?: '',
+                    'invoice_format' => $user->invoice_format ?: 'INV-{YYYY}{MM}-{SEQ3}',
+                    'next_invoice_number' => $this->generateInvoiceNumberLocked($user->id, $today, $user->invoice_format),
+                    'dp_percentage' => $dpPct,
+                    'pelunasan_days' => $pelunasanDays,
+                    'reschedule_max' => $rescheduleMax,
+                    'reschedule_days' => $rescheduleDays,
+                    'transport_rule' => $transportRule,
+                    'saved_count' => $count,
+                ]);
+            }
 
             return response()->json([
-                'bank_name' => $user->bank_name ?: 'BCA',
-                'bank_account_number' => $user->bank_account_number ?: '0431063867',
-                'bank_account_name' => $user->bank_account_name ?: 'Umi Salamah',
-                'default_terms' => is_string($user->default_terms) ? explode("\n", $user->default_terms) : ($user->default_terms ?: []),
-                'business_name' => $user->business_name ?: $user->name,
-                'vendor_address' => $user->vendor_address ?: 'Kombas purwokerto',
-                'invoice_format' => $user->invoice_format ?: 'INV-{YYYY}{MM}-{SEQ3}',
-                'saved_count' => $count,
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('getSettings error: ' . $e->getMessage());
-            return response()->json([
-                'bank_name' => 'BCA',
-                'bank_account_number' => '0431063867',
-                'bank_account_name' => 'Umi Salamah',
+                'bank_name' => '',
+                'bank_account_number' => '',
+                'bank_account_name' => '',
                 'default_terms' => [],
-                'business_name' => 'CloseMateAI',
-                'vendor_address' => 'Kombas purwokerto',
+                'vendor_name' => 'PENAPICT',
+                'vendor_address' => '',
                 'invoice_format' => 'INV-{YYYY}{MM}-{SEQ3}',
+                'next_invoice_number' => 'INV-' . Carbon::now('Asia/Jakarta')->format('Ym') . '-001',
                 'saved_count' => 0,
             ]);
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
         }
     }
 
+    /**
+     * UI-07: Read packages from DB (StudioPackage + InvoicePackage) without seeding fake packages
+     */
     public function getPackages()
     {
         try {
             $this->ensureSchemaReady();
             $user = $this->getUser();
-            if (!$user) return response()->json([]);
-
-            if (!Schema::hasTable('invoice_packages')) {
+            if (!$user) {
                 return response()->json([]);
             }
 
-            $cacheKey = 'invoice_packages_seeded_' . $user->id;
-            $hasSeeded = Cache::has($cacheKey);
+            $studioPkgs = StudioPackage::where('user_id', $user->id)->orderBy('name')->get();
+            $invPkgs = InvoicePackage::where('user_id', $user->id)->orderBy('created_at', 'desc')->get();
 
-            $packages = InvoicePackage::where('user_id', $user->id)
-                ->orderBy('created_at', 'desc')
-                ->get();
+            $merged = [];
+            $seenNames = [];
 
-            if (!$hasSeeded && $packages->isEmpty()) {
-                $defaults = [
-                    ['name' => 'paket 111', 'price' => 9000, 'discount' => 0],
-                    ['name' => 'Penawaran QT-202610-236', 'price' => 9000, 'discount' => 0],
-                    ['name' => 'Silver Package', 'price' => 15000000, 'discount' => 0],
+            foreach ($invPkgs as $ip) {
+                $seenNames[strtolower($ip->name)] = true;
+                $merged[] = [
+                    'id' => $ip->id,
+                    'source' => 'invoice',
+                    'name' => $ip->name,
+                    'price' => (float) $ip->price,
+                    'discount' => (float) ($ip->discount ?? 0),
                 ];
-                foreach ($defaults as $def) {
-                    InvoicePackage::create([
-                        'user_id' => $user->id,
-                        'name' => $def['name'],
-                        'price' => $def['price'],
-                        'discount' => $def['discount'],
-                    ]);
-                }
-                Cache::forever($cacheKey, true);
-                $packages = InvoicePackage::where('user_id', $user->id)->orderBy('created_at', 'desc')->get();
-            } else if (!$hasSeeded && !$packages->isEmpty()) {
-                Cache::forever($cacheKey, true);
             }
 
-            return response()->json($packages);
+            foreach ($studioPkgs as $sp) {
+                if (!isset($seenNames[strtolower($sp->name)])) {
+                    $merged[] = [
+                        'id' => 'studio-' . $sp->id,
+                        'source' => 'studio',
+                        'name' => $sp->name,
+                        'price' => (float) $sp->price,
+                        'discount' => 0,
+                    ];
+                }
+            }
+
+            return response()->json($merged);
         } catch (\Throwable $e) {
             Log::error('getPackages error: ' . $e->getMessage());
             return response()->json([]);
@@ -1000,41 +1001,38 @@ class InvoiceController extends Controller
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false], 401);
+            }
 
-            $name = trim((string)$request->input('name', ''));
-            $pkg = null;
-            if (!empty($name)) {
-                $price = (float) $this->parseNumber($request->input('price', 0));
-                $discount = (float) $this->parseNumber($request->input('discount', 0));
+            $name = strip_tags(trim((string) $request->input('name')));
+            $price = (float) $this->parseNumber($request->input('price', 0));
+            $discount = (float) $this->parseNumber($request->input('discount', 0));
 
-                $pkg = InvoicePackage::updateOrCreate(
+            if ($name !== '') {
+                InvoicePackage::updateOrCreate(
                     ['user_id' => $user->id, 'name' => $name],
                     ['price' => $price, 'discount' => $discount]
                 );
             }
 
             $extraPackages = $request->input('extra_packages', []);
-            if (is_string($extraPackages)) {
-                $extraPackages = json_decode($extraPackages, true) ?: [];
-            }
             if (is_array($extraPackages)) {
                 foreach ($extraPackages as $extra) {
-                    $eName = trim((string)($extra['name'] ?? ''));
-                    if (!empty($eName)) {
-                        $ePrice = (float) $this->parseNumber($extra['price'] ?? 0);
-                        $eDisc = (float) $this->parseNumber($extra['discount'] ?? 0);
+                    $eName = strip_tags(trim((string) ($extra['name'] ?? '')));
+                    if ($eName !== '') {
                         InvoicePackage::updateOrCreate(
                             ['user_id' => $user->id, 'name' => $eName],
-                            ['price' => $ePrice, 'discount' => $eDisc]
+                            [
+                                'price' => (float) $this->parseNumber($extra['price'] ?? 0),
+                                'discount' => (float) $this->parseNumber($extra['discount'] ?? 0),
+                            ]
                         );
                     }
                 }
             }
 
-            Cache::forever('invoice_packages_seeded_' . $user->id, true);
-
-            return response()->json(['success' => true, 'package' => $pkg]);
+            return response()->json(['success' => true, 'packages' => $this->getPackages()->original]);
         } catch (\Throwable $e) {
             Log::error('savePackage error: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
@@ -1046,14 +1044,13 @@ class InvoiceController extends Controller
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false], 401);
+            }
 
             InvoicePackage::where('user_id', $user->id)->where('id', $id)->delete();
-            Cache::forever('invoice_packages_seeded_' . $user->id, true);
-
-            return response()->json(['success' => true]);
+            return response()->json(['success' => true, 'packages' => $this->getPackages()->original]);
         } catch (\Throwable $e) {
-            Log::error('deletePackage error: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
@@ -1063,13 +1060,15 @@ class InvoiceController extends Controller
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false], 401);
+            }
 
-            if ($request->has('vendor_name')) {
-                $user->business_name = $request->input('vendor_name');
+            if ($request->has('business_name')) {
+                $user->business_name = strip_tags((string) $request->input('business_name'));
             }
             if ($request->has('vendor_address')) {
-                $user->vendor_address = $request->input('vendor_address');
+                $user->vendor_address = strip_tags((string) $request->input('vendor_address'));
             }
             $user->save();
 
@@ -1085,40 +1084,41 @@ class InvoiceController extends Controller
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false], 401);
+            }
 
-            $user->invoice_format = $request->input('format', 'INV-{YYYY}{MM}-{SEQ3}');
-            $user->save();
+            if ($request->has('invoice_format')) {
+                $user->invoice_format = strip_tags((string) $request->input('invoice_format'));
+                $user->save();
+            }
 
             return response()->json(['success' => true]);
         } catch (\Throwable $e) {
-            Log::error('saveFormat error: ' . $e->getMessage());
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
 
     protected function parseNumber($val)
     {
-        if (is_numeric($val)) return (float) $val;
-        if (empty($val)) return 0;
-        return (float) preg_replace('/[^0-9]/', '', (string) $val);
+        if (is_numeric($val)) {
+            return (float) $val;
+        }
+        if (empty($val)) {
+            return 0;
+        }
+        $cleaned = preg_replace('/[^0-9.-]/', '', (string) $val);
+        return is_numeric($cleaned) ? (float) $cleaned : 0;
     }
 
     protected function parseDate($val)
     {
-        if (empty($val)) return null;
+        if (empty($val)) {
+            return null;
+        }
         try {
-            if (str_contains($val, '/')) {
-                // mm/dd/yyyy or dd/mm/yyyy
-                $parts = explode('/', $val);
-                if (count($parts) === 3) {
-                    if (strlen($parts[2]) === 4) {
-                        return Carbon::createFromDate($parts[2], $parts[0], $parts[1])->toDateString();
-                    }
-                }
-            }
-            return Carbon::parse($val)->toDateString();
-        } catch (\Exception $e) {
+            return Carbon::parse($val)->format('Y-m-d');
+        } catch (\Throwable $e) {
             return null;
         }
     }

@@ -436,7 +436,7 @@
                     <div class="stat-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
                 </div>
                 <div class="stat-card green">
-                    <div class="stat-title">PROFIT BERSIH</div>
+                    <div class="stat-title" title="Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara">LABA (NILAI KONTRAK)</div>
                     <div class="stat-value" id="val_profit">Rp 0</div>
                     <div class="stat-desc">Nilai paket dikurangi seluruh biaya acara</div>
                     <div class="stat-icon"><i class="fa-solid fa-piggy-bank"></i></div>
@@ -447,7 +447,7 @@
             <div class="section-header">
                 <div class="section-title">
                     <h3>Grafik Keuangan Bulanan</h3>
-                    <p>Uang masuk vs pengeluaran vs net profit</p>
+                    <p>Uang masuk vs pengeluaran vs kas bersih</p>
                 </div>
                 <div class="section-meta">Periode: 27 September 2026 - 28 September 2026</div>
             </div>
@@ -484,7 +484,7 @@
                         <div class="chart-tooltip-title" id="tooltip_title">Okt 26</div>
                         <div style="color: var(--success);">Uang Masuk: <span id="tooltip_masuk">Rp 0</span></div>
                         <div style="color: #dc2626;">Pengeluaran: <span id="tooltip_keluar">Rp 0</span></div>
-                        <div style="color: #3b82f6;">Net Profit: <span id="tooltip_profit">Rp 0</span></div>
+                        <div style="color: #3b82f6;" title="Rumus: Uang masuk aktual dikurangi total pengeluaran">Kas Bersih: <span id="tooltip_profit">Rp 0</span></div>
                     </div>
                 </div>
                 
@@ -504,7 +504,7 @@
                     <div class="legend-color" style="border: 2px solid #3b82f6; width: 14px; height: 4px; border-radius: 4px; background: white; position: relative;">
                         <div style="position: absolute; width: 4px; height: 4px; background: #3b82f6; border-radius: 50%; top: -2px; left: 3px;"></div>
                     </div>
-                    <span style="color: #3b82f6;">Net Profit</span>
+                    <span style="color: #3b82f6;">Kas Bersih</span>
                 </div>
             </div>
         </div>
@@ -627,9 +627,11 @@
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
                         </button>
-                        <button class="btn btn-outline" onclick="resetSampleDataPrompt()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
-                            <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (0)
+                        @if(auth()->user()?->isOwner())
+                        <button class="btn btn-outline" id="btnResetSampleData" onclick="resetSampleDataPrompt()" style="display: none; font-size: 12px; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
+                            <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (<span id="sampleDataCountBadge">0</span>)
                         </button>
+                        @endif
                     </div>
                 </div>
                 <div class="table-responsive">
@@ -1445,7 +1447,7 @@
                 <!-- Studio Tab -->
                 <div id="master_content_studio">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <p style="font-size: 12px; color: #64748b; margin: 0;">Daftar staf tetap studio Penapict (tab <strong>BEBAN GAJI DIVISI STUDIO</strong> di Excel):</p>
+                        <p style="font-size: 12px; color: #64748b; margin: 0;">Daftar staf tetap studio {{ $sharedBusinessName ?? 'PENAPICT' }} (tab <strong>BEBAN GAJI DIVISI STUDIO</strong> di Excel):</p>
                         <button type="button" class="btn btn-outline" onclick="addMasterStudioRow()" style="font-size: 12px; padding: 6px 14px; font-weight: 600; border-color: #2563eb; color: #2563eb; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-plus"></i> Tambah Staf Baru
                         </button>
@@ -2472,8 +2474,15 @@
         }
 
         function exportTeamLaporanCsv() {
-            showToast('Mengunduh Laporan Payroll Excel (.xlsx)...');
-            window.location.href = '/api/finance/export/excel';
+            let url = '/api/finance/export/payroll';
+            const params = [];
+            if (currentFilterStart && currentFilterEnd) {
+                params.push(`start=${window.formatLocalDateYmd(currentFilterStart)}`);
+                params.push(`end=${window.formatLocalDateYmd(currentFilterEnd)}`);
+            }
+            if (params.length > 0) url += '?' + params.join('&');
+            showToast('Mengunduh Laporan Payroll Resmi (.csv)...');
+            window.location.href = url;
         }
 
         let currentSelectedCrew = null;
@@ -2616,27 +2625,39 @@
         }
 
         async function resetSampleDataPrompt() {
-            if (!confirm('PERHATIAN: Apakah Anda yakin ingin membersihkan dan mengosongkan seluruh data sampel (booking, kru, pengeluaran, ulasan, evaluasi) agar database benar-benar bersih (0)?\\n\\nSetelah dibersihkan, Anda bisa menginput data baru secara murni dari awal.')) {
-                return;
-            }
+            const counts = window._lastSampleCounts || { total: 0 };
+            const detailMsg = `Akan menghapus HANYA data bertanda sampel (is_sample = true):\n• Booking sampel: ${counts.bookings || 0}\n• Pengeluaran sampel: ${counts.expenses || 0}\n• Kru sampel: ${counts.employees || 0}\n• Ulasan & Evaluasi sampel: ${(counts.reviews || 0) + (counts.evaluations || 0)}\n\nData transaksi asli tidak akan terhapus.`;
+            const confirmed = await window.confirmModal({
+                title: 'Bersihkan Data Sampel',
+                message: detailMsg,
+                confirmText: 'Hapus Data Sampel',
+                danger: true,
+                requireText: 'HAPUS DATA SAMPEL',
+                placeholder: 'HAPUS DATA SAMPEL'
+            });
+            if (!confirmed) return;
+
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             try {
                 const res = await fetch('/api/finance/reset-sample-data', {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrfToken }
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    body: JSON.stringify({ confirmation_text: confirmed })
                 });
                 const json = await res.json();
                 if (json.success) {
                     showToast(json.message, 'success');
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 800);
+                    setTimeout(() => { window.location.reload(); }, 800);
                 } else {
-                    alert('Gagal mereset data sampel');
+                    await window.confirmModal({ title: 'Gagal', message: json.message || 'Gagal mereset data sampel', confirmText: 'Tutup', cancelText: 'OK' });
                 }
             } catch (err) {
                 console.error(err);
-                alert('Gagal menghubungi server untuk reset data');
+                await window.confirmModal({ title: 'Kesalahan Jaringan', message: 'Gagal menghubungi server untuk reset data', confirmText: 'Tutup', cancelText: 'OK' });
             }
         }
 
@@ -2888,10 +2909,21 @@
                         }
                     }
 
+                    if (d.sample_counts) {
+                        window._lastSampleCounts = d.sample_counts;
+                        const btnReset = document.getElementById('btnResetSampleData');
+                        const badgeReset = document.getElementById('sampleDataCountBadge');
+                        if (badgeReset) badgeReset.innerText = d.sample_counts.total || 0;
+                        if (btnReset) btnReset.style.display = (d.sample_counts.total > 0) ? 'inline-flex' : 'none';
+                    }
+
                     const elLeastPop = document.getElementById('stat_pkg_least_popular');
                     const elLeastPopDesc = document.getElementById('stat_pkg_least_popular_desc');
                     if (elLeastPop) {
-                        if (d.packages.least_popular) {
+                        if (d.packages.insufficient_comparison) {
+                            elLeastPop.innerText = '-';
+                            if (elLeastPopDesc) elLeastPopDesc.innerText = 'Data belum cukup untuk dibandingkan (minimal 3 paket)';
+                        } else if (d.packages.least_popular) {
                             elLeastPop.innerText = d.packages.least_popular.name;
                             if (elLeastPopDesc) elLeastPopDesc.innerText = `${d.packages.least_popular.sold}x Terjual (Evaluasi harga / jadikan bonus)`;
                         } else {
@@ -3240,19 +3272,19 @@
                                     badgeDueBg = '#fef3c7';
                                 }
 
-                                const safeClient = (u.client_name || '').replace(/'/g, "\\'");
-                                const safeSource = (u.lead_source || '').replace(/'/g, "\\'");
+                                const safeClientAttr = window.escapeHtml(u.client_name || 'Klien');
+                                const safeSourceAttr = window.escapeHtml(u.lead_source || 'Belum diisi');
                                 const phoneNum = (u.client_phone || '').replace(/[^0-9]/g, '');
-                                const waMsg = `Halo Kak ${encodeURIComponent(u.client_name)}, kami dari Studio Foto Penapict menginfokan sisa tagihan untuk acara tanggal ${encodeURIComponent(u.event_date)} sebesar Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}. Mohon konfirmasi pelunasan sebelum acara dimulai. Terima kasih!`;
+                                const waMsg = `Halo Kak ${encodeURIComponent(u.client_name || '')}, kami dari {{ $sharedBusinessName ?? 'PENAPICT' }} menginfokan sisa tagihan untuk acara tanggal ${encodeURIComponent(u.event_date)} sebesar Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}. Mohon konfirmasi pelunasan sebelum acara dimulai. Terima kasih!`;
 
                                 return `
                                     <tr>
-                                        <td><strong>${u.client_name}</strong></td>
-                                        <td>${u.event_date}</td>
-                                        <td><span class="badge" style="background:#f1f5f9; color:#334155; font-size:11px;">${u.package_name}</span></td>
+                                        <td><strong>${window.escapeHtml(u.client_name || 'Klien')}</strong></td>
+                                        <td>${window.escapeHtml(u.event_date)}</td>
+                                        <td><span class="badge" style="background:#f1f5f9; color:#334155; font-size:11px;">${window.escapeHtml(u.package_name)}</span></td>
                                         <td>
-                                            <span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:11px; cursor: pointer;" onclick="openUpdateLeadSourceModal(${u.id}, '${safeClient}', '${safeSource}')" title="Klik untuk ubah asal channel">
-                                                <i class="fa-solid fa-tag" style="margin-right: 3px;"></i>${u.lead_source || 'Belum diisi'}
+                                            <span class="badge" style="background:#e0f2fe; color:#0369a1; font-size:11px; cursor: pointer;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-lead-source="${safeSourceAttr}" onclick="openUpdateLeadSourceModal(this.dataset.bookingId, this.dataset.clientName, this.dataset.leadSource)" title="Klik untuk ubah asal channel">
+                                                <i class="fa-solid fa-tag" style="margin-right: 3px;"></i>${window.escapeHtml(u.lead_source || 'Belum diisi')}
                                             </span>
                                         </td>
                                         <td style="font-weight: 600;">Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
@@ -3260,7 +3292,7 @@
                                         <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
                                         <td>
                                             <span class="badge" style="background:${badgeDueBg}; color:${badgeDueColor}; font-weight:700; font-size:11px;">
-                                                ${u.due_status}
+                                                ${window.escapeHtml(u.due_status)}
                                             </span>
                                         </td>
                                         <td style="text-align: center; white-space: nowrap;">
@@ -3268,10 +3300,10 @@
                                                 <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #15803d; border-color: #86efac;" onclick="window.open('https://wa.me/${phoneNum}?text=${waMsg}', '_blank')" title="Kirim Reminder WA">
                                                     <i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> WA
                                                 </button>
-                                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" onclick="settleClientPayment(${u.id}, '${safeClient}')" title="Catat Pelunasan Tagihan Sekarang">
+                                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" onclick="settleClientPayment(this.dataset.bookingId, this.dataset.clientName)" title="Catat Pelunasan Tagihan Sekarang">
                                                     <i class="fa-solid fa-check"></i> Lunasi
                                                 </button>
-                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px;" onclick="openUpdateLeadSourceModal(${u.id}, '${safeClient}', '${safeSource}')" title="Ubah Asal Klien">
+                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-lead-source="${safeSourceAttr}" onclick="openUpdateLeadSourceModal(this.dataset.bookingId, this.dataset.clientName, this.dataset.leadSource)" title="Ubah Asal Klien">
                                                     <i class="fa-solid fa-pen" style="color: #6366f1;"></i>
                                                 </button>
                                             </div>
@@ -3359,7 +3391,12 @@
         }
 
         async function settleClientPayment(bookingId, clientName) {
-            if (!confirm(`Konfirmasi pelunasan sisa tagihan untuk klien "${clientName}"?\n\nStatus booking akan diubah menjadi "Lunas" dan sisa piutang menjadi Rp 0.`)) {
+            const ok = await window.confirmModal({
+                title: 'Konfirmasi Pelunasan',
+                message: `Konfirmasi pelunasan sisa tagihan untuk klien "${clientName}"?\n\nStatus booking akan diubah menjadi "Lunas" dan sisa piutang menjadi Rp 0.`,
+                confirmText: 'Ya, Lunasi'
+            });
+            if (!ok) {
                 return;
             }
 
@@ -4155,10 +4192,8 @@
             let url = '/api/finance/export/excel';
             const params = [];
             if (currentFilterStart && currentFilterEnd) {
-                const s = (currentFilterStart instanceof Date ? currentFilterStart : new Date(currentFilterStart)).toISOString().split('T')[0];
-                const e = (currentFilterEnd instanceof Date ? currentFilterEnd : new Date(currentFilterEnd)).toISOString().split('T')[0];
-                params.push(`start=${s}`);
-                params.push(`end=${e}`);
+                params.push(`start=${window.formatLocalDateYmd(currentFilterStart)}`);
+                params.push(`end=${window.formatLocalDateYmd(currentFilterEnd)}`);
             }
             if (params.length > 0) {
                 url += '?' + params.join('&');
@@ -4171,10 +4206,8 @@
             let url = '/api/finance/export/csv';
             const params = [];
             if (currentFilterStart && currentFilterEnd) {
-                const s = (currentFilterStart instanceof Date ? currentFilterStart : new Date(currentFilterStart)).toISOString().split('T')[0];
-                const e = (currentFilterEnd instanceof Date ? currentFilterEnd : new Date(currentFilterEnd)).toISOString().split('T')[0];
-                params.push(`start=${s}`);
-                params.push(`end=${e}`);
+                params.push(`start=${window.formatLocalDateYmd(currentFilterStart)}`);
+                params.push(`end=${window.formatLocalDateYmd(currentFilterEnd)}`);
             }
             if (params.length > 0) {
                 url += '?' + params.join('&');

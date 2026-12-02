@@ -15,6 +15,7 @@ class Quotation extends Model
         'termins' => 'array',
         'event_date' => 'date',
         'valid_until' => 'date',
+        'approved_at' => 'datetime',
     ];
 
     protected static function boot()
@@ -23,6 +24,9 @@ class Quotation extends Model
         static::creating(function ($model) {
             if (empty($model->id)) {
                 $model->id = (string) \Illuminate\Support\Str::uuid();
+            }
+            if (empty($model->public_token)) {
+                $model->public_token = \Illuminate\Support\Str::random(32);
             }
         });
     }

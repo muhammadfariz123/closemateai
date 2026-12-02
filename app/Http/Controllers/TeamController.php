@@ -2,25 +2,47 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\TeamAccountActivatedEmail;
-use App\Mail\TeamInvitationEmail;
+use App\Mail\TeamInviteEmail;
 use App\Mail\TeamResetPasswordEmail;
+use App\Mail\TeamWelcomeEmail;
 use App\Models\SystemActivity;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Services\MailDeliveryService;
+use App\Services\StudioHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use App\Services\MailDeliveryService;
 
 class TeamController extends Controller
 {
     protected function getUser()
     {
         return Auth::user() ?? User::first();
+    }
+
+    protected function normalizeTeamRoleLabel(string $raw): string
+    {
+        $r = strtolower(trim($raw));
+        if (in_array($r, ['divisi produksi', 'production', 'divisi_produksi'], true)) {
+            return 'Divisi Produksi';
+        }
+        if (in_array($r, ['finance & accounting', 'finance', 'finance_accounting'], true)) {
+            return 'Finance & Accounting';
+        }
+        return 'Admin CS';
+    }
+
+    protected function mapTeamRoleSlug(string $label): string
+    {
+        return match ($this->normalizeTeamRoleLabel($label)) {
+            'Divisi Produksi' => 'production',
+            'Finance & Accounting' => 'finance',
+            default => 'admin_cs',
+        };
     }
 
     public function index()
@@ -30,12 +52,9 @@ class TeamController extends Controller
             return redirect('/login');
         }
 
-        // If user is Admin CS or Divisi Produksi, restrict access to Team Management
-        if ($user->role === 'admin_cs' || $user->isProduction()) {
-            if ($user->isProduction()) {
-                return redirect('/stock')->with('error', 'Akses dibatasi hanya untuk Owner.');
-            }
-            return redirect('/dashboard')->with('error', 'Akses dibatasi hanya untuk Owner.');
+        if (!$user->isOwner()) {
+            return redirect($user->isProduction() ? '/stock' : ($user->isFinance() ? '/finance' : '/dashboard'))
+                ->with('error', 'Akses dibatasi hanya untuk Owner.');
         }
 
         $totalSeats = 99;
@@ -44,25 +63,26 @@ class TeamController extends Controller
 
         $activeAdminCount = TeamMember::where('user_id', $user->id)->where('status', 'active')->count();
         $pendingCount = $pendingMembers->count();
-        
+
         $seatsUsed = 1 + $activeAdminCount;
         $seatsRemaining = max(0, $totalSeats - $seatsUsed);
         $activeCount = 1 + $activeMembers->count();
 
-        $ownerName = $user->business_name ?: ($user->name ?: 'Penapict');
+        // BUG-22: Owner shows actual owner name, not studio business name
+        $ownerName = $user->name ?: 'Owner PENAPICT';
         $ownerEmail = $user->email ?: User::OWNER_EMAIL;
 
         return view('team', compact(
             'user',
             'ownerName',
             'ownerEmail',
+            'activeMembers',
+            'pendingMembers',
             'totalSeats',
             'seatsUsed',
             'seatsRemaining',
             'activeCount',
-            'pendingCount',
-            'activeMembers',
-            'pendingMembers'
+            'pendingCount'
         ));
     }
 
@@ -79,12 +99,12 @@ class TeamController extends Controller
 
         $activeAdminCount = TeamMember::where('user_id', $user->id)->where('status', 'active')->count();
         $pendingCount = $pendingMembers->count();
-        
+
         $seatsUsed = 1 + $activeAdminCount;
         $seatsRemaining = max(0, $totalSeats - $seatsUsed);
         $activeCount = 1 + $activeMembers->count();
 
-        $ownerName = $user->business_name ?: ($user->name ?: 'Penapict');
+        $ownerName = $user->name ?: 'Owner PENAPICT';
         $ownerEmail = $user->email ?: User::OWNER_EMAIL;
 
         $pendingMembersWithUrl = $pendingMembers->map(function ($m) {
@@ -94,7 +114,6 @@ class TeamController extends Controller
         });
 
         return response()->json([
-            'success' => true,
             'owner' => [
                 'name' => $ownerName,
                 'email' => $ownerEmail,
@@ -116,52 +135,53 @@ class TeamController extends Controller
     {
         $user = $this->getUser();
         if (!$user) {
-            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        if ($user->role === 'admin_cs' || $user->isProduction()) {
+        if (!$user->isOwner()) {
             return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat mengundang anggota tim.'], 403);
         }
 
+        // BUG-34: Require name and support Finance & Accounting role
         $request->validate([
+            'name' => 'required|string|max:100',
             'email' => 'required|email',
+            'role' => 'nullable|string',
+        ], [
+            'name.required' => 'Nama anggota wajib diisi.',
+            'name.max' => 'Nama anggota maksimal 100 karakter.',
+            'email.required' => 'Alamat email wajib diisi.',
+            'email.email' => 'Format alamat email tidak valid.',
         ]);
 
         $email = strtolower(trim($request->input('email')));
-        $name = trim($request->input('name') ?: explode('@', $email)[0]);
-        $role = trim($request->input('role', 'Admin CS'));
-        if (!in_array($role, ['Admin CS', 'Divisi Produksi'])) {
-            $role = 'Admin CS';
-        }
+        $name = strip_tags(trim($request->input('name')));
+        $role = $this->normalizeTeamRoleLabel((string) $request->input('role', 'Admin CS'));
 
-        // Check if owner's email
-        if (strtolower($user->email) === $email) {
+        if ($email === strtolower($user->email)) {
             return response()->json([
                 'success' => false,
-                'error' => 'Email ini adalah email akun Owner.'
+                'error' => 'Email ini sudah terdaftar sebagai Owner.',
             ], 422);
         }
 
-        // Check if already in active team
         $existing = TeamMember::where('user_id', $user->id)->where('email', $email)->first();
         if ($existing && $existing->status === 'active') {
             return response()->json([
                 'success' => false,
-                'error' => "Email ini sudah menjadi {$existing->role} aktif."
+                'error' => "Email ini sudah menjadi {$existing->role} aktif.",
             ], 422);
         }
 
-        // Capacity check
         $activeAdminCount = TeamMember::where('user_id', $user->id)->where('status', 'active')->count();
         if ((1 + $activeAdminCount) >= 99) {
             return response()->json([
                 'success' => false,
-                'error' => 'Kapasitas seat sudah penuh (maksimal 99 seats).'
+                'error' => 'Kapasitas seat tim Anda sudah mencapai batas maksimal (99 seats).',
             ], 422);
         }
 
-        $token = Str::random(60);
-
+        $token = Str::random(64);
         if ($existing) {
             $existing->name = $name;
             $existing->role = $role;
@@ -182,30 +202,45 @@ class TeamController extends Controller
             ]);
         }
 
-        // Send invitation email
+        $mailSent = false;
         try {
-            $mailable = new TeamInvitationEmail($member, $user);
-            MailDeliveryService::send(
+            $mailable = new TeamInviteEmail($member, $user);
+            $mailSent = MailDeliveryService::send(
                 $email,
                 $name,
                 $mailable->envelope()->subject,
                 $mailable->render()
             );
+
+            // Notify Owner as security audit record
+            if ($user->email) {
+                MailDeliveryService::send(
+                    $user->email,
+                    $user->name ?: 'Owner PENAPICT',
+                    'Notifikasi Keamanan: Anggota Tim Baru Diundang',
+                    "<p>Anda baru saja mengundang <strong>" . e($name) . "</strong> (" . e($email) . ") sebagai <strong>" . e($role) . "</strong>.</p><p>Tautan berlaku 48 jam dan hanya sekali pakai.</p>"
+                );
+            }
         } catch (\Throwable $e) {
-            Log::error('TeamInvitationEmail failed: ' . $e->getMessage());
+            Log::error('TeamInviteEmail failed: ' . $e->getMessage());
         }
 
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $user->id,
-                'type' => 'team_invited',
-                'description' => "Mengundang {$email} sebagai Admin CS",
-            ]);
-        }
+        StudioHelper::logActivity(
+            $user->id,
+            'team_invited',
+            'Undang Anggota Tim',
+            "Mengundang {$name} ({$email}) sebagai {$role}",
+            'fa-solid fa-user-plus',
+            'purple',
+            'TeamMember',
+            (string) $member->id,
+            $user->name
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Undangan terkirim. Anggota tim akan menerima email aktivasi akun (atau salin link undangan di tab Menunggu Konfirmasi).',
+            'message' => $mailSent ? 'Undangan berhasil dikirim ke ' . $email : 'Undangan dibuat (email sedang antre/gagal kirim, Anda dapat menyalin link undangan).',
+            'mail_sent' => $mailSent,
             'invite_url' => url('/invite/accept/' . $member->token),
             'member' => $member,
         ]);
@@ -214,54 +249,48 @@ class TeamController extends Controller
     public function resendInvite($id)
     {
         $user = $this->getUser();
-        if (!$user) {
-            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        if (!$user || !$user->isOwner()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $member = TeamMember::where('user_id', $user->id)->where('id', $id)->first();
-        if (!$member) {
-            return response()->json(['success' => false, 'error' => 'Undangan tidak ditemukan'], 404);
-        }
-
-        if (empty($member->token)) {
-            $member->token = Str::random(60);
-        }
+        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member->token = Str::random(64);
         $member->invited_at = now();
         $member->save();
 
+        $mailSent = false;
         try {
-            $mailable = new TeamInvitationEmail($member, $user);
-            MailDeliveryService::send(
+            $mailable = new TeamInviteEmail($member, $user);
+            $mailSent = MailDeliveryService::send(
                 $member->email,
                 $member->name,
                 $mailable->envelope()->subject,
                 $mailable->render()
             );
         } catch (\Throwable $e) {
-            Log::error('Resend TeamInvitationEmail failed: ' . $e->getMessage());
+            Log::error('TeamInviteEmail resend failed: ' . $e->getMessage());
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Undangan berhasil dikirim ulang.',
+            'mail_sent' => $mailSent,
+            'invite_url' => url('/invite/accept/' . $member->token),
+            'message' => 'Undangan berhasil dikirim ulang ke ' . $member->email,
         ]);
     }
 
     public function sendResetPassword($id)
     {
         $user = $this->getUser();
-        if (!$user) {
-            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        if (!$user || !$user->isOwner()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $member = TeamMember::where('user_id', $user->id)->where('id', $id)->first();
-        if (!$member) {
-            return response()->json(['success' => false, 'error' => 'Data Admin CS tidak ditemukan'], 404);
-        }
-
-        $member->token = Str::random(60);
+        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member->token = Str::random(64);
         $member->reset_token = $member->token;
         $member->reset_sent_at = now();
+        $member->invited_at = now();
         $member->save();
 
         try {
@@ -278,6 +307,7 @@ class TeamController extends Controller
 
         return response()->json([
             'success' => true,
+            'reset_url' => url('/reset-password/' . $member->token),
             'message' => 'Email reset password berhasil dikirim.',
         ]);
     }
@@ -285,26 +315,44 @@ class TeamController extends Controller
     public function toggleStatus($id)
     {
         $user = $this->getUser();
-        if (!$user) {
-            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        if (!$user || !$user->isOwner()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $member = TeamMember::where('user_id', $user->id)->where('id', $id)->first();
-        if (!$member) {
-            return response()->json(['success' => false, 'error' => 'Data anggota tidak ditemukan'], 404);
-        }
-
+        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $newStatus = ($member->status === 'active') ? 'inactive' : 'active';
         $member->status = $newStatus;
         $member->save();
 
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $user->id,
-                'type' => 'team_status_changed',
-                'description' => ($newStatus === 'active' ? "Mengaktifkan kembali" : "Menonaktifkan") . " Admin CS {$member->email}",
-            ]);
+        // SEC-09: Immediate session revocation on deactivation
+        if ($newStatus === 'inactive') {
+            $memberUser = User::whereRaw('LOWER(email) = ?', [strtolower($member->email)])
+                ->where('owner_id', $user->id)
+                ->first();
+            if ($memberUser) {
+                $memberUser->remember_token = null;
+                $memberUser->save();
+                try {
+                    if (DB::getSchemaBuilder()->hasTable('sessions')) {
+                        DB::table('sessions')->where('user_id', $memberUser->id)->delete();
+                    }
+                } catch (\Throwable $e) {
+                    // ignore if array/cookie driver
+                }
+            }
         }
+
+        StudioHelper::logActivity(
+            $user->id,
+            'team_status_changed',
+            'Status Anggota Tim Diubah',
+            ($newStatus === 'active' ? 'Mengaktifkan kembali ' : 'Menonaktifkan ') . "{$member->role} {$member->email}",
+            'fa-solid fa-user-shield',
+            $newStatus === 'active' ? 'green' : 'orange',
+            'TeamMember',
+            (string) $member->id,
+            $user->name
+        );
 
         $totalSeats = 99;
         $activeAdminCount = TeamMember::where('user_id', $user->id)->where('status', 'active')->count();
@@ -324,39 +372,48 @@ class TeamController extends Controller
                 'active_count' => $activeCount,
                 'pending_count' => $pendingCount,
             ],
-            'message' => $newStatus === 'active' ? 'Admin CS berhasil diaktifkan kembali.' : 'Admin CS berhasil dinonaktifkan.',
+            'message' => $newStatus === 'active' ? "{$member->role} berhasil diaktifkan kembali." : "{$member->role} berhasil dinonaktifkan.",
         ]);
     }
 
     public function deleteMember($id)
     {
         $user = $this->getUser();
-        if (!$user) {
-            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        if (!$user || !$user->isOwner()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
         }
 
-        $member = TeamMember::where('user_id', $user->id)->where('id', $id)->first();
-        if (!$member) {
-            return response()->json(['success' => false, 'error' => 'Data anggota tidak ditemukan'], 404);
-        }
-
+        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $email = $member->email;
         $wasPending = ($member->status === 'pending');
+
+        $memberUser = User::whereRaw('LOWER(email) = ?', [strtolower($email)])->where('owner_id', $user->id)->first();
+        if ($memberUser) {
+            $memberUser->remember_token = null;
+            $memberUser->owner_id = null;
+            $memberUser->save();
+            try {
+                if (DB::getSchemaBuilder()->hasTable('sessions')) {
+                    DB::table('sessions')->where('user_id', $memberUser->id)->delete();
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         $member->delete();
 
-        // Also if user account was created for this admin CS, can remove or unbind
-        $adminUser = User::where('email', $email)->where('owner_id', $user->id)->first();
-        if ($adminUser) {
-            $adminUser->delete();
-        }
-
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $user->id,
-                'type' => 'team_deleted',
-                'description' => "Menghapus Admin CS / undangan {$email}",
-            ]);
-        }
+        StudioHelper::markActivitySubjectDeleted($user->id, 'TeamMember', (string) $id);
+        StudioHelper::logActivity(
+            $user->id,
+            'team_deleted',
+            $wasPending ? 'Undangan Tim Dibatalkan' : 'Anggota Tim Dihapus',
+            ($wasPending ? 'Membatalkan undangan untuk ' : 'Menghapus akses tim ') . $email,
+            'fa-solid fa-user-minus',
+            'red',
+            'TeamMember',
+            (string) $id,
+            $user->name
+        );
 
         $totalSeats = 99;
         $activeAdminCount = TeamMember::where('user_id', $user->id)->where('status', 'active')->count();
@@ -367,7 +424,6 @@ class TeamController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $wasPending ? 'Undangan berhasil dihapus.' : 'Admin CS berhasil dihapus.',
             'stats' => [
                 'total_seats' => $totalSeats,
                 'seats_used' => $seatsUsed,
@@ -375,64 +431,136 @@ class TeamController extends Controller
                 'active_count' => $activeCount,
                 'pending_count' => $pendingCount,
             ],
+            'message' => $wasPending ? 'Undangan berhasil dibatalkan.' : 'Anggota berhasil dihapus.',
         ]);
     }
 
     public function showAcceptInvite($token)
     {
-        $member = TeamMember::where('token', $token)->first();
+        if (empty($token)) {
+            return view('team_accept_invite', [
+                'token' => '',
+                'member' => null,
+                'isPasswordReset' => false,
+                'error' => 'Tautan tidak valid.',
+            ]);
+        }
 
-        if (!$member || empty($token)) {
+        // 1. Check team invite / team reset token
+        $member = TeamMember::where('token', $token)->first();
+        if ($member) {
+            // SEC-09: Enforce 48h expiry
+            $refTime = $member->reset_sent_at ?: $member->invited_at;
+            if ($refTime && $refTime->copy()->addHours(48)->isPast()) {
+                return view('team_accept_invite', [
+                    'token' => $token,
+                    'member' => null,
+                    'isPasswordReset' => false,
+                    'error' => 'Tautan undangan ini sudah kedaluwarsa (batas 48 jam). Hubungi Owner untuk mengirim ulang undangan.',
+                ]);
+            }
+
             return view('team_accept_invite', [
                 'token' => $token,
-                'member' => null,
-                'error' => 'Tautan undangan ini sudah kedaluwarsa atau sudah pernah digunakan untuk mengaktifkan akun. Silakan login atau hubungi Owner untuk mendapatkan undangan baru.'
+                'member' => $member,
+                'isPasswordReset' => false,
+                'error' => null,
+            ]);
+        }
+
+        // 2. Check User self-service forgot password token (UI-06)
+        $hashedToken = hash('sha256', $token);
+        $resetUser = User::where('password_reset_token', $hashedToken)->first();
+        if ($resetUser) {
+            if (!$resetUser->password_reset_expires_at || $resetUser->password_reset_expires_at->isPast()) {
+                return view('team_accept_invite', [
+                    'token' => $token,
+                    'member' => null,
+                    'isPasswordReset' => true,
+                    'error' => 'Tautan reset password ini sudah kedaluwarsa. Silakan ajukan permintaan lupa password kembali.',
+                ]);
+            }
+
+            return view('team_accept_invite', [
+                'token' => $token,
+                'member' => (object) ['name' => $resetUser->name, 'email' => $resetUser->email, 'role' => $resetUser->role],
+                'isPasswordReset' => true,
+                'error' => null,
             ]);
         }
 
         return view('team_accept_invite', [
             'token' => $token,
-            'member' => $member,
-            'error' => null,
+            'member' => null,
+            'isPasswordReset' => false,
+            'error' => 'Tautan undangan atau reset password sudah pernah digunakan atau tidak ditemukan.',
         ]);
     }
 
     public function processAcceptInvite(Request $request, $token)
     {
-        $member = TeamMember::where('token', $token)->first();
+        // Check self-service User password reset first
+        $hashedToken = hash('sha256', $token);
+        $resetUser = User::where('password_reset_token', $hashedToken)->first();
+        if ($resetUser) {
+            if (!$resetUser->password_reset_expires_at || $resetUser->password_reset_expires_at->isPast()) {
+                return back()->with('error', 'Tautan reset password sudah kedaluwarsa.');
+            }
+            $request->validate([
+                'password' => 'required|min:8|confirmed',
+            ]);
+            $resetUser->password = Hash::make($request->input('password'));
+            $resetUser->password_reset_token = null;
+            $resetUser->password_reset_expires_at = null;
+            $resetUser->save();
 
-        if (!$member || empty($token)) {
-            return redirect()->back()->with('error', 'Tautan undangan ini sudah tidak berlaku.');
+            StudioHelper::logActivity(
+                $resetUser->getEffectiveOwnerId(),
+                'password_reset',
+                'Password Akun Direset',
+                "{$resetUser->email} mengatur ulang password melalui tautan email",
+                'fa-solid fa-key',
+                'blue',
+                'User',
+                (string) $resetUser->id,
+                $resetUser->name
+            );
+
+            auth()->login($resetUser);
+            $request->session()->regenerate();
+            session(['last_activity_at' => time()]);
+            return redirect($resetUser->isProduction() ? '/stock' : ($resetUser->isFinance() ? '/finance' : '/dashboard'))
+                ->with('success', 'Password berhasil diperbarui.');
+        }
+
+        $member = TeamMember::where('token', $token)->first();
+        if (!$member) {
+            return redirect('/invite/accept/' . $token);
+        }
+
+        $refTime = $member->reset_sent_at ?: $member->invited_at;
+        if ($refTime && $refTime->copy()->addHours(48)->isPast()) {
+            return redirect('/invite/accept/' . $token);
         }
 
         $request->validate([
-            'password' => 'required|min:8|confirmed',
             'name' => 'required|string|max:255',
-        ], [
-            'password.min' => 'Password minimal harus 8 karakter.',
-            'password.confirmed' => 'Konfirmasi password tidak cocok.',
-            'name.required' => 'Nama Admin wajib diisi.',
+            'password' => 'required|min:8|confirmed',
         ]);
 
         $owner = User::find($member->user_id);
-        if (!$owner) {
-            $owner = User::first();
-        }
+        $adminName = strip_tags(trim($request->input('name')));
+        $userRole = $this->mapTeamRoleSlug($member->role ?? 'Admin CS');
 
-        $adminName = trim($request->input('name', $member->name));
-
-        $userRole = ($member->role === 'Divisi Produksi' || $member->role === 'production') ? 'production' : 'admin_cs';
-
-        // Create or update user account
-        $user = User::where('email', $member->email)->first();
+        $user = User::whereRaw('LOWER(email) = ?', [strtolower($member->email)])->first();
         if (!$user) {
             $user = User::create([
                 'name' => $adminName,
-                'email' => $member->email,
+                'email' => strtolower($member->email),
                 'password' => Hash::make($request->input('password')),
                 'role' => $userRole,
                 'owner_id' => $owner ? $owner->id : null,
-                'business_name' => $owner ? $owner->business_name : 'Workspace',
+                'business_name' => $owner ? $owner->business_name : 'PENAPICT',
                 'email_verified_at' => now(),
             ]);
         } else {
@@ -441,21 +569,19 @@ class TeamController extends Controller
             $user->role = $userRole;
             $user->owner_id = $owner ? $owner->id : null;
             $user->business_name = $owner ? $owner->business_name : $user->business_name;
-            $user->email_verified_at = $user->email_verified_at ?: now();
+            $user->email_verified_at = now();
             $user->save();
         }
 
-        // Mark member as active and invalidate token so link is one-time use only
         $member->name = $adminName;
         $member->status = 'active';
         $member->joined_at = now();
-        $member->token = null;
+        $member->token = null; // Single-use token
         $member->reset_token = null;
         $member->save();
 
-        // Send Welcome Email
         try {
-            $mailable = new TeamAccountActivatedEmail($member, $user);
+            $mailable = new TeamWelcomeEmail($user, $owner ?: $user);
             MailDeliveryService::send(
                 $user->email,
                 $user->name,
@@ -463,25 +589,33 @@ class TeamController extends Controller
                 $mailable->render()
             );
         } catch (\Throwable $e) {
-            Log::error('TeamAccountActivatedEmail failed: ' . $e->getMessage());
+            Log::error('TeamWelcomeEmail failed: ' . $e->getMessage());
         }
 
-        $roleTitle = ($member->role === 'Divisi Produksi' || $member->role === 'production') ? 'Divisi Produksi' : 'Admin CS';
-        if (class_exists(SystemActivity::class) && $owner) {
-            SystemActivity::create([
-                'user_id' => $owner->id,
-                'type' => 'team_activated',
-                'description' => "{$roleTitle} {$user->name} ({$user->email}) telah mengaktifkan akun dan bergabung ke workspace",
-            ]);
+        if ($owner) {
+            $roleTitle = $this->normalizeTeamRoleLabel($member->role ?? 'Admin CS');
+            StudioHelper::logActivity(
+                $owner->id,
+                'team_activated',
+                'Anggota Tim Bergabung',
+                "{$roleTitle} {$user->name} ({$user->email}) telah mengaktifkan akun dan bergabung ke workspace",
+                'fa-solid fa-user-check',
+                'green',
+                'TeamMember',
+                (string) $member->id,
+                $user->name
+            );
         }
 
-        // Login user directly into workspace
-        Auth::login($user);
-
+        auth()->login($user);
+        $request->session()->regenerate();
+        session(['last_activity_at' => time()]);
         if ($user->isProduction()) {
-            return redirect('/stock');
+            return redirect('/stock')->with('success', 'Akun Divisi Produksi berhasil diaktifkan.');
         }
-
-        return redirect('/dashboard');
+        if ($user->isFinance()) {
+            return redirect('/finance')->with('success', 'Akun Finance & Accounting berhasil diaktifkan.');
+        }
+        return redirect('/dashboard')->with('success', 'Akun Admin CS berhasil diaktifkan.');
     }
 }

@@ -586,10 +586,11 @@
                             }
                             $isActive = ($m->status === 'active');
                             $isProductionRole = ($m->role === 'Divisi Produksi' || $m->role === 'production');
+                            $isFinanceRole = ($m->role === 'Finance & Accounting' || $m->role === 'finance');
                         @endphp
                         <div class="member-row" id="member-row-{{ $m->id }}">
                             <div class="member-info">
-                                <div class="member-avatar {{ $isProductionRole ? '' : 'avatar-admin-cs' }}" style="{{ $isProductionRole ? 'background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color: white;' : '' }}">
+                                <div class="member-avatar {{ ($isProductionRole || $isFinanceRole) ? '' : 'avatar-admin-cs' }}" style="{{ $isProductionRole ? 'background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color: white;' : ($isFinanceRole ? 'background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white;' : '') }}">
                                     {{ $initials }}
                                 </div>
                                 <div class="member-text">
@@ -602,6 +603,11 @@
                                 <span class="role-badge" style="background: {{ $isActive ? '#e0f2fe' : '#f1f5f9' }}; color: {{ $isActive ? '#0284c7' : '#64748b' }}; border: 1px solid {{ $isActive ? '#bae6fd' : '#e2e8f0' }};" id="badge-status-{{ $m->id }}">
                                     <i class="fa-solid fa-boxes-stacked" style="font-size: 11px; margin-right: 4px;"></i>
                                     Divisi Produksi {{ $isActive ? 'Aktif' : 'Nonaktif' }}
+                                </span>
+                                @elseif($isFinanceRole)
+                                <span class="role-badge" style="background: {{ $isActive ? '#ecfdf5' : '#f1f5f9' }}; color: {{ $isActive ? '#059669' : '#64748b' }}; border: 1px solid {{ $isActive ? '#a7f3d0' : '#e2e8f0' }};" id="badge-status-{{ $m->id }}">
+                                    <i class="fa-solid fa-coins" style="font-size: 11px; margin-right: 4px;"></i>
+                                    Finance &amp; Accounting {{ $isActive ? 'Aktif' : 'Nonaktif' }}
                                 </span>
                                 @else
                                 <span class="role-badge {{ $isActive ? 'badge-admin-active' : 'badge-admin-inactive' }}" id="badge-status-{{ $m->id }}">
@@ -707,13 +713,14 @@
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label style="display: block; font-size: 13px; font-weight: 600; color: #181c32; margin-bottom: 6px;">Pilih Peran / Hak Akses</label>
                     <select id="inputInviteRole" class="form-control" style="width: 100%; height: 42px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; color: #181c32; outline: none; background: #fff; cursor: pointer;">
-                        <option value="Admin CS">Admin CS (Customer Service, Leads, & Live Chat)</option>
-                        <option value="Divisi Produksi">Divisi Produksi (Stok, Opname, Pembelian, & Saldo)</option>
+                        <option value="Admin CS">Admin CS (Customer Service, Leads, Booking, Quotation)</option>
+                        <option value="Divisi Produksi">Divisi Produksi (Progres Produksi, Stok, Opname, Pembelian)</option>
+                        <option value="Finance & Accounting">Finance &amp; Accounting (Keuangan, Invoice, Pembayaran, Payroll)</option>
                     </select>
                 </div>
                 <div class="form-group" style="margin-bottom: 16px;">
-                    <label style="display: block; font-size: 13px; font-weight: 600; color: #181c32; margin-bottom: 6px;">Nama Anggota</label>
-                    <input type="text" id="inputInviteName" class="form-control" placeholder="Contoh: Maya CS / Budi Produksi" style="width: 100%; height: 42px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; color: #181c32; outline: none; box-sizing: border-box;">
+                    <label style="display: block; font-size: 13px; font-weight: 600; color: #181c32; margin-bottom: 6px;">Nama Anggota <span style="color:#ef4444;">*</span></label>
+                    <input type="text" id="inputInviteName" class="form-control" required maxlength="100" placeholder="Contoh: Maya CS / Budi Produksi" style="width: 100%; height: 42px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; color: #181c32; outline: none; box-sizing: border-box;">
                 </div>
                 <div class="form-group" style="margin-bottom: 24px;">
                     <label style="display: block; font-size: 13px; font-weight: 600; color: #181c32; margin-bottom: 6px;">Email Anggota</label>
@@ -793,8 +800,12 @@
             const email = document.getElementById('inputInviteEmail').value.trim();
             const role = document.getElementById('inputInviteRole') ? document.getElementById('inputInviteRole').value : 'Admin CS';
 
+            if (!name) {
+                showToast("Harap masukkan nama lengkap anggota tim", true);
+                return;
+            }
             if (!email) {
-                alert("Harap masukkan alamat email anggota tim");
+                showToast("Harap masukkan alamat email anggota tim", true);
                 return;
             }
 
@@ -1124,10 +1135,11 @@
                         let html = '';
                         data.active_members.forEach(m => {
                             const isProd = (m.role === 'Divisi Produksi' || m.role === 'production');
-                            const defaultTitle = isProd ? 'Divisi Produksi' : 'Admin CS';
+                            const isFin = (m.role === 'Finance & Accounting' || m.role === 'finance');
+                            const defaultTitle = isProd ? 'Divisi Produksi' : (isFin ? 'Finance & Accounting' : 'Admin CS');
                             const name = m.name || defaultTitle;
                             const words = name.trim().split(/\s+/);
-                            let initials = isProd ? 'PR' : 'AD';
+                            let initials = isProd ? 'PR' : (isFin ? 'FA' : 'AD');
                             if (words.length >= 2) {
                                 initials = (words[0].substring(0, 1) + words[1].substring(0, 1)).toUpperCase();
                             } else if (name.length >= 2) {
@@ -1142,11 +1154,18 @@
                                     <i class="fa-solid fa-boxes-stacked" style="font-size: 11px; margin-right: 4px;"></i>
                                     Divisi Produksi ${isActive ? 'Aktif' : 'Nonaktif'}
                                    </span>`
-                                : `<span class="role-badge ${isActive ? 'badge-admin-active' : 'badge-admin-inactive'}" id="badge-status-${m.id}">
-                                    ${isActive ? 'Admin CS Aktif' : 'Admin CS Nonaktif'}
-                                   </span>`;
+                                : (isFin
+                                    ? `<span class="role-badge" style="background: ${isActive ? '#ecfdf5' : '#f1f5f9'}; color: ${isActive ? '#059669' : '#64748b'}; border: 1px solid ${isActive ? '#a7f3d0' : '#e2e8f0'};" id="badge-status-${m.id}">
+                                        <i class="fa-solid fa-coins" style="font-size: 11px; margin-right: 4px;"></i>
+                                        Finance &amp; Accounting ${isActive ? 'Aktif' : 'Nonaktif'}
+                                       </span>`
+                                    : `<span class="role-badge ${isActive ? 'badge-admin-active' : 'badge-admin-inactive'}" id="badge-status-${m.id}">
+                                        ${isActive ? 'Admin CS Aktif' : 'Admin CS Nonaktif'}
+                                       </span>`);
 
-                            const avatarStyle = isProd ? 'style="background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color: white;"' : '';
+                            const avatarStyle = isProd
+                                ? 'style="background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%); color: white;"'
+                                : (isFin ? 'style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white;"' : '');
 
                             html += `
                             <div class="member-row" id="member-row-${m.id}">

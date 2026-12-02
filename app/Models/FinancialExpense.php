@@ -13,14 +13,17 @@ class FinancialExpense extends Model
         'user_id',
         'booking_id',
         'name',
+        'category',
         'date',
         'description',
         'amount',
+        'is_sample',
     ];
 
     protected $casts = [
         'amount' => 'float',
         'date' => 'date:Y-m-d',
+        'is_sample' => 'boolean',
     ];
 
     public function user()

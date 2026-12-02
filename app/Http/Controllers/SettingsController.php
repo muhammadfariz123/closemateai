@@ -149,23 +149,49 @@ class SettingsController extends Controller
             return response()->json(['success' => false, 'message' => 'User not found']);
         }
 
+        // BUG-31: Server-side validation on dp_percentage & unified business rules
+        $request->validate([
+            'dp_percentage' => 'nullable|integer|between:1,100',
+            'pelunasan_days' => 'nullable|integer|between:0,365',
+            'reschedule_max' => 'nullable|integer|between:0,10',
+            'reschedule_days' => 'nullable|integer|between:0,365',
+            'ai_persona_name' => 'nullable|string|max:100',
+            'transport_rule' => 'nullable|string|max:500',
+        ], [
+            'dp_percentage.between' => 'Persentase DP harus antara 1% hingga 100%.',
+        ]);
+
         $owner = $user->getEffectiveOwner() ?: $user;
 
-        $user->business_name = $request->business_name;
-        $user->business_wa_number = $request->business_wa_number;
-        $user->name = $request->name; // Owner Name
-        $user->email = $request->email;
-        $user->category = $request->category;
-        $user->business_description = $request->business_description;
+        // SEC-09: Re-verify current password if changing primary bank account when one already exists
+        $bankChanged = (
+            ($request->has('bank_account_number') && trim((string) $request->input('bank_account_number')) !== trim((string) ($owner->bank_account_number ?? '')))
+            || ($request->has('bank_name') && trim((string) $request->input('bank_name')) !== trim((string) ($owner->bank_name ?? '')))
+        );
+        if ($bankChanged && !empty($owner->bank_account_number)) {
+            $confirmPwd = (string) $request->input('confirm_password', '');
+            if ($confirmPwd === '' || !\Illuminate\Support\Facades\Hash::check($confirmPwd, auth()->user()->password)) {
+                return response()->json([
+                    'success' => false,
+                    'require_password' => true,
+                    'message' => 'Perubahan rekening bank memerlukan verifikasi password akun Anda saat ini.',
+                ], 422);
+            }
+        }
 
-        // Tagline / Subtitle
+        $user->business_name = strip_tags((string) $request->business_name);
+        $user->business_wa_number = $request->business_wa_number;
+        $user->name = strip_tags((string) $request->name);
+        $user->email = $request->email;
+        $user->category = strip_tags((string) $request->category);
+        $user->business_description = strip_tags((string) $request->business_description);
+
         if ($request->has('tagline')) {
-            $taglineVal = trim($request->input('tagline', ''));
+            $taglineVal = strip_tags(trim($request->input('tagline', '')));
             $user->tagline = $taglineVal ?: 'Elevate Your Moment Beyond Special';
             $owner->tagline = $user->tagline;
         }
 
-        // Logo Upload / Removal
         if ($request->input('remove_logo') == '1' || $request->input('remove_logo') === 'true') {
             $user->logo_url = null;
             $owner->logo_url = null;
@@ -182,7 +208,6 @@ class SettingsController extends Controller
                 $filePath = $destinationPath . '/' . $filename;
 
                 $logoUrl = '/uploads/logos/' . $filename;
-                // Embed as base64 in DB if < 2MB so it persists across container rebuilds/Render restarts
                 if (file_exists($filePath) && filesize($filePath) < 2000000) {
                     $mime = mime_content_type($filePath) ?: ('image/' . $extension);
                     $base64 = base64_encode(file_get_contents($filePath));
@@ -197,40 +222,61 @@ class SettingsController extends Controller
             $owner->logo_url = $user->logo_url;
         }
 
-        // Rekening Bank Resmi (Transfer DP & Invoice)
         if ($request->has('bank_name')) {
-            $user->bank_name = $request->input('bank_name');
+            $user->bank_name = strip_tags((string) $request->input('bank_name'));
             $owner->bank_name = $user->bank_name;
         }
         if ($request->has('bank_account_number')) {
-            $user->bank_account_number = $request->input('bank_account_number');
+            $user->bank_account_number = strip_tags((string) $request->input('bank_account_number'));
             $owner->bank_account_number = $user->bank_account_number;
         }
         if ($request->has('bank_account_name')) {
-            $user->bank_account_name = $request->input('bank_account_name');
+            $user->bank_account_name = strip_tags((string) $request->input('bank_account_name'));
             $owner->bank_account_name = $user->bank_account_name;
         }
 
-        // Rekening Bank 2 (Opsional)
         if ($request->has('bank_name_2')) {
-            $user->bank_name_2 = $request->input('bank_name_2');
+            $user->bank_name_2 = strip_tags((string) $request->input('bank_name_2'));
             $owner->bank_name_2 = $user->bank_name_2;
         }
         if ($request->has('bank_account_number_2')) {
-            $user->bank_account_number_2 = $request->input('bank_account_number_2');
+            $user->bank_account_number_2 = strip_tags((string) $request->input('bank_account_number_2'));
             $owner->bank_account_number_2 = $user->bank_account_number_2;
         }
         if ($request->has('bank_account_name_2')) {
-            $user->bank_account_name_2 = $request->input('bank_account_name_2');
+            $user->bank_account_name_2 = strip_tags((string) $request->input('bank_account_name_2'));
             $owner->bank_account_name_2 = $user->bank_account_name_2;
         }
 
-        // Persentase DP (%) untuk Form Booking Publik
         if ($request->has('dp_percentage')) {
-            $user->dp_percentage = floatval($request->input('dp_percentage', 20));
+            $user->dp_percentage = (int) $request->input('dp_percentage', 20);
             $owner->dp_percentage = $user->dp_percentage;
         }
-        
+        if ($request->has('pelunasan_days')) {
+            $user->pelunasan_days = (int) $request->input('pelunasan_days', 7);
+            $owner->pelunasan_days = $user->pelunasan_days;
+        }
+        if ($request->has('reschedule_max')) {
+            $user->reschedule_max = (int) $request->input('reschedule_max', 1);
+            $owner->reschedule_max = $user->reschedule_max;
+        }
+        if ($request->has('reschedule_days')) {
+            $user->reschedule_days = (int) $request->input('reschedule_days', 60);
+            $owner->reschedule_days = $user->reschedule_days;
+        }
+        if ($request->has('transport_rule')) {
+            $user->transport_rule = strip_tags((string) $request->input('transport_rule'));
+            $owner->transport_rule = $user->transport_rule;
+        }
+        if ($request->has('ai_persona_name')) {
+            $user->ai_persona_name = strip_tags((string) $request->input('ai_persona_name'));
+            $owner->ai_persona_name = $user->ai_persona_name;
+        }
+        if ($request->has('two_factor_enabled')) {
+            $user->two_factor_enabled = $request->boolean('two_factor_enabled');
+            $owner->two_factor_enabled = $user->two_factor_enabled;
+        }
+
         $user->save();
         if ($owner->id !== $user->id) {
             $owner->business_name = $user->business_name;
@@ -240,12 +286,68 @@ class SettingsController extends Controller
             $owner->save();
         }
 
+        if ($bankChanged) {
+            \App\Services\StudioHelper::logActivity(
+                $owner->id,
+                'bank_account_updated',
+                'Rekening Bank Diperbarui',
+                "Nomor rekening studio diubah menjadi {$owner->bank_name} {$owner->bank_account_number} a.n. {$owner->bank_account_name}",
+                'fa-solid fa-building-columns',
+                'orange',
+                'User',
+                (string) $owner->id,
+                auth()->user()?->name
+            );
+            if ($owner->email && !app()->runningUnitTests()) {
+                try {
+                    \App\Services\MailDeliveryService::send(
+                        $owner->email,
+                        $owner->name ?: 'Owner PENAPICT',
+                        'Notifikasi Keamanan: Perubahan Rekening Bank Studio',
+                        "<p>Rekening bank utama studio telah diubah menjadi:</p><p><strong>" . e($owner->bank_name) . " - " . e($owner->bank_account_number) . " (a.n. " . e($owner->bank_account_name) . ")</strong></p><p>Oleh: " . e(auth()->user()?->name) . "</p>"
+                    );
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
         return response()->json([
             'success' => true,
             'logo_url' => $owner->getEffectiveLogoUrl(),
             'tagline' => $owner->getEffectiveTagline(),
             'business_name' => $owner->business_name,
-            'message' => 'Business profile, logo, dan informasi rekening berhasil disimpan'
+            'message' => 'Business profile, aturan bisnis, dan informasi rekening berhasil disimpan',
+        ]);
+    }
+
+    public function regeneratePublicTokens(Request $request)
+    {
+        $owner = $this->getUser();
+        if (!$owner || !$owner->isOwner()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
+        }
+
+        $owner->public_booking_token = bin2hex(random_bytes(16));
+        $owner->public_calendar_token = bin2hex(random_bytes(16));
+        $owner->save();
+
+        \App\Services\StudioHelper::logActivity(
+            $owner->id,
+            'public_tokens_regenerated',
+            'Link Publik Diperbarui',
+            'Owner mencabut link form booking & feed kalender lama dan membuat token baru.',
+            'fa-solid fa-rotate',
+            'orange',
+            null,
+            null,
+            $owner->name
+        );
+
+        return response()->json([
+            'success' => true,
+            'public_booking_url' => url('/book/' . $owner->public_booking_token),
+            'public_calendar_url' => url('/api/public/calendar/' . $owner->public_calendar_token . '.ics'),
+            'message' => 'Token link publik berhasil diperbarui. Link lama tidak lagi berlaku.',
         ]);
     }
 

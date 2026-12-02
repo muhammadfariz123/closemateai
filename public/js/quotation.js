@@ -205,9 +205,12 @@ function openQuotationModal(id = null) {
             qTermins = Array.isArray(q.termins) ? JSON.parse(JSON.stringify(q.termins)) : [];
         }
     } else {
-        // New
+        // New - preview next per-vendor sequential number (actual assigned server-side)
         let now = new Date();
-        document.getElementById('q_no').value = 'QT-' + now.getFullYear() + (now.getMonth()+1).toString().padStart(2,'0') + now.getDate().toString().padStart(2,'0') + '-' + Math.floor(Math.random() * 1000);
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth()+1).padStart(2,'0');
+        const dd = String(now.getDate()).padStart(2,'0');
+        document.getElementById('q_no').value = `QT-${yyyy}${mm}${dd}-Otomatis`;
         document.getElementById('q_status').value = 'Draft';
         document.getElementById('q_client').value = '';
         document.getElementById('q_phone').value = '';
@@ -232,6 +235,14 @@ function openQuotationModal(id = null) {
     
     renderQuotationItems(); // Will also call calculate totals & termins
     
+    // BUG-05: Lock editor inputs read-only when already Disetujui
+    const isLocked = (editingQuotationId && document.getElementById('q_status').value === 'Disetujui');
+    document.querySelectorAll('#quotation-modal input, #quotation-modal select, #quotation-modal textarea').forEach(el => {
+        if (el.id !== 'q_no') el.disabled = !!isLocked;
+    });
+    const saveBtn = document.getElementById('btn-save-quotation');
+    if (saveBtn) saveBtn.style.display = isLocked ? 'none' : '';
+
     document.getElementById('quotation-modal').classList.add('show');
     document.body.style.overflow = 'hidden';
 }
@@ -492,8 +503,14 @@ function handleSearch(query) {
     renderQuotationsList();
 }
 
-function deleteQuotation(id) {
-    if(!confirm('Yakin ingin menghapus penawaran ini? Data booking terkait di Booking & Operasional juga akan otomatis ikut terhapus.')) return;
+async function deleteQuotation(id) {
+    const ok = await window.confirmModal({
+        title: 'Hapus Penawaran',
+        message: 'Yakin ingin menghapus penawaran ini? Data booking terkait di Booking & Operasional juga akan otomatis ikut terhapus.',
+        confirmText: 'Hapus',
+        danger: true
+    });
+    if (!ok) return;
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
     fetch('/api/quotations/' + id, {
         method: 'DELETE',
@@ -507,7 +524,7 @@ function deleteQuotation(id) {
         })
         .catch(e => {
             console.error(e);
-            alert('Gagal menghapus penawaran.');
+            window.confirmModal({ title: 'Gagal', message: 'Gagal menghapus penawaran.', confirmText: 'Tutup', cancelText: 'OK' });
         });
 }
 
@@ -550,24 +567,37 @@ function renderQuotationsList() {
         let venueStr = q.venue ? ' · ' + q.venue : '';
         let phoneStr = q.phone ? ' · ' + q.phone : '';
         
+        const safeClient = window.escapeHtml(q.client || '-');
+        const safeStatus = window.escapeHtml(q.status || 'Draft');
+        const safeQNo = window.escapeHtml(q.q_no || '-');
+        const safeVenue = q.venue ? ' · ' + window.escapeHtml(q.venue) : '';
+        const safePhone = q.phone ? ' · ' + window.escapeHtml(q.phone) : '';
+        const publicTok = encodeURIComponent(q.public_token || q.id);
+        const convertBtnHtml = q.booking_id
+            ? `<a href="/booking" class="btn btn-outline btn-small" style="text-decoration:none; color:#059669; border-color:#a7f3d0; background:#ecfdf5;"><i class="fa-solid fa-check"></i> Lihat Booking</a>`
+            : `<button class="btn btn-outline btn-small" onclick="window.convertToBooking('${q.id}')"><i class="fa-regular fa-calendar-check"></i> Convert to Booking</button>`;
+        const copyBtnHtml = (q.status === 'Draft')
+            ? `<button class="btn btn-outline btn-small" disabled title="Ubah status ke Terkirim terlebih dahulu sebelum dibagikan ke klien" style="opacity:0.5;cursor:not-allowed;"><i class="fa-regular fa-copy"></i> Draft (Terkunci)</button>`
+            : `<button class="btn btn-outline btn-small" onclick="copyQuotationLink('${publicTok}')"><i class="fa-regular fa-copy"></i> Copy Link</button>`;
+
         container.innerHTML += `
             <div class="card" style="padding: 16px; margin-bottom: 12px; border: 1px solid var(--border-color); border-radius: 12px; display: flex; justify-content: space-between; align-items: center; background: white;">
                 <div>
                     <div style="font-weight: 600; font-size: 15px; margin-bottom: 6px; color: var(--text-dark); display: flex; align-items: center;">
-                        ${q.client} <span class="status-badge ${statusClass}" style="font-size: 10px; margin-left: 8px;">${q.status}</span>
+                        ${safeClient} <span class="status-badge ${statusClass}" style="font-size: 10px; margin-left: 8px;">${safeStatus}</span>
                     </div>
                     <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">
-                        ${q.q_no} · ${eventDateStr}${venueStr}${phoneStr}
+                        ${safeQNo} · ${window.escapeHtml(eventDateStr)}${safeVenue}${safePhone}
                     </div>
                     <div style="font-weight: 700; font-size: 15px; color: var(--text-dark);">
-                        Rp ${q.grandTotal.toLocaleString('id-ID')}
+                        Rp ${Number(q.grandTotal || 0).toLocaleString('id-ID')}
                     </div>
                 </div>
-                <div class="action-btns" style="display: flex; gap: 8px;">
-                    <button class="btn btn-outline btn-small" onclick="copyQuotationLink('${q.id}')"><i class="fa-regular fa-copy"></i> Copy Link</button>
+                <div class="action-btns" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    ${copyBtnHtml}
                     <button class="btn btn-outline btn-small" onclick="openPreviewModal('${q.id}')"><i class="fa-solid fa-download"></i> Preview & PDF</button>
-                    <button class="btn btn-outline btn-small" onclick="openQuotationModal('${q.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
-                    <button class="btn btn-outline btn-small" onclick="window.convertToBooking('${q.id}')"><i class="fa-regular fa-calendar-check"></i> Convert to Booking</button>
+                    <button class="btn btn-outline btn-small" onclick="openQuotationModal('${q.id}')"><i class="fa-solid fa-pen"></i> ${q.status === 'Disetujui' ? 'Lihat' : 'Edit'}</button>
+                    ${convertBtnHtml}
                     <button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
             </div>
@@ -954,76 +984,35 @@ function downloadDocPDF() {
 }
 
 window.convertToBooking = async function(id) {
-    if (!confirm('Convert penawaran ini ke Booking?')) return;
-
-    const q = (globalQuotations || []).find(x => String(x.id) === String(id) || x.id == id);
-    if (!q) return;
+    const ok = await window.confirmModal({
+        title: 'Konversi ke Booking',
+        message: 'Konversi penawaran ini menjadi Booking dengan status Menunggu DP?',
+        confirmText: 'Konversi ke Booking'
+    });
+    if (!ok) return;
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-
-    const qPayload = { ...q, status: 'Disetujui' };
     try {
-        await fetch('/api/quotations', {
+        const res = await fetch(`/api/quotations/${id}/convert`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'Accept': 'application/json',
                 'X-CSRF-TOKEN': csrfToken
-            },
-            body: JSON.stringify(qPayload)
+            }
         });
-
-        let packageName = 'Penawaran ' + q.q_no;
-        let packagePrice = parseFloat(q.grandTotal) || 0;
-        let packageQty = 1;
-
-        let venueStr = q.venue || '';
-        let notesText = `Dibuat dari penawaran ${q.q_no} \u00B7 Lokasi: ${venueStr}`;
-
-        const bookingPayload = {
-            quotation_id: q.id,
-            client_name: q.client || '',
-            client_wa_number: q.phone || '',
-            client_address: venueStr,
-            event_date: q.event_date ? q.event_date.substring(0, 10) : '',
-            start_time: q.event_time || '',
-            end_time: '',
-            package_name: packageName,
-            package_price: packagePrice,
-            package_qty: packageQty,
-            paid_amount: 0,
-            discount: 0,
-            addons: [],
-            operational_costs: [],
-            total_income: packagePrice,
-            total_operational_cost: 0,
-            net_profit: packagePrice,
-            payment_date: '',
-            payment_status: 'DP 1',
-            production_status: 'Pre-Event',
-            result_link: '',
-            team_members: [],
-            notes: notesText + ` [qid:${q.id}]`
-        };
-
-        await fetch('/api/bookings', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': csrfToken
-            },
-            body: JSON.stringify(bookingPayload)
-        });
-
-        if (window.showToast) {
-            window.showToast('Penawaran diubah menjadi booking');
-        } else {
-            alert('Penawaran diubah menjadi booking');
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Gagal mengkonversi ke booking.');
         }
 
+        if (window.showToast) {
+            window.showToast('Penawaran berhasil dikonversi menjadi booking (Menunggu DP)');
+        }
         loadQuotations();
     } catch (e) {
         console.error(e);
-        alert('Gagal mengconvert ke booking.');
+        window.confirmModal({ title: 'Gagal', message: e.message || 'Gagal mengconvert ke booking.', confirmText: 'Tutup', cancelText: 'OK' });
     }
 };
 

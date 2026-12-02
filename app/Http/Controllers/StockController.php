@@ -264,6 +264,16 @@ class StockController extends Controller
 
         // If submitted by owner directly, auto-approve immediately
         $isOwner = $user->isOwner();
+        $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
+
+        // BUG-33: Reject direct owner purchase or verify balance availability clearly
+        if ($isOwner && (float) $bal->balance < $totalPrice) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Saldo operasional produksi tidak mencukupi (Saldo saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
+            ], 422);
+        }
+
         $status = $isOwner ? 'approved' : 'pending';
 
         $opname = StockOpname::create([
@@ -466,6 +476,16 @@ class StockController extends Controller
         }
 
         $isOwner = $user->isOwner();
+        $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
+
+        // BUG-33: Reject direct owner purchase or verify balance availability clearly
+        if ($isOwner && (float) $bal->balance < $totalPrice) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Saldo operasional produksi tidak mencukupi (Saldo saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
+            ], 422);
+        }
+
         $status = $isOwner ? 'approved' : 'pending';
 
         $trx = StockTransaction::create([
@@ -530,8 +550,8 @@ class StockController extends Controller
     public function verifyPurchase(Request $request, $id)
     {
         $user = Auth::user();
-        if (!$user->isOwner()) {
-            return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat memverifikasi transaksi pembelian.'], 403);
+        if (!$user->isOwner() && !$user->isFinance()) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat memverifikasi transaksi pembelian.'], 403);
         }
 
         $ownerId = $user->getEffectiveOwnerId();
@@ -546,6 +566,14 @@ class StockController extends Controller
         }
 
         if ($action === 'approve') {
+            $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
+            if ((float) $bal->balance < (float) $trx->total_price) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Saldo operasional produksi tidak mencukupi untuk menyetujui pembelian ini (Saldo: Rp ' . number_format($bal->balance, 0, ',', '.') . ').',
+                ], 422);
+            }
+
             $trx->status = 'approved';
             $trx->verified_by = $user->id;
             $trx->verified_at = now();
@@ -562,7 +590,6 @@ class StockController extends Controller
             }
 
             // Deduct production balance
-            $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
             $bal->balance -= $trx->total_price;
             $bal->save();
 
@@ -632,8 +659,8 @@ class StockController extends Controller
     public function topupBalance(Request $request)
     {
         $user = Auth::user();
-        if (!$user->isOwner()) {
-            return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat menambahkan saldo operasional.'], 403);
+        if (!$user->isOwner() && !$user->isFinance()) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat menambahkan saldo operasional.'], 403);
         }
 
         $ownerId = $user->getEffectiveOwnerId();
@@ -701,19 +728,19 @@ class StockController extends Controller
             // Write UTF-8 BOM
             fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            fputcsv($output, ['LAPORAN PERSERDIAAN & STOCK OPNAME']);
-            fputcsv($output, ['Bisnis / Vendor', $owner->business_name ?? 'CloseMateAI Workspace']);
-            fputcsv($output, ['Tanggal Unduh', date('d F Y, H:i')]);
-            fputcsv($output, ['Saldo Operasional Produksi', 'Rp ' . number_format($balance, 0, ',', '.')]);
+            fputcsv($output, ['LAPORAN PERSEDIAAN & STOCK OPNAME']);
+            fputcsv($output, ['Bisnis / Vendor', $owner->business_name ?? 'PENAPICT']);
+            fputcsv($output, ['Tanggal Unduh', \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') . ' WIB']);
+            fputcsv($output, ['Saldo Operasional Produksi (Rp)', (float) $balance]);
             fputcsv($output, []);
 
-            // Summary table
-            fputcsv($output, ['No', 'Kode', 'Nama Barang', 'Kategori', 'Satuan', 'Stok Sistem', 'Batas Min', 'Status', 'Harga Satuan', 'Total Nilai Aset', 'Catatan']);
+            // UI-10: Pure numeric values in CSV for spreadsheet calculation
+            fputcsv($output, ['No', 'Kode', 'Nama Barang', 'Kategori', 'Satuan', 'Stok Sistem', 'Batas Min', 'Status', 'Harga Satuan (Rp)', 'Total Nilai Aset (Rp)', 'Catatan']);
 
             $totalAset = 0;
             $no = 1;
             foreach ($items as $item) {
-                $subtotal = $item->stock_system * $item->price;
+                $subtotal = (float) ($item->stock_system * $item->price);
                 $totalAset += $subtotal;
 
                 fputcsv($output, [
@@ -722,17 +749,17 @@ class StockController extends Controller
                     $item->name,
                     $item->category,
                     $item->unit,
-                    number_format($item->stock_system, 0, ',', '.'),
-                    number_format($item->min_stock, 0, ',', '.'),
+                    (int) $item->stock_system,
+                    (int) $item->min_stock,
                     $item->stock_status,
-                    'Rp ' . number_format($item->price, 0, ',', '.'),
-                    'Rp ' . number_format($subtotal, 0, ',', '.'),
+                    (float) $item->price,
+                    $subtotal,
                     $item->notes ?: '-',
                 ]);
             }
 
             fputcsv($output, []);
-            fputcsv($output, ['', '', '', '', '', '', '', '', 'TOTAL NILAI ASET STOK', 'Rp ' . number_format($totalAset, 0, ',', '.')]);
+            fputcsv($output, ['', '', '', '', '', '', '', '', 'TOTAL NILAI ASET STOK (Rp)', $totalAset]);
 
             fclose($output);
         };

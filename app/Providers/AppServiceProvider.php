@@ -19,6 +19,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        \Carbon\Carbon::setLocale('id');
+
+        if (str_starts_with((string) config('app.url'), 'https://') || app()->environment('production')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
+
+        // BUG-22: Share consistent workspace owner & business display metadata across authenticated views
+        \Illuminate\Support\Facades\View::composer('*', function ($view) {
+            if (\Illuminate\Support\Facades\Auth::check()) {
+                $authUser = \Illuminate\Support\Facades\Auth::user();
+                $effectiveOwner = method_exists($authUser, 'getEffectiveOwner') ? $authUser->getEffectiveOwner() : $authUser;
+                $view->with('sharedOwner', $effectiveOwner);
+                $view->with('sharedBusinessName', $effectiveOwner?->business_name ?: 'PENAPICT');
+                $view->with('sharedPlanName', 'Pro Studio');
+            } else {
+                $view->with('sharedBusinessName', 'PENAPICT');
+                $view->with('sharedPlanName', 'Pro Studio');
+            }
+        });
     }
 }

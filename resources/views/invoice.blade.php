@@ -1044,10 +1044,10 @@
                         
                         <div class="form-group" style="margin-bottom: 8px;">
                             <label class="form-label" id="labelNoInvoiceKustom">Nomor Invoice (Kustom)</label>
-                            <input type="text" class="form-control" value="INV-202610-006" id="inputNoInvoice" oninput="syncPreview('inputNoInvoice', 'previewNoInvoice'); updateWaDraft();">
+                            <input type="text" class="form-control" value="" placeholder="Otomatis dari server" id="inputNoInvoice" oninput="syncPreview('inputNoInvoice', 'previewNoInvoice'); updateWaDraft();">
                         </div>
                         
-                        <div class="info-text" style="margin-bottom: 16px;"><span id="infoAutoInvoicePrefix">Kosongkan untuk memakai nomor otomatis berurutan: </span><strong id="previewAutoInvoice">INV-202610-006</strong></div>
+                        <div class="info-text" style="margin-bottom: 16px;"><span id="infoAutoInvoicePrefix">Kosongkan untuk memakai nomor otomatis berurutan: </span><strong id="previewAutoInvoice">-</strong></div>
                         
                         <div class="form-row form-group" style="align-items: flex-end;">
                             <div>
@@ -1542,9 +1542,10 @@
                     </div>
                 </div>
                 
-                <div class="inv-action-btns" style="display: flex; gap: 12px; margin-bottom: 40px;">
+                <div class="inv-action-btns" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 40px;">
                     <button type="button" class="btn btn-secondary" id="btnUnduhPng" onclick="unduhPNG()"><i class="fa-regular fa-image"></i> Unduh PNG</button>
                     <button type="button" class="btn btn-secondary" id="btnUnduhPdf" style="background: var(--text-dark); color: white; border-color: var(--text-dark);" onclick="unduhPDF()"><i class="fa-regular fa-file-pdf"></i> Unduh PDF</button>
+                    <button type="button" class="btn btn-secondary" id="btnSimpanSalinan" style="display: none;" onclick="simpanSebagaiSalinan()"><i class="fa-regular fa-copy"></i> Simpan sebagai Salinan</button>
                     <button type="button" class="btn btn-primary btn-full" style="flex: 1;" id="btnSimpanFolder" onclick="simpanInvoiceKeDatabase()"><i class="fa-regular fa-folder-open"></i> Simpan ke Folder</button>
                 </div>
                 
@@ -3161,38 +3162,18 @@ Terima kasih banyak! 🤍`;
             if (!listEl) return;
             let html = '';
             let count = 1;
-            const savedList = [];
             document.querySelectorAll('.term-point-card').forEach(card => {
                 const title = card.querySelector('.term-title')?.value || '';
                 const content = card.querySelector('.term-content')?.value || '';
                 if (title || content) {
-                    html += `<div style="margin-bottom: 4px;">${count}. <strong>${title}</strong> ${content}</div>`;
-                    savedList.push({ title, content });
+                    html += `<div style="margin-bottom: 4px;">${count}. <strong>${window.escapeHtml(title)}</strong> ${window.escapeHtml(content)}</div>`;
                     count++;
                 }
             });
             listEl.innerHTML = html || (currentLang === 'en' ? '<div>No terms specified.</div>' : '<div>Tidak ada ketentuan.</div>');
-
-            try {
-                if (savedList.length > 0) {
-                    localStorage.setItem('custom_invoice_terms', JSON.stringify(savedList));
-                } else {
-                    localStorage.removeItem('custom_invoice_terms');
-                }
-            } catch(e) {}
         }
 
         function loadStoredTermsOnStartup() {
-            try {
-                const stored = localStorage.getItem('custom_invoice_terms');
-                if (stored) {
-                    const parsed = JSON.parse(stored);
-                    if (Array.isArray(parsed) && parsed.length > 0) {
-                        renderTermCards(parsed);
-                        return;
-                    }
-                }
-            } catch(e) {}
             syncTermsPreview();
         }
 
@@ -3466,8 +3447,9 @@ Terima kasih banyak! 🤍`;
                     badgeHtml = `<span style="background: #fff8e6; color: #f59e0b; padding: 3px 12px; border-radius: 14px; font-size: 11px; font-weight: 600;">${dict.pill_unpaid}</span>`;
                 }
 
-                const clientDisplay = inv.client_name ? `${inv.client_name} - ` : '-- ';
-                const invNo = inv.invoice_number || 'INV';
+                const clientDisplay = inv.client_name ? `${window.escapeHtml(inv.client_name)} - ` : '-- ';
+                const invNo = window.escapeHtml(inv.invoice_number || 'INV');
+                const publicTok = encodeURIComponent(inv.public_token || inv.id);
                 const totalDisplay = formatRupiah(inv.grand_total || 0);
                 const dpDisplay = formatRupiah(inv.total_dp || 0);
                 const tglDisplay = formatTglIndo(inv.created_at || inv.invoice_date);
@@ -3484,7 +3466,7 @@ Terima kasih banyak! 🤍`;
                             <span>Rp ${totalDisplay}</span>
                             ${(parseFloat(inv.total_dp || 0) > 0 || isLunas) ? `<span>&bull; ${dict.label_terbayar} ${dpDisplay}</span>` : ''}
                             ${tglDisplay ? `<span>&bull; ${tglDisplay}</span>` : ''}
-                            ${acaraDisplay ? `<span>&bull; ${dict.label_acara} ${acaraDisplay}</span>` : ''}
+                            ${acaraDisplay ? `<span>&bull; ${dict.label_acara} ${window.escapeHtml(acaraDisplay)}</span>` : ''}
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
@@ -3492,9 +3474,9 @@ Terima kasih banyak! 🤍`;
                         <button type="button" class="btn-icon" onclick="muatInvoiceKeEditor('${inv.id}')" title="Pilih & Tampilkan Invoice" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-solid fa-pen-to-square"></i></button>
                         <button type="button" class="btn-icon" onclick="unduhPdfDariSaved('${inv.id}')" title="Unduh PDF" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-regular fa-file-pdf"></i></button>
                         <button type="button" class="btn-icon" onclick="openPaymentHistoryModal('${inv.id}')" title="Riwayat Pembayaran" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-solid fa-wallet"></i></button>
-                        <button type="button" class="btn-icon" onclick="salinLinkPublik('${inv.id}')" title="Salin Link Publik" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-solid fa-link"></i></button>
+                        <button type="button" class="btn-icon" onclick="salinLinkPublik('${publicTok}')" title="Salin Link Publik" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-solid fa-link"></i></button>
                         <button type="button" class="btn-icon" onclick="duplikatInvoice('${inv.id}')" title="Duplikat Invoice" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #555; cursor: pointer;"><i class="fa-regular fa-copy"></i></button>
-                        <button type="button" class="btn btn-secondary" onclick="bukaInvoice('${inv.id}')" style="font-size: 12px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: white; cursor: pointer;">${dict.btn_buka}</button>
+                        <button type="button" class="btn btn-secondary" onclick="bukaInvoice('${publicTok}')" style="font-size: 12px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border-color); background: white; cursor: pointer;">${dict.btn_buka}</button>
                         <button type="button" class="btn-icon" onclick="hapusInvoice('${inv.id}')" title="Hapus Invoice" style="width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 8px; background: white; color: #f1416c; cursor: pointer;"><i class="fa-regular fa-trash-can"></i></button>
                     </div>
                 </div>`;
@@ -4163,8 +4145,14 @@ Terima kasih banyak! 🤍`;
             window.open(`/i/${invId}`, '_blank');
         }
 
-        function hapusInvoice(invId) {
-            if (!confirm(currentLang === 'en' ? "Are you sure you want to delete this invoice?" : "Apakah Anda yakin ingin menghapus invoice ini?")) return;
+        async function hapusInvoice(invId) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Invoice',
+                message: currentLang === 'en' ? "Are you sure you want to delete this invoice?" : "Apakah Anda yakin ingin menghapus invoice ini?",
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if (!ok) return;
             fetch(`/api/invoices/${invId}`, {
                 method: 'DELETE',
                 headers: {
@@ -4175,6 +4163,9 @@ Terima kasih banyak! 🤍`;
             })
             .then(res => res.json())
             .then(data => {
+                if (editingInvoiceId && String(editingInvoiceId) === String(invId)) {
+                    editingInvoiceId = null;
+                }
                 showToastNotification(currentLang === 'en' ? "Invoice deleted" : "Invoice berhasil dihapus");
                 loadSavedInvoicesTab();
                 loadSavedInvoicesCount();
@@ -4182,10 +4173,19 @@ Terima kasih banyak! 🤍`;
             .catch(() => {});
         }
 
-        // --- Save Invoice to Database ---
+        // --- Save Invoice to Database (BUG-01, BUG-02, BUG-10) ---
         let selectedBookingId = null;
+        let editingInvoiceId = null;
 
-        function simpanInvoiceKeDatabase() {
+        function simpanSebagaiSalinan() {
+            editingInvoiceId = null;
+            if (document.getElementById('inputNoInvoice')) {
+                document.getElementById('inputNoInvoice').value = '';
+            }
+            simpanInvoiceKeDatabase(true);
+        }
+
+        function simpanInvoiceKeDatabase(asCopy = false) {
             const extraPkgs = [];
             document.querySelectorAll('.paket-tambahan-box').forEach(box => {
                 const name = box.querySelector('.pkt-extra-name')?.value?.trim();
@@ -4230,16 +4230,18 @@ Terima kasih banyak! 🤍`;
             }
 
             const payload = {
+                id: (!asCopy && editingInvoiceId) ? editingInvoiceId : undefined,
                 booking_id: selectedBookingId || null,
-                invoice_number: document.getElementById('inputNoInvoice')?.value || 'INV-202610-006',
-                vendor_name: document.getElementById('inputNamaVendor')?.value || 'Fariz hidayat',
-                vendor_address: document.getElementById('inputAlamatVendor')?.value || 'Kombas purwokerto',
-                client_name: document.getElementById('inputNamaKlien')?.value || 'Rian & Amel',
-                client_wa: document.getElementById('inputNoWaKlien')?.value || '081234567890',
+                invoice_number: document.getElementById('inputNoInvoice')?.value?.trim() || '',
+                invoice_date: document.getElementById('inputTglInvoice')?.value || window.formatLocalDateYmd(new Date()),
+                vendor_name: document.getElementById('inputNamaVendor')?.value || '',
+                vendor_address: document.getElementById('inputAlamatVendor')?.value || '',
+                client_name: document.getElementById('inputNamaKlien')?.value || '',
+                client_wa: document.getElementById('inputNoWaKlien')?.value || '',
                 client_address: document.getElementById('inputAlamatKlien')?.value || '',
                 event_date: document.getElementById('inputTglAcara')?.value || '',
                 termin_label: terminVal,
-                package_name: document.getElementById('inputPaketUtama')?.value || 'Premium Wedding Documentation',
+                package_name: document.getElementById('inputPaketUtama')?.value || '',
                 package_price: parseCurrency(document.getElementById('inputHargaUtama')?.value),
                 package_qty: parseInt(document.getElementById('inputJumlahPaket')?.value, 10) || 1,
                 discount: parseCurrency(document.getElementById('inputDiskon')?.value),
@@ -4250,16 +4252,20 @@ Terima kasih banyak! 🤍`;
                 dp2_amount: dp2Val,
                 total_dp: effTotalDp,
                 remaining_balance: effRemaining,
-                bank_name: document.getElementById('inputNamaBank')?.value || 'BCA',
-                bank_account_number: document.getElementById('inputNoRekening')?.value || '0431063867',
-                bank_account_name: document.getElementById('inputAtasNama')?.value || 'Umi Salamah',
+                bank_name: document.getElementById('inputNamaBank')?.value || '',
+                bank_account_number: document.getElementById('inputNoRekening')?.value || '',
+                bank_account_name: document.getElementById('inputAtasNama')?.value || '',
                 due_date: document.getElementById('inputTglJatuhTempo')?.value || '',
                 terms_and_conditions: termsList,
                 theme: currentSelectedTheme || 'theme-minimalist'
             };
 
-            fetch('/api/invoices', {
-                method: 'POST',
+            const isUpdate = !asCopy && !!editingInvoiceId;
+            const targetUrl = isUpdate ? `/api/invoices/${editingInvoiceId}` : '/api/invoices';
+            const targetMethod = isUpdate ? 'PUT' : 'POST';
+
+            fetch(targetUrl, {
+                method: targetMethod,
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
@@ -4270,14 +4276,24 @@ Terima kasih banyak! 🤍`;
             .then(res => res.json())
             .then(data => {
                 if (data.success) {
-                    showToastNotification(currentLang === 'en' ? "Invoice saved to folder" : "Invoice tersimpan ke folder");
+                    editingInvoiceId = data.id || (data.invoice ? data.invoice.id : editingInvoiceId);
+                    if (data.invoice_number && document.getElementById('inputNoInvoice')) {
+                        document.getElementById('inputNoInvoice').value = data.invoice_number;
+                        syncPreview('inputNoInvoice', 'previewNoInvoice');
+                    }
+                    if (data.next_number && document.getElementById('previewAutoInvoice')) {
+                        document.getElementById('previewAutoInvoice').innerText = data.next_number;
+                    }
+                    const btnCopy = document.getElementById('btnSimpanSalinan');
+                    if (btnCopy && editingInvoiceId) btnCopy.style.display = 'inline-flex';
+                    showToastNotification(isUpdate ? 'Perubahan invoice berhasil disimpan' : (currentLang === 'en' ? 'Invoice saved to folder' : 'Invoice tersimpan ke folder'));
                     loadSavedInvoicesCount();
                 } else {
-                    alert(data.error || "Gagal menyimpan invoice");
+                    window.confirmModal({ title: 'Gagal Menyimpan Invoice', message: data.error || 'Terjadi kesalahan saat menyimpan invoice.', confirmText: 'Tutup', cancelText: 'OK' });
                 }
             })
             .catch(() => {
-                alert("Gagal menyimpan invoice");
+                window.confirmModal({ title: 'Kesalahan Jaringan', message: 'Gagal menyimpan invoice ke server.', confirmText: 'Tutup', cancelText: 'OK' });
             });
         }
 
@@ -4303,6 +4319,10 @@ Terima kasih banyak! 🤍`;
         function muatInvoiceKeEditor(invId) {
             const inv = savedInvoicesData.find(i => String(i.id) === String(invId));
             if (!inv) return;
+
+            editingInvoiceId = inv.id;
+            const btnCopy = document.getElementById('btnSimpanSalinan');
+            if (btnCopy) btnCopy.style.display = 'inline-flex';
 
             // 1. Basic Fields
             if (document.getElementById('inputNoInvoice')) document.getElementById('inputNoInvoice').value = inv.invoice_number || '';
@@ -4503,16 +4523,60 @@ Terima kasih banyak! 🤍`;
             const b = allBookingsList.find(x => String(x.id) === String(bookingId));
             if (!b) return;
 
+            editingInvoiceId = null;
+            const btnCopy = document.getElementById('btnSimpanSalinan');
+            if (btnCopy) btnCopy.style.display = 'none';
+
             selectedBookingId = b.id;
 
             const cleanDate = cleanDateOnly(b.event_date);
 
-            if (b.client_name) document.getElementById('inputNamaKlien').value = b.client_name;
-            if (b.client_phone) document.getElementById('inputNoWaKlien').value = b.client_phone;
-            if (b.client_address) document.getElementById('inputAlamatKlien').value = b.client_address;
-            if (cleanDate) document.getElementById('inputTglAcara').value = cleanDate;
-            if (b.package_name) document.getElementById('inputPaketUtama').value = b.package_name;
-            if (b.total_price) document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(b.total_price);
+            // BUG-03: Overwrite ALL fields cleanly using ?? '' / ?? 0 so prior values never leak
+            document.getElementById('inputNamaKlien').value = b.client_name ?? '';
+            document.getElementById('inputNoWaKlien').value = b.client_wa_number ?? b.client_phone ?? '';
+            document.getElementById('inputAlamatKlien').value = b.client_address ?? '';
+            document.getElementById('inputTglAcara').value = cleanDate ?? '';
+            document.getElementById('inputPaketUtama').value = b.package_name ?? '';
+            document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(b.package_price ?? b.total_price ?? 0);
+            if (document.getElementById('inputJumlahPaket')) {
+                document.getElementById('inputJumlahPaket').value = b.package_qty ?? 1;
+            }
+            if (document.getElementById('inputDiskon')) {
+                document.getElementById('inputDiskon').value = 'Rp ' + formatRupiah(b.discount ?? 0);
+            }
+
+            const extraPkgContainer = document.getElementById('paketTambahanContainer');
+            if (extraPkgContainer) extraPkgContainer.innerHTML = '';
+            const addonContainer = document.getElementById('addonContainer');
+            if (addonContainer) {
+                addonContainer.innerHTML = '';
+                const bAddons = Array.isArray(b.addons) ? b.addons : [];
+                bAddons.forEach(a => {
+                    if (!a || (!a.name && !(a.price > 0))) return;
+                    const div = document.createElement('div');
+                    div.className = 'addon-item-box';
+                    div.style = "border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; margin-bottom: 16px; position: relative; background: #ffffff;";
+                    div.innerHTML = `
+                        <button type="button" class="btn-trash" onclick="removeAddonItem(this)" title="Hapus add-on" style="position: absolute; right: 12px; top: 12px; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px;">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label">${currentLang === 'en' ? 'Add-on Item Name' : 'Nama Item Add-on'}</label>
+                            <input type="text" class="form-control addon-name" value="${escapeTermAttr(a.name || '')}" placeholder="Nama Add-on" oninput="calculateTotals(); updateWaDraft();">
+                        </div>
+                        <div class="form-row form-row-2col" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                            <div>
+                                <label class="form-label">${currentLang === 'en' ? 'Qty' : 'Jumlah'}</label>
+                                <input type="number" class="form-control addon-qty" value="${a.qty ?? 1}" min="1" oninput="calculateTotals();">
+                            </div>
+                            <div>
+                                <label class="form-label">${currentLang === 'en' ? 'Price' : 'Harga'}</label>
+                                <input type="text" class="form-control addon-price" value="Rp ${formatRupiah(a.price ?? 0)}" oninput="handleCurrencyInput(this); calculateTotals();">
+                            </div>
+                        </div>`;
+                    addonContainer.appendChild(div);
+                });
+            }
 
             const box = document.getElementById('bookingConnectedBox');
             if (box) {
@@ -4833,6 +4897,22 @@ Terima kasih banyak! 🤍`;
                     if (settings.invoice_format) {
                         const vFmt = document.getElementById('inputPrefixInvoice');
                         if (vFmt) vFmt.value = settings.invoice_format;
+                    }
+                    if (settings.next_invoice_number) {
+                        const autoEl = document.getElementById('previewAutoInvoice');
+                        if (autoEl) autoEl.innerText = settings.next_invoice_number;
+                        const noEl = document.getElementById('inputNoInvoice');
+                        if (noEl && !editingInvoiceId && (!noEl.value || noEl.value.includes('202610'))) {
+                            noEl.value = settings.next_invoice_number;
+                            syncPreview('inputNoInvoice', 'previewNoInvoice');
+                        }
+                    }
+                    if (Array.isArray(settings.default_terms) && settings.default_terms.length > 0 && typeof renderTermCards === 'function') {
+                        const mappedTerms = settings.default_terms.map((t, idx) => {
+                            if (typeof t === 'string') return { title: `Ketentuan ${idx + 1}`, content: t };
+                            return { title: t.title || `Ketentuan ${idx + 1}`, content: t.content || '' };
+                        });
+                        renderTermCards(mappedTerms);
                     }
                     syncBankPreview();
                     updateWaDraft();

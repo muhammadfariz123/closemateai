@@ -1,3 +1,4 @@
+@if(!auth()->check())
 <style>
     .wa-global-widget {
         position: fixed;
@@ -77,3 +78,4 @@
         </a>
     </div>
 </div>
+@endif

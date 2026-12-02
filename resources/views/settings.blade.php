@@ -478,21 +478,48 @@
                             </div>
                         </div>
 
-                        <!-- Pengaturan DP Form Booking -->
-                        <div style="border-top: 1px dashed var(--border-color); padding-top: 16px; margin-top: 10px;">
-                            <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-                                <i class="fa-solid fa-percent"></i> Standar Persentase DP Booking
+                        <!-- Pengaturan Aturan Bisnis Terpadu (DP, Pelunasan, Reschedule, Transport & AI Persona) -->
+                        <div style="border-top: 1px dashed var(--border-color); padding-top: 16px; margin-top: 14px;">
+                            <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-sliders"></i> Aturan Bisnis Resmi (AI, Booking &amp; Invoice)
                             </div>
-                            <div style="display: flex; gap: 12px; align-items: center; max-width: 450px; flex-wrap: wrap;">
-                                <div style="position: relative; width: 140px; min-width: 120px;">
-                                    <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 38px; font-weight: 700; font-size: 15px; height: 42px;">
-                                    <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-weight: 800; color: var(--text-muted); font-size: 14px;">%</span>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label">Persentase DP Minimal (%)</label>
+                                    <div style="position: relative; width: 150px;">
+                                        <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 38px; font-weight: 700; font-size: 15px; height: 42px;">
+                                        <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-weight: 800; color: var(--text-muted); font-size: 14px;">%</span>
+                                    </div>
+                                    <div class="form-text">Rentang wajib: 1% – 100%.</div>
                                 </div>
-                                <span style="font-size: 13px; color: var(--text-muted); line-height: 1.4; flex: 1;">dari total harga paket yang dipilih klien</span>
+                                <div class="form-group">
+                                    <label class="form-label">Batas Pelunasan Sebelum Acara (Hari)</label>
+                                    <input type="number" id="pelunasan_days" class="form-control" value="{{ $user->pelunasan_days ?? 7 }}" min="0" max="90" step="1">
+                                    <div class="form-text">H-{{ $user->pelunasan_days ?? 7 }} sebelum tanggal acara.</div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Maksimal Reschedule (Kali)</label>
+                                    <input type="number" id="reschedule_max" class="form-control" value="{{ $user->reschedule_max ?? 1 }}" min="0" max="10" step="1">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Pemberitahuan Reschedule Minimal (Hari)</label>
+                                    <input type="number" id="reschedule_days" class="form-control" value="{{ $user->reschedule_days ?? 14 }}" min="0" max="180" step="1">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Nama Persona Asisten Virtual (AI)</label>
+                                    <input type="text" id="ai_persona_name" class="form-control" value="{{ $user->ai_persona_name ?? 'Asisten PENAPICT' }}" placeholder="Contoh: Asisten PENAPICT">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Aturan Biaya Transportasi</label>
+                                    <input type="text" id="transport_rule" class="form-control" value="{{ $user->transport_rule ?? 'Gratis dalam kota, luar kota menyesuaikan jarak' }}" placeholder="Contoh: Gratis dalam kota...">
+                                </div>
                             </div>
-                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">
-                                Formulir booking klien PENAPICT akan otomatis menghitung nominal DP sesuai persentase ini saat paket dipilih.
-                            </div>
+                        </div>
+
+                        <!-- Konfirmasi Password saat ubah nomor rekening -->
+                        <div id="bank_password_confirm_box" style="display: none; margin-top: 12px; padding: 14px; background: #fff8dd; border: 1px solid #fde68a; border-radius: 10px;">
+                            <label class="form-label" style="color: #92400e;"><i class="fa-solid fa-lock"></i> Konfirmasi Password Login (Wajib karena data rekening diubah)</label>
+                            <input type="password" id="profile_confirm_password" class="form-control" placeholder="Masukkan password akun Anda">
                         </div>
                     </div>
 
@@ -530,6 +557,28 @@
                     <button type="button" id="btn-save-password" class="btn btn-primary" onclick="saveAccountPassword()">
                         <i class="fa-solid fa-shield-halved"></i> Simpan Password Baru
                     </button>
+
+                    <div style="border-top: 1px dashed var(--border-color); margin-top: 20px; padding-top: 16px;">
+                        <div class="toggle-row" style="margin-bottom: 12px;">
+                            <div class="toggle-info">
+                                <h4>Verifikasi 2 Langkah (Email OTP)</h4>
+                                <p>Kirim kode OTP ke email saat Owner / Finance login di perangkat baru</p>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="two_factor_enabled" {{ ($user && $user->two_factor_enabled) ? 'checked' : '' }} onchange="saveTwoFactorSetting(this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border-color);">
+                            <div style="font-size: 12px; color: var(--text-muted); flex: 1;">
+                                <strong>Rotasi Link Publik:</strong> Buat ulang token untuk link kalender (.ics), progress produksi, review, quotation, dan invoice publik.
+                            </div>
+                            <button type="button" id="btn-rotate-tokens" class="btn btn-outline" onclick="regeneratePublicTokens()" style="white-space: nowrap;">
+                                <i class="fa-solid fa-rotate"></i> Buat Ulang Token Link Publik
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Onboarding WhatsApp Card -->
@@ -635,7 +684,7 @@
                             <label class="form-label">Webhook URL</label>
                             <div class="input-group">
                                 <input type="text" class="form-control" readonly value="{{ secure_url('/api/public/wa/' . ($user->webhook_secret ?? '')) }}" style="background: #fafafa; color: var(--text-dark);">
-                                <button class="btn btn-outline" onclick="navigator.clipboard.writeText('{{ secure_url('/api/public/wa/' . ($user->webhook_secret ?? '')) }}'); alert('Disalin!');" style="padding: 10px 14px;"><i class="fa-regular fa-copy"></i></button>
+                                <button class="btn btn-outline" onclick="navigator.clipboard.writeText('{{ secure_url('/api/public/wa/' . ($user->webhook_secret ?? '')) }}'); window.showSettingsToast('Webhook URL disalin!', false);" style="padding: 10px 14px;"><i class="fa-regular fa-copy"></i></button>
                             </div>
                             <div class="form-text">Tempel URL ini di dashboard Fonnte -> Device -> Webhook.</div>
                         </div>
@@ -779,13 +828,13 @@
                         </div>
                     </div>
 
-                    <h3 style="font-size: 18px; font-weight: 600; margin-bottom: 4px; color: var(--text-dark);">starter</h3>
+                    <h3 style="font-size: 18px; font-weight: 600; margin-bottom: 4px; color: var(--text-dark);">{{ $sharedPlanName ?? 'PENAPICT Pro' }}</h3>
                     <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">Rp125.000 / bulan atau Rp1.250.000 / tahun</p>
                     
-                    <button class="btn btn-outline" style="width: 100%; margin-bottom: 24px;">Manage Subscription</button>
+                    <button class="btn btn-outline" style="width: 100%; margin-bottom: 24px;" onclick="window.showSettingsToast('Paket aktif: {{ $sharedPlanName ?? 'PENAPICT Pro' }}', false)">Manage Subscription</button>
                     
                     <div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); justify-content: center;">
-                        <i class="fa-solid fa-shield-halved"></i> Data percakapan terenkripsi end-to-end
+                        <i class="fa-solid fa-shield-halved"></i> Koneksi dilindungi HTTPS (TLS)
                     </div>
                 </div>
 
@@ -966,7 +1015,61 @@
                 removeLogoFlag = true;
             });
         
+            window.showSettingsToast = function(msg, isError) {
+                const icon = isError
+                    ? '<i class="fa-solid fa-triangle-exclamation" style="color:var(--danger);"></i> '
+                    : '<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> ';
+                const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+                $('#toast-message').html(icon + esc(msg));
+                $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3500).fadeOut();
+            };
+
+            const origBankSig = [
+                $('#bank_name').val(),
+                $('#bank_account_number').val(),
+                $('#bank_account_name').val(),
+                $('#bank_name_2').val(),
+                $('#bank_account_number_2').val(),
+                $('#bank_account_name_2').val()
+            ].join('|');
+
+            $('#bank_name, #bank_account_number, #bank_account_name, #bank_name_2, #bank_account_number_2, #bank_account_name_2').on('input', function() {
+                const curSig = [
+                    $('#bank_name').val(),
+                    $('#bank_account_number').val(),
+                    $('#bank_account_name').val(),
+                    $('#bank_name_2').val(),
+                    $('#bank_account_number_2').val(),
+                    $('#bank_account_name_2').val()
+                ].join('|');
+                $('#bank_password_confirm_box').toggle(curSig !== origBankSig);
+            });
+
             $('#btn-save-profile').click(function() {
+                const dpRaw = $('#dp_percentage').val();
+                const dpNum = Number(dpRaw);
+                if (dpRaw === '' || isNaN(dpNum) || !Number.isInteger(dpNum) || dpNum < 1 || dpNum > 100) {
+                    window.showSettingsToast('Persentase DP harus bilangan bulat antara 1 sampai 100.', true);
+                    $('#dp_percentage').focus();
+                    return;
+                }
+
+                const curSig = [
+                    $('#bank_name').val(),
+                    $('#bank_account_number').val(),
+                    $('#bank_account_name').val(),
+                    $('#bank_name_2').val(),
+                    $('#bank_account_number_2').val(),
+                    $('#bank_account_name_2').val()
+                ].join('|');
+                const confirmPwd = $('#profile_confirm_password').val();
+                if (curSig !== origBankSig && !confirmPwd) {
+                    $('#bank_password_confirm_box').show();
+                    $('#profile_confirm_password').focus();
+                    window.showSettingsToast('Masukkan password login untuk mengonfirmasi perubahan rekening bank.', true);
+                    return;
+                }
+
                 let btn = $(this);
                 let originalText = btn.html();
                 btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...').prop('disabled', true);
@@ -985,7 +1088,15 @@
                 formData.append('bank_name_2', $('#bank_name_2').val());
                 formData.append('bank_account_number_2', $('#bank_account_number_2').val());
                 formData.append('bank_account_name_2', $('#bank_account_name_2').val());
-                formData.append('dp_percentage', $('#dp_percentage').val());
+                formData.append('dp_percentage', dpNum);
+                formData.append('pelunasan_days', $('#pelunasan_days').val() || 7);
+                formData.append('reschedule_max', $('#reschedule_max').val() || 1);
+                formData.append('reschedule_days', $('#reschedule_days').val() || 14);
+                formData.append('ai_persona_name', $('#ai_persona_name').val() || 'Asisten PENAPICT');
+                formData.append('transport_rule', $('#transport_rule').val() || '');
+                if (confirmPwd) {
+                    formData.append('confirm_password', confirmPwd);
+                }
 
                 if (removeLogoFlag) {
                     formData.append('remove_logo', '1');
@@ -1011,10 +1122,10 @@
                     success: function(res) {
                         btn.html(originalText).prop('disabled', false);
                         if (res.success) {
-                            $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> Profil Bisnis &amp; Logo tersimpan');
-                            $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3000).fadeOut();
+                            $('#profile_confirm_password').val('');
+                            $('#bank_password_confirm_box').hide();
+                            window.showSettingsToast('Profil Bisnis & Aturan tersimpan.', false);
                             
-                            // Update UI sidebar dynamically
                             if (res.business_name) {
                                 $('.sidebar-title h2').text(res.business_name);
                             }
@@ -1035,14 +1146,65 @@
                                 $('#btn_remove_logo').hide();
                             }
                             removeLogoFlag = false;
+                        } else {
+                            window.showSettingsToast(res.message || 'Gagal menyimpan profil bisnis.', true);
                         }
                     },
-                    error: function() {
+                    error: function(xhr) {
                         btn.html(originalText).prop('disabled', false);
-                        alert('Gagal menyimpan profil bisnis dan logo.');
+                        let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal menyimpan profil bisnis dan logo.';
+                        if (xhr.responseJSON && xhr.responseJSON.errors) {
+                            const firstErr = Object.values(xhr.responseJSON.errors)[0];
+                            if (Array.isArray(firstErr) && firstErr[0]) msg = firstErr[0];
+                        }
+                        window.showSettingsToast(msg, true);
                     }
                 });
             });
+
+            window.saveTwoFactorSetting = function(enabled) {
+                $.ajax({
+                    url: '/settings/business-profile',
+                    type: 'POST',
+                    data: { two_factor_enabled: enabled ? 1 : 0 },
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        window.showSettingsToast(enabled ? 'Verifikasi 2 Langkah (2FA Email) diaktifkan.' : 'Verifikasi 2 Langkah dinonaktifkan.', false);
+                    },
+                    error: function() {
+                        $('#two_factor_enabled').prop('checked', !enabled);
+                        window.showSettingsToast('Gagal mengubah status 2FA.', true);
+                    }
+                });
+            };
+
+            window.regeneratePublicTokens = async function() {
+                const ok = await window.confirmModal({
+                    title: 'Buat Ulang Semua Token Link Publik?',
+                    message: 'Semua link publik lama (.ics kalender, progress, review, quotation, dan invoice publik) tidak akan bisa diakses lagi setelah token diputar ulang.',
+                    confirmText: 'Ya, Buat Ulang Token',
+                    cancelText: 'Batal'
+                });
+                if (!ok) return;
+
+                const btn = $('#btn-rotate-tokens');
+                const orig = btn.html();
+                btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Memutar Token...').prop('disabled', true);
+
+                $.ajax({
+                    url: '/settings/regenerate-tokens',
+                    type: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        btn.html(orig).prop('disabled', false);
+                        window.showSettingsToast(res.message || 'Token publik berhasil diperbarui.', false);
+                    },
+                    error: function() {
+                        btn.html(orig).prop('disabled', false);
+                        window.showSettingsToast('Gagal memperbarui token publik.', true);
+                    }
+                });
+            };
 
             function applyLiveTheme(hex) {
                 if (!hex) return;
@@ -1098,7 +1260,7 @@
                     }
                 }).fail(function() {
                     btn.html(orig).prop('disabled', false);
-                    alert('Gagal menyimpan warna tema.');
+                    window.showSettingsToast('Gagal menyimpan warna tema.', true);
                 });
             };
 
@@ -1108,7 +1270,7 @@
                 let new_password_confirmation = $('#sec_confirm_password').val();
 
                 if (!current_password || !new_password || !new_password_confirmation) {
-                    alert('Lengkapi seluruh kolom password.');
+                    window.showSettingsToast('Lengkapi seluruh kolom password.', true);
                     return;
                 }
 
@@ -1125,16 +1287,15 @@
                         btn.html(orig).prop('disabled', false);
                         if (res.success) {
                             $('#sec_current_password, #sec_new_password, #sec_confirm_password').val('');
-                            $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> ' + res.message);
-                            $('#toast-box').css('display', 'flex').hide().fadeIn().delay(3500).fadeOut();
+                            window.showSettingsToast(res.message, false);
                         } else {
-                            alert(res.message || 'Gagal mengubah password.');
+                            window.showSettingsToast(res.message || 'Gagal mengubah password.', true);
                         }
                     },
                     error: function(xhr) {
                         btn.html(orig).prop('disabled', false);
                         let msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal mengubah password.';
-                        alert(msg);
+                        window.showSettingsToast(msg, true);
                     }
                 });
             };

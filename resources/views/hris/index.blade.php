@@ -1550,6 +1550,9 @@
                 </div>
 
                 <div class="header-right">
+                    <a id="btnBackToDashboard" href="/dashboard" style="display: none; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 20px; background: #eef2ff; color: var(--primary); font-size: 11px; font-weight: 700; text-decoration: none; border: 1px solid #c7d2fe;" title="Kembali ke Dashboard Utama">
+                        <ion-icon name="grid-outline"></ion-icon> Dashboard
+                    </a>
                     <button class="role-switch-pill" id="appRoleSwitchContainer" onclick="toggleAppRoleView()">
                         <ion-icon name="swap-horizontal-outline"></ion-icon>
                         <span id="roleViewLabel">SISI KARYAWAN</span>
@@ -1622,7 +1625,7 @@
                     <span>Clock In — Selfie & GPS</span>
                 </button>
 
-                <button class="btn-clock-out" onclick="handleClockOutClick()">
+                <button id="btnClockOutAction" class="btn-clock-out" onclick="handleClockOutClick()" disabled style="opacity: 0.55; cursor: not-allowed;">
                     <ion-icon name="log-out-outline" style="font-size: 22px;"></ion-icon>
                     <span>Clock Out — Selesai Kerja</span>
                 </button>
@@ -3002,6 +3005,10 @@
         if (!emp) return;
 
         const canManage = ['owner', 'admin', 'hr', 'supervisor'].includes((emp.role || '').toLowerCase());
+        const backDashBtn = document.getElementById('btnBackToDashboard');
+        if (backDashBtn) {
+            backDashBtn.style.display = ((emp.role || '').toLowerCase() !== 'karyawan') ? 'inline-flex' : 'none';
+        }
         const switchBtn = document.getElementById('appRoleSwitchContainer');
         if (switchBtn) {
             switchBtn.style.display = canManage ? 'inline-flex' : 'none';
@@ -3327,6 +3334,11 @@
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const photoBase64 = canvas.toDataURL('image/jpeg', 0.85);
 
+        if (state.currentLat === null || state.currentLat === undefined || state.currentLng === null || state.currentLng === undefined) {
+            alert('Aktifkan izin lokasi GPS perangkat Anda sebelum melakukan presensi.');
+            return;
+        }
+
         const type = state.cameraClockType;
         const endpoint = type === 'in' ? '/api/hris/attendance/clock-in' : '/api/hris/attendance/clock-out';
         const btn = document.getElementById('btnSnapPhoto');
@@ -3334,8 +3346,6 @@
         btn.innerHTML = '<ion-icon name="sync-outline" class="spin"></ion-icon> Mengirim ke Database...';
 
         try {
-            const fallbackLat = state.settings && state.settings.studio_lat ? parseFloat(state.settings.studio_lat) : -6.175392;
-            const fallbackLng = state.settings && state.settings.studio_lng ? parseFloat(state.settings.studio_lng) : 106.827153;
             const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 
@@ -3344,25 +3354,28 @@
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}' 
                 },
                 body: JSON.stringify({
-                    employee_id: state.employee.id,
                     photo: photoBase64,
-                    lat: (state.currentLat !== null && state.currentLat !== undefined) ? state.currentLat : fallbackLat,
-                    lng: (state.currentLng !== null && state.currentLng !== undefined) ? state.currentLng : fallbackLng
+                    lat: state.currentLat,
+                    lng: state.currentLng,
+                    accuracy: state.currentAccuracy || null
                 })
             });
-            let json;
+            const rawText = await res.text();
+            let json = null;
             try {
-                json = await res.json();
+                json = JSON.parse(rawText);
             } catch (err) {
-                const text = await res.text();
-                throw new Error(text.includes('Page Expired') ? 'Sesi kedaluwarsa, silakan refresh halaman.' : `Server error (${res.status})`);
+                if (res.status === 419 || rawText.includes('Page Expired')) {
+                    throw new Error('Sesi kedaluwarsa, silakan login ulang.');
+                }
+                throw new Error(`Respon server tidak valid (${res.status}).`);
             }
-            if (json.success) {
+            if (!res.ok || !json || !json.success) {
+                alert(`❌ ${(json && json.message) ? json.message : 'Gagal mengirim data presensi.'}`);
+            } else {
                 alert(`✅ ${json.message}`);
                 closeCameraModal();
                 loadInitialData();
-            } else {
-                alert(`❌ ${json.message}`);
             }
         } catch (e) {
             console.error(e);
@@ -3380,6 +3393,7 @@
         const inDist = document.getElementById('empTodayInDist');
         const outTime = document.getElementById('empTodayOutTime');
         const outDur = document.getElementById('empTodayWorkDuration');
+        const outBtn = document.getElementById('btnClockOutAction');
 
         if (!att || !att.clock_in) {
             badge.className = 'badge badge-warning';
@@ -3388,6 +3402,11 @@
             inDist.innerText = '-- m dari Studio';
             outTime.innerText = 'Belum Pulang';
             outDur.innerText = '-';
+            if (outBtn) {
+                outBtn.disabled = true;
+                outBtn.style.opacity = '0.55';
+                outBtn.style.cursor = 'not-allowed';
+            }
             return;
         }
 
@@ -3408,9 +3427,19 @@
             outTime.innerText = outDate.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
             const diffHours = ((outDate - inDate) / (1000 * 60 * 60)).toFixed(1);
             outDur.innerText = `Durasi: ${diffHours} Jam`;
+            if (outBtn) {
+                outBtn.disabled = true;
+                outBtn.style.opacity = '0.55';
+                outBtn.style.cursor = 'not-allowed';
+            }
         } else {
             outTime.innerText = 'Aktif Bekerja';
             outDur.innerText = 'Sedang Berlangsung';
+            if (outBtn) {
+                outBtn.disabled = false;
+                outBtn.style.opacity = '1';
+                outBtn.style.cursor = 'pointer';
+            }
         }
     }
 
@@ -4269,10 +4298,12 @@
                 badge.className = 'badge-status-published';
                 badge.innerText = 'SUDAH DITERBITKAN';
                 state.activePayrollId = existing.id;
+                state.activePayrollStatus = 'paid';
             } else {
                 badge.className = 'badge-status-draft';
                 badge.innerText = 'DRAFT BELUM TERBIT';
                 state.activePayrollId = existing ? existing.id : null;
+                state.activePayrollStatus = existing ? (existing.status || 'draft') : 'draft';
             }
 
             // Fill inputs
@@ -4363,9 +4394,12 @@
 
         // Notes
         const notes = document.getElementById('payNotesInput').value.trim();
+        const isPaidSlip = state.activePayrollStatus === 'paid';
         document.getElementById('prevDocNotesText').innerText = notes 
             ? `Keterangan / Catatan HR: ${notes}`
-            : `Keterangan / Catatan HR: Pembayaran gaji periode ${monthLabel} telah diverifikasi berdasarkan rekap kehadiran & lembur karyawan.`;
+            : (isPaidSlip
+                ? `Keterangan / Catatan HR: Pembayaran gaji periode ${monthLabel} telah diverifikasi berdasarkan rekap kehadiran & lembur karyawan.`
+                : `Keterangan / Catatan HR: Draft slip gaji periode ${monthLabel} belum diterbitkan/dibayar.`);
     }
 
     async function handleSavePayrollSubmit(e) {

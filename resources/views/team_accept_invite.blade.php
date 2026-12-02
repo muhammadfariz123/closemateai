@@ -154,32 +154,51 @@
                 </a>
             </div>
         @else
-            <h2 class="card-title">Selamat Datang di CloseMateAI!</h2>
-            <p class="card-subtitle">Silakan buat password baru untuk mengaktifkan akun Admin CS Anda.</p>
-            <p class="card-email">{{ $member->email }}</p>
+            @if(!empty($isPasswordReset))
+                <h2 class="card-title">Reset Password Akun</h2>
+                <p class="card-subtitle">Buat password baru untuk akun {{ $member->email }}.</p>
+                <form method="POST" action="/reset-password/{{ $token }}">
+                    @csrf
+                    <div class="form-group">
+                        <label class="form-label">Password Baru</label>
+                        <input type="password" name="password" class="form-control" placeholder="Minimal 8 karakter" required minlength="8">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Konfirmasi Password</label>
+                        <input type="password" name="password_confirmation" class="form-control" required minlength="8">
+                    </div>
+                    <button type="submit" class="btn-submit">
+                        Simpan Password Baru
+                    </button>
+                </form>
+            @else
+                <h2 class="card-title">Selamat Datang di {{ $sharedBusinessName ?? 'PENAPICT' }}!</h2>
+                <p class="card-subtitle">Silakan buat password baru untuk mengaktifkan akun {{ $member->role ?? 'Tim' }} Anda.</p>
+                <p class="card-email">{{ $member->email }}</p>
 
-            @if(session('error'))
-                <div class="alert-error">{{ session('error') }}</div>
+                @if(session('error'))
+                    <div class="alert-error">{{ session('error') }}</div>
+                @endif
+
+                <form method="POST" action="/invite/accept/{{ $token }}">
+                    @csrf
+                    <div class="form-group">
+                        <label class="form-label">Nama Lengkap</label>
+                        <input type="text" name="name" class="form-control" value="{{ old('name', $member->name) }}" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Password Baru</label>
+                        <input type="password" name="password" class="form-control" placeholder="Minimal 8 karakter" required minlength="8">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Konfirmasi Password</label>
+                        <input type="password" name="password_confirmation" class="form-control" required minlength="8">
+                    </div>
+                    <button type="submit" class="btn-submit">
+                        Aktifkan Akun &amp; Masuk
+                    </button>
+                </form>
             @endif
-
-            <form method="POST" action="/invite/accept/{{ $token }}">
-                @csrf
-                <div class="form-group">
-                    <label class="form-label">Nama Admin</label>
-                    <input type="text" name="name" class="form-control" value="{{ old('name', $member->name) }}" required>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Password Baru</label>
-                    <input type="password" name="password" class="form-control" placeholder="Minimal 8 karakter" required minlength="8">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Konfirmasi Password</label>
-                    <input type="password" name="password_confirmation" class="form-control" required minlength="8">
-                </div>
-                <button type="submit" class="btn-submit">
-                    Aktifkan Akun & Masuk
-                </button>
-            </form>
         @endif
     </div>
 

@@ -46,6 +46,9 @@ class ResetStudioDataCommand extends Command
         $this->warn('Membersihkan seluruh data studio dari database...');
 
         Booking::query()->delete();
+        if (class_exists(\App\Models\Payment::class)) {
+            \App\Models\Payment::query()->delete();
+        }
         HrisAttendance::query()->delete();
         HrisLeave::query()->delete();
         HrisOvertime::query()->delete();

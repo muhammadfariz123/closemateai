@@ -110,6 +110,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const counterText = document.getElementById('simCounterText');
     
     let replyCount = 0;
+    let simHistory = [];
     const MAX_REPLIES = 3;
     
     // Open Simulator
@@ -132,6 +133,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Reset Simulator
     btnReset.addEventListener('click', () => {
         replyCount = 0;
+        simHistory = [];
         updateCounter();
         
         // Remove all bubbles
@@ -238,11 +240,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Accept': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
                 },
                 body: JSON.stringify({
                     message: msg,
-                    client_name: clientName
+                    client_name: clientName,
+                    history: simHistory.slice(-20)
                 })
             });
             
@@ -255,6 +259,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.success) {
                 replyCount++;
                 updateCounter();
+                simHistory.push({ role: 'user', content: msg });
+                simHistory.push({ role: 'assistant', content: String(data.reply || '') });
+                if (simHistory.length > 20) {
+                    simHistory = simHistory.slice(-20);
+                }
                 
                 // Add AI Bubble
                 const wrapper = document.createElement('div');
@@ -351,10 +360,13 @@ document.addEventListener('DOMContentLoaded', function() {
                             if (cleanContent) {
                                 const aiBubble = document.createElement('div');
                                 aiBubble.className = 'sim-bubble sim-bubble-ai';
-                                aiBubble.innerHTML = cleanContent.replace(/\n/g, '<br>');
+                                const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+                                aiBubble.innerHTML = esc(cleanContent).replace(/\n/g, '<br>');
                                 wrapper.appendChild(aiBubble);
                             }
                         } else if (b.type === 'url') {
+                            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+                            const safeUrl = /^https?:\/\//i.test(b.url) ? b.url : '#';
                             const card = document.createElement('div');
                             card.style.cssText = 'border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; margin-bottom: 8px; width: 280px; background: white; align-self: flex-start; box-shadow: 0 2px 8px rgba(0,0,0,0.02);';
                             card.innerHTML = `
@@ -363,11 +375,11 @@ document.addEventListener('DOMContentLoaded', function() {
                                         <i class="fa-regular fa-file-lines"></i>
                                     </div>
                                     <div style="overflow: hidden;">
-                                        <div style="font-weight: 600; font-size: 14px; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${b.title}</div>
+                                        <div style="font-weight: 600; font-size: 14px; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(b.title)}</div>
                                         <div style="font-size: 11px; color: var(--text-muted);">Lampiran dokumen</div>
                                     </div>
                                 </div>
-                                <a href="${b.url}" target="_blank" style="display: block; text-align: center; background: rgba(107, 92, 216, 0.1); color: var(--primary); text-decoration: none; padding: 8px; border-radius: 6px; font-weight: 600; font-size: 13px; transition: 0.2s;">
+                                <a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="display: block; text-align: center; background: rgba(107, 92, 216, 0.1); color: var(--primary); text-decoration: none; padding: 8px; border-radius: 6px; font-weight: 600; font-size: 13px; transition: 0.2s;">
                                     <i class="fa-solid fa-arrow-up-right-from-square" style="margin-right: 4px;"></i> Buka File
                                 </a>
                             `;
@@ -395,7 +407,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 errorBubble.style.color = '#ef4444';
                 errorBubble.style.backgroundColor = '#fef2f2';
                 errorBubble.style.borderColor = '#fecaca';
-                errorBubble.innerHTML = '⚠️ ' + (data.message || 'Koneksi ke AI terputus.');
+                const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+                errorBubble.innerHTML = '⚠️ ' + esc(data.message || 'Koneksi ke AI terputus.');
                 
                 wrapper.appendChild(errorBubble);
                 chatArea.insertBefore(wrapper, typingIndicator);
@@ -405,7 +418,16 @@ document.addEventListener('DOMContentLoaded', function() {
             console.error("Simulator Error:", e);
             typingIndicator.classList.remove('active');
             btnSend.disabled = false;
-            alert('Terjadi kesalahan JavaScript atau Jaringan. Cek console browser (F12).');
+            const wrapper = document.createElement('div');
+            wrapper.className = 'sim-ai-wrapper';
+            const errorBubble = document.createElement('div');
+            errorBubble.className = 'sim-bubble sim-bubble-ai';
+            errorBubble.style.color = '#ef4444';
+            errorBubble.style.backgroundColor = '#fef2f2';
+            errorBubble.style.borderColor = '#fecaca';
+            errorBubble.textContent = '⚠️ Terjadi kesalahan jaringan saat menghubungi AI Simulator.';
+            wrapper.appendChild(errorBubble);
+            chatArea.insertBefore(wrapper, typingIndicator);
         }
         
         scrollToBottom();

@@ -522,14 +522,17 @@ class WebhookController extends Controller
             'vendor_wo'        => $parsed['vendor_wo'] ?? null,
             'sort_foto'        => $parsed['sort_foto'] ?? null,
             'dp_amount'        => $dpAmount,
+            'dp_required'      => $totalDp,
             'transport_cost'   => $transportCost,
-            'total_dp'         => $totalDp,
-            'paid_amount'      => $totalDp,
-            'notes'            => $parsed['special_request'] ?? null,
-            'payment_status'   => 'DP 1',
+            'total_dp'         => 0,
+            'paid_amount'      => 0,
+            'notes'            => strip_tags((string) ($parsed['special_request'] ?? '')),
+            'payment_status'   => 'Menunggu DP',
             'production_status'=> 'Pre-Event',
             'wa_form_filled_at'=> now(),
         ]);
+
+        \App\Services\StudioHelper::syncLeadForBooking($user->id, $booking);
 
         // Update status chat
         $chat->status = 'Booking';
@@ -577,8 +580,14 @@ class WebhookController extends Controller
         $clientName = $chat->client_name ?: 'Klien';
         $systemPrompt = \App\Services\AiBrainService::buildSystemPrompt($user, $clientName);
 
-        // Ambil history chat agar AI mengerti konteks
-        $messages = Message::where('chat_id', $chat->id)->orderBy('created_at', 'asc')->take(10)->get();
+        // Ambil 15 pesan terakhir agar AI mengingat konteks percakapan (BUG-28)
+        $messages = Message::where('chat_id', $chat->id)
+            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->take(15)
+            ->get()
+            ->reverse()
+            ->values();
         $apiMessages = [['role' => 'system', 'content' => $systemPrompt]];
         
         foreach ($messages as $msg) {

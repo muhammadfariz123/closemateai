@@ -288,7 +288,7 @@
                     <div class="stat-icon"><i class="fa-regular fa-paste"></i></div>
                     <div class="stat-title">Project In-Production</div>
                 </div>
-                <div class="stat-value" id="stat-in-production">1</div>
+                <div class="stat-value" id="stat-in-production">0</div>
             </div>
             
             <div class="stat-card orange">
@@ -327,7 +327,7 @@
             <div class="modal-header">
                 <div class="modal-title">
                     <h3>Tambah Track Produksi</h3>
-                    <p id="modalClientName">Kelola progres pasca-acara untuk Test.</p>
+                    <p id="modalClientName">Kelola progres pasca-acara</p>
                 </div>
                 <button class="modal-close" onclick="closeTrackModal()"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -398,7 +398,7 @@
             </div>
             <div class="modal-footer">
                 <button class="btn-light" onclick="closeTrackModal()">Batal</button>
-                <button class="btn-primary" onclick="saveTrack()">Simpan Task</button>
+                <button class="btn-primary" id="btnSaveTrack" onclick="saveTrack()">Simpan Task</button>
             </div>
         </div>
     </div>
@@ -481,9 +481,18 @@
             let statOverdue = 0;
             let picWorkload = {};
 
+            const todayMidnight = new Date();
+            todayMidnight.setHours(0, 0, 0, 0);
+
             let html = '';
             globalBookings.forEach(b => {
-                if(b.production_status !== 'Selesai') statInProduction++;
+                // BUG-17: Count only bookings where event_date < today and production_status !== 'Delivery'
+                if (b.event_date && b.production_status !== 'Delivery' && b.production_status !== 'Selesai') {
+                    const evD = new Date(String(b.event_date).substring(0, 10) + 'T00:00:00');
+                    if (!isNaN(evD.getTime()) && evD < todayMidnight) {
+                        statInProduction++;
+                    }
+                }
                 
                 let deadlineHtml = '';
                 
@@ -579,9 +588,9 @@
                                 </div>
                             </div>
                             <div style="font-size: 13px; color: var(--text-muted); display: flex; flex-direction: column; gap: 4px;">
-                                <div>PIC: ${t.pic_name || '-'} &middot; ${t.pic_wa || '-'}</div>
-                                <div>Deadline: ${deadlineText}${deadlineWarning}</div>
-                                <div>Reminder: ${reminderText}</div>
+                                <div>PIC: ${window.escapeHtml(t.pic_name || '-')} &middot; ${window.escapeHtml(t.pic_wa || '-')}</div>
+                                <div>Deadline: ${window.escapeHtml(deadlineText)}${deadlineWarning}</div>
+                                <div>Reminder: ${window.escapeHtml(reminderText)}</div>
                             </div>
                         </div>
                         `;
@@ -595,8 +604,8 @@
                 <div class="project-card">
                     <div class="project-header">
                         <div class="project-top">
-                            <div class="project-title">${b.client_name || 'Tanpa Nama'}</div>
-                            <button class="btn-outline" onclick="copyClientLink('${b.uuid}')"><i class="fa-solid fa-link"></i> Copy Client Progress Link</button>
+                            <div class="project-title">${window.escapeHtml(b.client_name || 'Tanpa Nama')}</div>
+                            <button class="btn-outline" onclick="copyClientLink('${window.escapeHtml(b.public_progress_token || b.uuid)}')"><i class="fa-solid fa-link"></i> Copy Client Progress Link</button>
                         </div>
                         <div class="project-meta">
                             <div class="meta-item"><i class="fa-regular fa-calendar"></i> ${formatDateDisplay(b.event_date)}</div>
@@ -609,7 +618,7 @@
                     ${bodyHtml}
                     <div class="project-footer">
                         <div class="badge-gray">Revisi: ${revisionCount}x</div>
-                        <button class="btn-primary" onclick="openTrackModal(${b.id}, '${b.client_name ? b.client_name.replace(/'/g, "\\'") : ''}')"><i class="fa-solid fa-plus"></i> Tambah Track Baru</button>
+                        <button class="btn-primary" data-booking-id="${b.id}" data-client-name="${window.escapeHtml(b.client_name || '')}" onclick="openTrackModal(this.dataset.bookingId, this.dataset.clientName)"><i class="fa-solid fa-plus"></i> Tambah Track Baru</button>
                     </div>
                 </div>
                 `;
@@ -738,13 +747,47 @@
             const b = globalBookings.find(x => x.id == bookingId);
             if(!b) return;
 
+            const kategori = (document.getElementById('trackKategori').value || '').trim();
+            const picName = (document.getElementById('trackPicName').value || '').trim();
+            const deadlineTask = (document.getElementById('trackDeadline').value || '').trim();
+
+            // BUG-16: Client-side validation for required track fields and deadline >= event_date
+            if (!kategori || !picName || !deadlineTask) {
+                await window.confirmModal({
+                    title: 'Data Task Belum Lengkap',
+                    message: 'Kategori, Nama PIC, dan Deadline wajib diisi sebelum menyimpan task produksi.',
+                    confirmText: 'Mengerti',
+                    cancelText: 'Tutup'
+                });
+                return;
+            }
+            if (b.event_date && deadlineTask < String(b.event_date).substring(0, 10)) {
+                await window.confirmModal({
+                    title: 'Deadline Tidak Valid',
+                    message: 'Deadline produksi tidak boleh lebih awal dari tanggal acara (' + String(b.event_date).substring(0, 10) + ').',
+                    confirmText: 'Mengerti',
+                    cancelText: 'Tutup'
+                });
+                return;
+            }
+
+            const btn = document.getElementById('btnSaveTrack');
+            if (btn && btn.disabled) return;
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Menyimpan...';
+            }
+
             const track = {
                 id: editId ? editId : Date.now().toString(),
-                kategori: document.getElementById('trackKategori').value,
-                pic_name: document.getElementById('trackPicName').value,
+                kategori: kategori,
+                category: kategori,
+                pic_name: picName,
+                pic: picName,
                 pic_wa: document.getElementById('trackPicWa').value,
                 stage: document.getElementById('trackStage').value,
-                deadline_task: document.getElementById('trackDeadline').value,
+                deadline_task: deadlineTask,
+                deadline: deadlineTask,
                 reminder_date: document.getElementById('trackReminder').value,
                 reminder_message: document.getElementById('trackMessage').value,
                 link: document.getElementById('trackLink').value,
@@ -752,43 +795,53 @@
                 revision_notes: document.getElementById('trackRevision').value,
             };
 
-            if(!b.production_tracks) b.production_tracks = [];
-            
+            const nextTracks = Array.isArray(b.production_tracks) ? [...b.production_tracks] : [];
             if(editId) {
-                const idx = b.production_tracks.findIndex(x => x.id == editId);
+                const idx = nextTracks.findIndex(x => x.id == editId);
                 if(idx !== -1) {
-                    const oldTrack = b.production_tracks[idx];
+                    const oldTrack = nextTracks[idx];
                     if (oldTrack.reminder_date === track.reminder_date && oldTrack.reminder_message === track.reminder_message) {
                         track.reminder_sent = oldTrack.reminder_sent;
                     }
-                    b.production_tracks[idx] = track;
+                    nextTracks[idx] = track;
                 }
             } else {
-                b.production_tracks.push(track);
+                nextTracks.push(track);
             }
             
-            closeTrackModal();
-            renderProjects();
-            
             try {
-                await fetch('/api/bookings', {
+                const res = await fetch('/api/bookings', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
                         id: b.id,
-                        production_tracks: b.production_tracks
+                        production_tracks: nextTracks
                     })
                 });
-                showToast("Task produksi tersimpan.");
-                if(window.logSysActivity) {
-                    window.logSysActivity('Handler', '{{ auth()->check() ? auth()->user()->business_name : "Sistem" }}', 'Menambah track produksi', 'Kategori: ' + track.kategori, 'fa-list-check', 'info');
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    throw new Error(json.error || 'Gagal menyimpan task produksi.');
                 }
+                b.production_tracks = nextTracks;
+                closeTrackModal();
+                renderProjects();
+                showToast("Task produksi tersimpan.");
             } catch(e) {
-                console.error(e);
-                alert("Gagal menyimpan task");
+                await window.confirmModal({
+                    title: 'Gagal Menyimpan Task',
+                    message: e.message || 'Gagal menyimpan task produksi.',
+                    confirmText: 'Tutup',
+                    cancelText: 'OK'
+                });
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Simpan Task';
+                }
             }
         }
 

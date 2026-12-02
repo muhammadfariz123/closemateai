@@ -308,8 +308,6 @@
                 <select id="statusSelect" class="form-control status-select">
                     <option value="All Status">All Status</option>
                     <option value="New Inquiry">New Inquiry</option>
-                    <option value="Hot Lead">Hot Lead</option>
-                    <option value="Warm Lead">Warm Lead</option>
                     <option value="Proposal Sent">Proposal Sent</option>
                     <option value="Follow Up">Follow Up</option>
                     <option value="Done Follow-up 1">Done Follow-up 1</option>
@@ -404,8 +402,6 @@
                     <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Status</label>
                     <select id="editLeadStatus" class="form-control" style="width: 100%;">
                         <option value="New Inquiry">New Inquiry</option>
-                        <option value="Hot Lead">Hot Lead</option>
-                        <option value="Warm Lead">Warm Lead</option>
                         <option value="Proposal Sent">Proposal Sent</option>
                         <option value="Follow Up">Follow Up</option>
                         <option value="Done Follow-up 1">Done Follow-up 1</option>
@@ -478,7 +474,8 @@
             toast.style.alignItems = 'center';
             toast.style.gap = '8px';
             toast.style.boxShadow = '0 4px 12px rgba(0,0,0,0.15)';
-            toast.innerHTML = `<i class="fa-solid ${iconClass}"></i> ${message}`;
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+            toast.innerHTML = `<i class="fa-solid ${esc(iconClass)}"></i> ${esc(message)}`;
             container.appendChild(toast);
             setTimeout(() => {
                 toast.style.opacity = '0';
@@ -568,21 +565,24 @@
             emptyState.style.display = 'none';
             let html = '';
             
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             currentFilteredLeads.forEach(lead => {
                 let lastContacted = getTimeAgo(lead.updated_at);
                 let scoreBadge = getTemperatureBadge(lead.lead_score);
-                let name = lead.client_name || '-';
-                let venue = lead.location ? lead.location : '-';
-                let event_date = lead.event_date ? lead.event_date : '-';
-                let package_name = lead.package || '-';
-                let status = lead.status || 'New Inquiry';
+                let name = esc(lead.client_name || '-');
+                let waNum = esc(lead.client_wa_number || '-');
+                let venue = esc(lead.location ? lead.location : '-');
+                let event_date = esc(lead.event_date ? lead.event_date : '-');
+                let package_name = esc(lead.package || '-');
+                let status = esc(lead.status || 'New Inquiry');
+                let leadId = parseInt(lead.id, 10) || 0;
                 
                 html += `
                     <tr>
-                        <td><input type="checkbox" class="lead-checkbox" value="${lead.id}" onchange="toggleDeleteSelectedButton()"></td>
+                        <td><input type="checkbox" class="lead-checkbox" value="${leadId}" onchange="toggleDeleteSelectedButton()"></td>
                         <td>
                             <div style="font-weight: 600; color: var(--text-dark);">${name}</div>
-                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${lead.client_wa_number}</div>
+                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${waNum}</div>
                         </td>
                         <td>
                             <div style="color: var(--text-dark);">${event_date}</div>
@@ -595,16 +595,16 @@
                                 ${status}
                             </div>
                         </td>
-                        <td>${lastContacted}</td>
+                        <td>${esc(lastContacted)}</td>
                         <td>
                             <div style="display: flex; gap: 12px; align-items: center;">
-                                <a href="/chat?id=${lead.id}" style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" title="Buka Chat">
+                                <a href="/chat?id=${leadId}" style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" title="Buka Chat">
                                     <i class="fa-regular fa-comment"></i>
                                 </a>
-                                <span style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" onclick="openEditModal(${lead.id})" title="Edit Lead">
+                                <span style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" onclick="openEditModal(${leadId})" title="Edit Lead">
                                     <i class="fa-solid fa-pen"></i>
                                 </span>
-                                <span style="color: var(--danger); cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.7'" onmouseout="this.style.opacity='1'" onclick="openDeleteModal(${lead.id})" title="Hapus Lead">
+                                <span style="color: var(--danger); cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.7'" onmouseout="this.style.opacity='1'" onclick="openDeleteModal(${leadId})" title="Hapus Lead">
                                     <i class="fa-regular fa-trash-can"></i>
                                 </span>
                             </div>
@@ -689,16 +689,17 @@
             let csvContent = "data:text/csv;charset=utf-8,";
             csvContent += "Client Name,WhatsApp Number,Event Date,Location,Package,Lead Score,Status,Last Contacted\n";
             
+            const safeCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
             dataToExport.forEach(function(rowArray) {
                 let row = [
-                    `"${rowArray.client_name || ''}"`,
-                    `"'${rowArray.client_wa_number || ''}"`,
-                    `"${rowArray.event_date || ''}"`,
-                    `"${rowArray.location || ''}"`,
-                    `"${rowArray.package || ''}"`,
-                    `"${rowArray.lead_score || ''}"`,
-                    `"${rowArray.status || ''}"`,
-                    `"${rowArray.updated_at ? new Date(rowArray.updated_at).toLocaleString() : ''}"`
+                    safeCsv(rowArray.client_name),
+                    safeCsv("'" + (rowArray.client_wa_number || '')),
+                    safeCsv(rowArray.event_date),
+                    safeCsv(rowArray.location),
+                    safeCsv(rowArray.package),
+                    safeCsv(rowArray.lead_score),
+                    safeCsv(rowArray.status),
+                    safeCsv(rowArray.updated_at ? new Date(rowArray.updated_at).toLocaleString('id-ID') : '')
                 ];
                 csvContent += row.join(",") + "\n";
             });
@@ -748,7 +749,9 @@
             document.getElementById('editLeadVenue').value = lead.location || '';
             document.getElementById('editLeadPackage').value = lead.package || '';
             document.getElementById('editLeadScore').value = lead.lead_score || 'Warm';
-            document.getElementById('editLeadStatus').value = lead.status || 'New Inquiry';
+            const statusSelectEl = document.getElementById('editLeadStatus');
+            const validStatuses = Array.from(statusSelectEl.options).map(o => o.value);
+            statusSelectEl.value = validStatuses.includes(lead.status) ? lead.status : 'New Inquiry';
             
             document.getElementById('editLeadModal').style.display = 'flex';
         }

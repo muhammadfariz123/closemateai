@@ -11,16 +11,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
+        $middleware->append(\App\Http\Middleware\SecurityHeadersMiddleware::class);
         $middleware->alias([
             'owner_only' => \App\Http\Middleware\OwnerOnly::class,
             'web_console' => \App\Http\Middleware\WebConsoleAccess::class,
+            'role' => \App\Http\Middleware\RoleMiddleware::class,
         ]);
         $middleware->validateCsrfTokens(except: [
             'api/public/wa/*',
             'api/simulator/chat',
-            'api/invoices',
-            'api/invoices/*',
-            'api/hris/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

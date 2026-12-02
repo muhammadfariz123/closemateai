@@ -169,7 +169,7 @@
                 <h2>PENAWARAN HARGA</h2>
                 <p style="letter-spacing: 2px;">QUOTATION</p>
                 <p class="doc-no-text">No. {{ $quotation->q_no }}</p>
-                <p>Terbit: {{ \Carbon\Carbon::parse($quotation->created_at)->format('d F Y') }} &middot; Berlaku s/d {{ $quotation->valid_until ? \Carbon\Carbon::parse($quotation->valid_until)->format('d F Y') : '-' }}</p>
+                <p>Terbit: {{ \Carbon\Carbon::parse($quotation->created_at)->locale('id')->translatedFormat('d F Y') }} &middot; Berlaku s/d {{ $quotation->valid_until ? \Carbon\Carbon::parse($quotation->valid_until)->locale('id')->translatedFormat('d F Y') : '-' }}</p>
             </div>
         </div>
         
@@ -184,7 +184,7 @@
             </div>
             <div class="doc-info-item">
                 <h4>TANGGAL ACARA</h4>
-                <p>{{ $quotation->event_date ? \Carbon\Carbon::parse($quotation->event_date)->format('d F Y') : '-' }}</p>
+                <p>{{ $quotation->event_date ? \Carbon\Carbon::parse($quotation->event_date)->locale('id')->translatedFormat('d F Y') : '-' }}</p>
             </div>
             <div class="doc-info-item full-width">
                 <h4>LOKASI / VENUE</h4>
@@ -286,10 +286,15 @@
 
     <div class="action-panel">
         @if($quotation->status === 'Disetujui')
-            <div class="status-msg">Terima kasih! Penawaran berhasil disetujui.</div>
+            <div class="status-msg">
+                Terima kasih! Penawaran disetujui oleh <strong>{{ $quotation->approved_by_name ?? $quotation->client }}</strong>
+                @if($quotation->approved_at)
+                    pada {{ \Carbon\Carbon::parse($quotation->approved_at)->locale('id')->translatedFormat('d F Y, H:i') }} WIB
+                @endif.
+            </div>
             <button class="btn-approve success" disabled><i class="fa-solid fa-check-circle"></i> Penawaran Sudah Disetujui</button>
         @else
-            <button class="btn-approve" id="btnApprove" onclick="approve()"><i class="fa-solid fa-signature"></i> Setujui Penawaran Ini</button>
+            <button class="btn-approve" id="btnApprove" onclick="openApproveModal()"><i class="fa-solid fa-signature"></i> Setujui Penawaran Ini</button>
         @endif
         
         @php
@@ -309,6 +314,23 @@
         </a>
     </div>
 
+    <!-- Modal Konfirmasi Persetujuan Penawaran -->
+    <div id="approveModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
+        <div style="background: #fff; border-radius: 14px; max-width: 440px; width: 100%; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.2);">
+            <h3 style="margin: 0 0 8px; font-size: 18px; color: #181c32;">Konfirmasi Persetujuan Penawaran</h3>
+            <p style="margin: 0 0 16px; font-size: 13px; color: #5e6278; line-height: 1.5;">Dengan menyetujui penawaran <strong>{{ $quotation->q_no }}</strong>, penawaran akan terkunci dan siap diproses menjadi Booking resmi.</p>
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 12px; font-weight: 600; color: #3f4254; margin-bottom: 6px;">Nama Lengkap Penyetuju</label>
+                <input type="text" id="approvedByNameInput" value="{{ $quotation->client }}" placeholder="Masukkan nama Anda" style="width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; box-sizing: border-box;">
+                <div id="approveErrorMsg" style="display: none; color: #dc2626; font-size: 12px; margin-top: 6px;"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" onclick="closeApproveModal()" style="padding: 10px 16px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Batal</button>
+                <button type="button" id="btnConfirmApproveModal" onclick="submitApprove()" style="padding: 10px 18px; border: none; background: var(--doc-primary); color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Ya, Setujui Sekarang</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Apply theme from URL
         const params = new URLSearchParams(window.location.search);
@@ -323,31 +345,69 @@
             doc.className = 'document-page theme-minimal';
         }
 
-        async function approve() {
-            if(!confirm('Apakah Anda yakin ingin menyetujui penawaran ini?')) return;
-            
+        function openApproveModal() {
+            const modal = document.getElementById('approveModal');
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeApproveModal() {
+            const modal = document.getElementById('approveModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function submitApprove() {
+            const nameInput = document.getElementById('approvedByNameInput');
+            const errBox = document.getElementById('approveErrorMsg');
+            const modalBtn = document.getElementById('btnConfirmApproveModal');
             const btn = document.getElementById('btnApprove');
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses...';
-            btn.disabled = true;
+            const approvedByName = (nameInput?.value || '').trim();
+
+            if (!approvedByName) {
+                errBox.textContent = 'Nama penyetuju wajib diisi.';
+                errBox.style.display = 'block';
+                return;
+            }
+            errBox.style.display = 'none';
+
+            modalBtn.disabled = true;
+            modalBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses...';
+            if (btn) {
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Memproses...';
+                btn.disabled = true;
+            }
 
             try {
-                const res = await fetch(`/q/{{ $quotation->id }}/approve`, {
+                const res = await fetch(`/q/{{ $quotation->public_token ?: $quotation->id }}/approve`, {
                     method: 'POST',
                     headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    }
+                    },
+                    body: JSON.stringify({ approved_by_name: approvedByName })
                 });
-                if(res.ok) {
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && (json.success !== false)) {
                     window.location.reload();
                 } else {
-                    alert('Gagal menyetujui penawaran.');
+                    errBox.textContent = json.message || 'Gagal menyetujui penawaran.';
+                    errBox.style.display = 'block';
+                    modalBtn.disabled = false;
+                    modalBtn.textContent = 'Ya, Setujui Sekarang';
+                    if (btn) {
+                        btn.innerHTML = '<i class="fa-solid fa-signature"></i> Setujui Penawaran Ini';
+                        btn.disabled = false;
+                    }
+                }
+            } catch(e) {
+                errBox.textContent = 'Terjadi kesalahan jaringan. Coba lagi.';
+                errBox.style.display = 'block';
+                modalBtn.disabled = false;
+                modalBtn.textContent = 'Ya, Setujui Sekarang';
+                if (btn) {
                     btn.innerHTML = '<i class="fa-solid fa-signature"></i> Setujui Penawaran Ini';
                     btn.disabled = false;
                 }
-            } catch(e) {
-                alert('Gagal menyetujui penawaran.');
-                btn.innerHTML = '<i class="fa-solid fa-signature"></i> Setujui Penawaran Ini';
-                btn.disabled = false;
             }
         }
     </script>

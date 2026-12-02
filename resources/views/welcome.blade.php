@@ -1,5 +1,7 @@
 @php
-    $studioOwner = \App\Models\User::where('role', 'owner')->first() ?: \App\Models\User::first();
+    $studioOwner = \Illuminate\Support\Facades\Schema::hasTable('users')
+        ? (\App\Models\User::where('role', 'owner')->first() ?: \App\Models\User::first())
+        : null;
     $studioBrand = $studioOwner && $studioOwner->business_name ? $studioOwner->business_name : 'Penapict Studio';
     $studioTagline = $studioOwner ? $studioOwner->getEffectiveTagline() : 'Elevate Your Moment Beyond Special';
     $studioLogo = $studioOwner ? $studioOwner->getEffectiveLogoUrl() : null;
@@ -434,8 +436,9 @@
             </div>
 
             <div class="form-group">
-                <label for="password">
-                    Password
+                <label for="password" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>Password</span>
+                    <a href="#" id="btn-forgot-pw" onclick="openForgotModal(event)" style="font-size:12px; color:var(--primary); text-decoration:none; font-weight:500;">Lupa password?</a>
                 </label>
                 <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
             </div>
@@ -462,5 +465,74 @@
     </div>
 
     @include('components.whatsapp-widget')
+
+    <!-- Forgot Password Modal (UI-06) -->
+    <div id="forgotModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.5); z-index:2000; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:#fff; border-radius:16px; max-width:400px; width:100%; padding:24px; box-shadow:0 20px 50px rgba(0,0,0,0.18);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <h3 style="font-size:16px; font-weight:700; color:#181c32;">Reset Password</h3>
+                <button type="button" onclick="closeForgotModal()" style="background:none; border:none; font-size:18px; color:#64748b; cursor:pointer;">&times;</button>
+            </div>
+            <p style="font-size:13px; color:#64748b; margin-bottom:14px; line-height:1.5;">Masukkan email akun Anda. Tautan reset password akan dikirim ke email yang terdaftar.</p>
+            <div id="forgotFeedback" style="display:none; padding:10px 12px; border-radius:8px; font-size:13px; margin-bottom:12px;"></div>
+            <form id="forgotForm" onsubmit="submitForgotPassword(event)">
+                <input type="email" id="forgotEmail" class="form-control" placeholder="nama@email.com" required style="margin-bottom:14px;">
+                <button type="submit" id="forgotSubmitBtn" class="btn btn-primary">Kirim Tautan Reset</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openForgotModal(e) {
+            if (e) e.preventDefault();
+            document.getElementById('forgotModal').style.display = 'flex';
+            const fb = document.getElementById('forgotFeedback');
+            fb.style.display = 'none';
+        }
+        function closeForgotModal() {
+            document.getElementById('forgotModal').style.display = 'none';
+        }
+        async function submitForgotPassword(e) {
+            e.preventDefault();
+            const btn = document.getElementById('forgotSubmitBtn');
+            const fb = document.getElementById('forgotFeedback');
+            const email = document.getElementById('forgotEmail').value.trim();
+            btn.disabled = true;
+            btn.textContent = 'Mengirim...';
+            try {
+                const csrf = document.querySelector('input[name="_token"]')?.value || '';
+                const res = await fetch('/forgot-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                    body: JSON.stringify({ email })
+                });
+                const ct = res.headers.get('content-type') || '';
+                let data = {};
+                if (ct.includes('application/json')) {
+                    data = await res.json();
+                } else {
+                    data = { message: res.status === 419 ? 'Sesi kedaluwarsa, muat ulang halaman.' : 'Gagal menyambung ke server.' };
+                }
+                fb.style.display = 'block';
+                if (res.ok && data.success) {
+                    fb.style.background = '#ecfdf5';
+                    fb.style.color = '#047857';
+                    fb.textContent = data.message;
+                } else {
+                    fb.style.background = '#fef2f2';
+                    fb.style.color = '#b91c1c';
+                    fb.textContent = data.message || 'Gagal mengirim permintaan reset password.';
+                }
+            } catch (err) {
+                fb.style.display = 'block';
+                fb.style.background = '#fef2f2';
+                fb.style.color = '#b91c1c';
+                fb.textContent = 'Gagal menyambung ke server.';
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Kirim Tautan Reset';
+            }
+        }
+    </script>
 </body>
 </html>

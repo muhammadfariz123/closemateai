@@ -134,6 +134,71 @@ class FollowUpController extends Controller
         return response()->json(['success' => true, 'message' => "Sistem otomatis memperbarui: Follow-up otomatis $statusText"]);
     }
 
+    protected function resolveTargetChats($user, $level)
+    {
+        $status_from = match ((int) $level) {
+            1 => 'Follow Up',
+            2 => 'Done Follow-up 1',
+            default => 'Done Follow-up 2',
+        };
+
+        // BUG-09: Exclude leads already converted to Booking / Booked
+        return \App\Models\Chat::where('user_id', $user->id)
+            ->where('status', $status_from)
+            ->whereNotIn('status', ['Booking', 'Booked', 'booking', 'booked', 'Lost'])
+            ->get();
+    }
+
+    /**
+     * BUG-30: Preview recipients and sample populated message before bulk sending
+     */
+    public function previewManual(Request $request, $level)
+    {
+        $this->ensureSchemaReady();
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        }
+
+        $defaultTemplates = self::getDefaultTemplates();
+        $template = $request->query('template') ?: ($user->{"fu_{$level}_template"} ?? ($defaultTemplates[$level] ?? ''));
+        $chats = $this->resolveTargetChats($user, $level);
+
+        $shareLink = '';
+        if (str_contains((string) $template, '{link}')) {
+            $links = is_array($user->price_list_links) ? $user->price_list_links : json_decode((string) $user->price_list_links, true);
+            if (!empty($links) && is_array($links)) {
+                $first = reset($links);
+                $shareLink = $first['url'] ?? ($first['link'] ?? '');
+            }
+            if (empty($shareLink) && !empty($user->vendor_website)) {
+                $shareLink = $user->vendor_website;
+            }
+        }
+
+        $sampleMessage = $template;
+        if ($firstChat = $chats->first()) {
+            $sampleMessage = str_replace(
+                ['{nama}', '{paket}', '{tanggal}', '{link}'],
+                [$firstChat->client_name ?: $firstChat->client_wa_number, $firstChat->package ?: '-', $firstChat->event_date ?: '-', $shareLink],
+                $template
+            );
+        }
+
+        return response()->json([
+            'success' => true,
+            'count' => $chats->count(),
+            'recipients' => $chats->take(20)->map(fn ($c) => [
+                'id' => $c->id,
+                'name' => $c->client_name ?: $c->client_wa_number,
+                'phone' => $c->client_wa_number,
+                'status' => $c->status,
+            ])->values(),
+            'sample_message' => $sampleMessage,
+            'wa_connected' => ($user->wa_status === 'connected' && !empty($user->fonnte_token)),
+        ]);
+    }
+
     public function processManual(Request $request, $level)
     {
         $this->ensureSchemaReady();
@@ -223,7 +288,8 @@ class FollowUpController extends Controller
             }
         }
 
-        $chats = \App\Models\Chat::where('user_id', $user->id)->where('status', $status_from)->get();
+        // BUG-09: Filter out Booked/Booking leads so booked clients never receive follow-up blasts
+        $chats = $this->resolveTargetChats($user, $level);
         $count = $chats->count();
         $sentCount = 0;
         

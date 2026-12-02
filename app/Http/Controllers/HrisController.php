@@ -35,14 +35,39 @@ class HrisController extends Controller
         if (!$user) {
             return false;
         }
-        if ($user->isOwner()) {
+        // Finance & Accounting can manage payrolls alongside Owner (RBAC table)
+        if ($user->isOwner() || $user->isFinance()) {
             return true;
         }
-        if (in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor'])) {
+        if (in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor', 'finance'], true)) {
             return true;
         }
         $emp = HrisEmployee::where('auth_user_id', $user->id)->first();
-        return $emp && in_array(strtolower((string) $emp->role), ['owner', 'admin', 'hr', 'supervisor']);
+        return $emp && in_array(strtolower((string) $emp->role), ['owner', 'admin', 'hr', 'supervisor'], true);
+    }
+
+    /**
+     * BUG-25 & SEC-04: Resolve employee strictly from authenticated user session, never browser employee_id
+     */
+    protected function resolveAuthEmployee(int $ownerId, Request $request = null): ?HrisEmployee
+    {
+        $user = $this->getCurrentAuthUser();
+        if (!$user) {
+            return null;
+        }
+
+        $employee = HrisEmployee::where('user_id', $ownerId)
+            ->where(function ($q) use ($user) {
+                $q->where('auth_user_id', $user->id)
+                  ->orWhereRaw('LOWER(email) = ?', [strtolower($user->email)]);
+            })
+            ->first();
+
+        if (!$employee && session('hris_active_emp_id') && $this->isAdminUser()) {
+            $employee = HrisEmployee::where('user_id', $ownerId)->find(session('hris_active_emp_id'));
+        }
+
+        return $employee;
     }
 
     /**
@@ -210,16 +235,21 @@ class HrisController extends Controller
                 'leave_balance' => 12,
                 'status' => 'active',
             ]);
-        } elseif (!$employee && ($user->role === 'admin_cs' || $user->isProduction())) {
+        }
+
+        // Allow Owner, Finance, Admin CS, Divisi Produksi, Karyawan (BUG-34 / SEC-09)
+        if (!$employee && ($user->isAdminCs() || $user->isProduction() || $user->isFinance())) {
             $empCount = HrisEmployee::where('user_id', $ownerId)->count() + 1;
+            $div = $user->isProduction() ? 'Produksi' : ($user->isFinance() ? 'Finance' : 'Customer Service');
+            $pos = $user->isProduction() ? 'Divisi Produksi' : ($user->isFinance() ? 'Finance & Accounting' : 'Admin CS');
             $employee = HrisEmployee::create([
                 'user_id' => $ownerId,
                 'auth_user_id' => $user->id,
                 'employee_code' => 'KRY-' . str_pad($empCount, 3, '0', STR_PAD_LEFT),
                 'name' => $user->name ?: 'Staff Studio',
                 'email' => $user->email,
-                'division' => $user->isProduction() ? 'Produksi' : 'Customer Service',
-                'position' => $user->isProduction() ? 'Divisi Produksi' : 'Admin CS',
+                'division' => $div,
+                'position' => $pos,
                 'role' => 'karyawan',
                 'base_salary' => 3500000,
                 'allowance' => 500000,
@@ -370,17 +400,19 @@ class HrisController extends Controller
     /**
      * API: Clock In
      */
+    /**
+     * API: Clock In (BUG-25: Mandatory GPS without studio fallback & strict session employee)
+     */
     public function clockIn(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $employee = $this->resolveAuthEmployee($ownerId, $request);
 
         if (!$employee) {
-            return response()->json(['success' => false, 'message' => 'Profil karyawan tidak ditemukan.'], 404);
+            return response()->json(['success' => false, 'message' => 'Profil karyawan tidak ditemukan pada sesi Anda.'], 404);
         }
 
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
         $existing = HrisAttendance::where('user_id', $ownerId)
             ->where('employee_id', $employee->id)
             ->whereDate('date', $today)
@@ -393,15 +425,27 @@ class HrisController extends Controller
             ], 422);
         }
 
+        // BUG-25: Never fall back to studio coordinates if GPS is missing!
+        $rawLat = $request->input('lat');
+        $rawLng = $request->input('lng');
+        if ($rawLat === null || $rawLng === null || !is_numeric($rawLat) || !is_numeric($rawLng) || ((float) $rawLat === 0.0 && (float) $rawLng === 0.0)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aktifkan lokasi GPS perangkat Anda sebelum melakukan Clock In.',
+                'location_status' => 'unknown_location',
+            ], 422);
+        }
+
+        $lat = (float) $rawLat;
+        $lng = (float) $rawLng;
+        $accuracy = is_numeric($request->input('accuracy')) ? (float) $request->input('accuracy') : null;
+
         $settings = HrisSetting::where('user_id', $ownerId)->first();
         $studioLat = $settings ? floatval($settings->studio_lat) : -6.175392;
         $studioLng = $settings ? floatval($settings->studio_lng) : 106.827153;
         $radiusAllowed = $settings ? intval($settings->radius_meters) : 100;
 
-        $lat = floatval($request->input('lat')) ?: $studioLat;
-        $lng = floatval($request->input('lng')) ?: $studioLng;
         $photo = $request->input('photo');
-
         if (!$photo) {
             return response()->json(['success' => false, 'message' => 'Foto kamera selfie wajah wajib diambil.'], 422);
         }
@@ -409,29 +453,30 @@ class HrisController extends Controller
         $distance = round($this->calculateDistance($lat, $lng, $studioLat, $studioLng), 1);
         $isMarketing = $employee->isMarketing();
         $isBypass = $isMarketing || $employee->canManage();
+        $isInsideRadius = $radiusAllowed <= 0 || $distance <= $radiusAllowed;
+        $locationStatus = $isInsideRadius ? 'inside_radius' : 'outside_radius';
 
-        // Check radius for non-marketing / non-admin staff
-        if (!$isBypass && $radiusAllowed > 0 && $distance > $radiusAllowed) {
+        if (!$isBypass && !$isInsideRadius) {
             return response()->json([
                 'success' => false,
                 'message' => "Di Luar Radius Studio: Lokasi Anda berjarak {$distance}m dari Studio (Maksimal {$radiusAllowed}m). Silakan masuk ke area studio terlebih dahulu.",
                 'distance' => $distance,
                 'allowed_radius' => $radiusAllowed,
+                'location_status' => 'outside_radius',
             ], 422);
         }
 
-        // Calculate late status
-        $now = Carbon::now();
+        $now = Carbon::now('Asia/Jakarta');
         $workStart = $settings ? $settings->work_start_time : '08:00';
         $toleranceMins = $settings ? $settings->late_tolerance_minutes : 15;
-        $startTime = Carbon::parse($today . ' ' . $workStart);
+        $startTime = Carbon::parse($today . ' ' . $workStart, 'Asia/Jakarta');
         $lateThreshold = (clone $startTime)->addMinutes($toleranceMins);
 
         $status = 'hadir';
         $lateMinutes = 0;
         if ($now->greaterThan($lateThreshold)) {
             $status = 'terlambat';
-            $lateMinutes = round(abs($now->diffInMinutes($startTime)));
+            $lateMinutes = (int) round(abs($now->diffInMinutes($startTime)));
         }
 
         if (!$existing) {
@@ -448,10 +493,12 @@ class HrisController extends Controller
         $attendance->clock_in_lat = $lat;
         $attendance->clock_in_lng = $lng;
         $attendance->distance_meters = $distance;
+        $attendance->accuracy = $accuracy;
+        $attendance->location_status = $locationStatus;
         $attendance->status = $status;
         $attendance->late_minutes = $lateMinutes;
-        $attendance->is_marketing_bypass = $isMarketing && ($distance > $radiusAllowed);
-        $attendance->notes = $isMarketing && ($distance > $radiusAllowed) ? 'Marketing · Bebas Jarak Lokasi' : null;
+        $attendance->is_marketing_bypass = $isMarketing && !$isInsideRadius;
+        $attendance->notes = $isMarketing && !$isInsideRadius ? 'Marketing · Bebas Jarak Lokasi' : null;
         $attendance->save();
 
         return response()->json([
@@ -460,30 +507,29 @@ class HrisController extends Controller
             'attendance' => $attendance,
             'status' => $status,
             'distance' => $distance,
+            'location_status' => $locationStatus,
             'late_minutes' => $lateMinutes,
         ]);
     }
 
     /**
-     * API: Clock Out
+     * API: Clock Out (BUG-25)
      */
     public function clockOut(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $employee = $this->resolveAuthEmployee($ownerId, $request);
 
         if (!$employee) {
-            return response()->json(['success' => false, 'message' => 'Profil karyawan tidak ditemukan.'], 404);
+            return response()->json(['success' => false, 'message' => 'Profil karyawan tidak ditemukan pada sesi Anda.'], 404);
         }
 
-        $today = Carbon::today()->toDateString();
+        $today = Carbon::today('Asia/Jakarta')->toDateString();
         $attendance = HrisAttendance::where('user_id', $ownerId)
             ->where('employee_id', $employee->id)
             ->whereDate('date', $today)
             ->first();
 
-        // Exact validation message matching expo app:
         if (!$attendance || !$attendance->clock_in) {
             return response()->json([
                 'success' => false,
@@ -498,15 +544,21 @@ class HrisController extends Controller
             ], 422);
         }
 
-        $settings = HrisSetting::where('user_id', $ownerId)->first();
-        $studioLat = $settings ? floatval($settings->studio_lat) : -6.175392;
-        $studioLng = $settings ? floatval($settings->studio_lng) : 106.827153;
+        $rawLat = $request->input('lat');
+        $rawLng = $request->input('lng');
+        if ($rawLat === null || $rawLng === null || !is_numeric($rawLat) || !is_numeric($rawLng) || ((float) $rawLat === 0.0 && (float) $rawLng === 0.0)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aktifkan lokasi GPS perangkat Anda sebelum melakukan Clock Out.',
+                'location_status' => 'unknown_location',
+            ], 422);
+        }
 
-        $lat = floatval($request->input('lat')) ?: $studioLat;
-        $lng = floatval($request->input('lng')) ?: $studioLng;
+        $lat = (float) $rawLat;
+        $lng = (float) $rawLng;
         $photo = $request->input('photo');
 
-        $now = Carbon::now();
+        $now = Carbon::now('Asia/Jakarta');
         $attendance->clock_out = $now;
         if ($photo) $attendance->clock_out_photo = $photo;
         $attendance->clock_out_lat = $lat;
@@ -559,11 +611,10 @@ class HrisController extends Controller
     public function submitLeave(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $employee = $this->resolveAuthEmployee($ownerId, $request);
 
         if (!$employee) {
-            return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan.'], 404);
+            return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan pada sesi Anda.'], 404);
         }
 
         $startDate = Carbon::parse($request->input('start_date'));
@@ -632,11 +683,10 @@ class HrisController extends Controller
     public function submitOvertime(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id') ?: session('hris_active_emp_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $employee = $this->resolveAuthEmployee($ownerId, $request);
 
         if (!$employee) {
-            return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan.'], 404);
+            return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan pada sesi Anda.'], 404);
         }
 
         $date = $request->input('date', Carbon::today()->toDateString());
@@ -1293,10 +1343,36 @@ class HrisController extends Controller
     public function showPayslip($id)
     {
         $ownerId = $this->getOwnerId();
+        $user = $this->getCurrentAuthUser();
         $payroll = HrisPayroll::where('user_id', $ownerId)->with('employee')->findOrFail($id);
-        $settings = HrisSetting::where('user_id', $ownerId)->first();
 
-        return view('hris.payslip_print', compact('payroll', 'settings'));
+        // Non-admin/finance staff can only print their own payslip
+        if (!$this->isAdminUser() && $user) {
+            $emp = HrisEmployee::where('user_id', $ownerId)
+                ->where(fn ($q) => $q->where('auth_user_id', $user->id)->orWhere('email', $user->email))
+                ->first();
+            if ($emp && (int) $payroll->employee_id !== (int) $emp->id) {
+                abort(403, 'Akses slip gaji dibatasi untuk pemilik slip sendiri.');
+            }
+        }
+
+        $settings = HrisSetting::where('user_id', $ownerId)->first();
+        // BUG-13: Compute period label & SLIP/{YYYY}/{MM}/{CODE} strictly from period_month
+        $periodMonth = (string) ($payroll->period_month ?: Carbon::now('Asia/Jakarta')->format('Y-m'));
+        try {
+            $periodDate = Carbon::createFromFormat('Y-m', substr($periodMonth, 0, 7))->locale('id');
+            $periodLabel = $periodDate->translatedFormat('F Y');
+            $yyyy = $periodDate->format('Y');
+            $mm = $periodDate->format('m');
+        } catch (\Throwable $e) {
+            $periodLabel = $periodMonth;
+            $yyyy = date('Y');
+            $mm = date('m');
+        }
+        $empCode = $payroll->employee->employee_code ?? ('EMP-' . $payroll->employee_id);
+        $slipNumber = "SLIP/{$yyyy}/{$mm}/{$empCode}";
+
+        return view('hris.payslip_print', compact('payroll', 'settings', 'periodLabel', 'slipNumber'));
     }
 
     /**

@@ -17,9 +17,9 @@ class ClientReviewController extends Controller
     {
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
-            $booking = Booking::where('uuid', $uuid)->first();
+            $booking = Booking::where('public_review_token', $uuid)->first();
             if (!$booking) {
-                $booking = Booking::where('id', $uuid)->first();
+                $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
             }
         }
 
@@ -51,11 +51,15 @@ class ClientReviewController extends Controller
      */
     public function submitReview(Request $request, $uuid = null)
     {
+        if ($request->filled('website_url')) {
+            return response()->json(['success' => false, 'message' => 'Permintaan ditolak.'], 422);
+        }
+
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
-            $booking = Booking::where('uuid', $uuid)->first();
+            $booking = Booking::where('public_review_token', $uuid)->first();
             if (!$booking) {
-                $booking = Booking::where('id', $uuid)->first();
+                $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
             }
         }
 

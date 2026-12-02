@@ -439,7 +439,7 @@
         <div class="notice-banner">
             <i class="fa-solid fa-circle-info" style="font-size: 15px; margin-top: 1px;"></i>
             <div>
-                <b>Tanda (<span style="color:#ef4444">*</span>) Wajib Diisi:</b> Paket, Nama Mempelai Laki-laki & Perempuan, Nama Orang Tua, Tanggal Acara, Email, Instagram, dan Total DP. Field lainnya bersifat opsional.
+                <b>Tanda (<span style="color:#ef4444">*</span>) Wajib Diisi:</b> Paket, Nama Mempelai Laki-laki &amp; Perempuan, Nama Orang Tua, Tanggal Acara, Email, WhatsApp Aktif, dan Sumber Info. Field lainnya bersifat opsional.
             </div>
         </div>
 
@@ -539,9 +539,9 @@
                 <div class="form-group">
                     <label class="form-label">
                         <span>Kontak WhatsApp Aktif</span>
-                        <span class="opt-badge">Sangat Disarankan</span>
+                        <span class="req-badge">* Wajib</span>
                     </label>
-                    <input type="tel" class="form-control" id="inputWhatsApp" placeholder="Contoh: 081234567890">
+                    <input type="tel" class="form-control" id="inputWhatsApp" placeholder="Contoh: 081234567890" required>
                 </div>
 
                 <div class="grid-2">
@@ -555,9 +555,9 @@
                     <div class="form-group">
                         <label class="form-label">
                             <span>Instagram</span>
-                            <span class="req-badge">* Wajib</span>
+                            <span class="opt-badge">Opsional</span>
                         </label>
-                        <input type="text" class="form-control" id="inputInstagram" placeholder="@akun_instagram" required>
+                        <input type="text" class="form-control" id="inputInstagram" placeholder="@akun_instagram">
                     </div>
                 </div>
             </div>
@@ -660,11 +660,12 @@
 
                 <div class="form-group" style="margin-top: 14px;">
                     <label class="form-label">
-                        <span>Dari Mana Mengetahui Penapict?</span>
-                        <span class="opt-badge">Membantu Evaluasi Kami</span>
+                        <span>Dari Mana Mengetahui {{ $owner->business_name ?? 'PENAPICT' }}?</span>
+                        <span class="req-badge">* Wajib</span>
                     </label>
-                    <select class="form-control" id="inputLeadSource">
-                        <option value="Instagram Ads / Medsos" selected>Instagram (@penapict)</option>
+                    <select class="form-control" id="inputLeadSource" required>
+                        <option value="" disabled selected>-- Pilih Sumber Info --</option>
+                        <option value="Instagram Ads / Medsos">Instagram ({{ '@' . strtolower(str_replace(' ', '', $owner->business_name ?? 'penapict')) }})</option>
                         <option value="TikTok">TikTok</option>
                         <option value="Website / Google Search">Website / Pencarian Google</option>
                         <option value="Rekomendasi Teman / Klien Lama">Rekomendasi Teman / Keluarga</option>
@@ -685,26 +686,39 @@
                 <div class="grid-2">
                     <div class="form-group">
                         <label class="form-label">
-                            <span id="labelDpPercent">DP {{ $dpPercentage ?? 20 }}% (Estimasi Otomatis)</span>
+                            <span id="labelDpPercent">DP {{ $dpPercentage ?? 20 }}% (Estimasi Resmi Studio)</span>
                             <span class="opt-badge">Otomatis terhitung</span>
                         </label>
-                        <input type="number" class="form-control" id="inputDpAmount" placeholder="Contoh: 700000" oninput="calculateTotalDp()">
+                        <input type="number" class="form-control" id="inputDpAmount" placeholder="0" readonly style="background:#f8fafc;cursor:not-allowed;">
                     </div>
                     <div class="form-group">
                         <label class="form-label">
-                            <span>Biaya Transport (Jika Luar Kota)</span>
-                            <span class="opt-badge">Opsional</span>
+                            <span>Biaya Transport Luar Kota</span>
+                            <span class="opt-badge">Ditetapkan Admin</span>
                         </label>
-                        <input type="number" class="form-control" id="inputTransportFee" placeholder="Contoh: 150000" oninput="calculateTotalDp()">
+                        <input type="number" class="form-control" id="inputTransportFee" value="0" readonly style="background:#f8fafc;cursor:not-allowed;">
                     </div>
                 </div>
 
                 <div class="form-group" style="margin-top: 10px;">
                     <label class="form-label">
-                        <span>Total DP Dibayarkan</span>
+                        <span>Total Tagihan DP Minimal</span>
+                        <span class="opt-badge">Sesuai Aturan Studio</span>
+                    </label>
+                    <input type="number" class="form-control" id="inputTotalDp" readonly style="font-size: 15px; font-weight: 700; color: var(--primary); background:#f8fafc; cursor:not-allowed;">
+                </div>
+
+                <!-- BUG-37: Honeypot & Anti-Bot Verification -->
+                <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
+                    <label for="inputWebsiteUrl">Website</label>
+                    <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
+                </div>
+                <div class="form-group" style="margin-top: 14px;">
+                    <label class="form-label">
+                        <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
                         <span class="req-badge">* Wajib</span>
                     </label>
-                    <input type="number" class="form-control" id="inputTotalDp" placeholder="Nominal DP yang akan ditransfer (Rp)" required style="font-size: 15px; font-weight: 700; color: var(--primary);">
+                    <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
                 </div>
             </div>
 
@@ -837,9 +851,13 @@
             reception_time: document.getElementById('inputReceptionTime').value,
             event_address: document.getElementById('inputEventAddress').value,
             maps_link: document.getElementById('inputMapsLink').value,
+            client_wa_number: document.getElementById('inputWhatsApp').value,
+            whatsapp: document.getElementById('inputWhatsApp').value,
             client_phone: document.getElementById('inputWhatsApp').value,
             email: document.getElementById('inputEmail').value,
             instagram: document.getElementById('inputInstagram').value,
+            website_url: document.getElementById('inputWebsiteUrl')?.value || '',
+            captcha_answer: document.getElementById('inputCaptchaAnswer')?.value || '',
             vendor_mua: document.getElementById('vendorMua').value,
             vendor_henna: document.getElementById('vendorHenna').value,
             vendor_busana: document.getElementById('vendorBusana').value,
@@ -849,10 +867,7 @@
             vendor_wo: document.getElementById('vendorWo').value,
             special_request: document.getElementById('inputSpecialRequest').value,
             photo_sort_option: photoSortValue,
-            lead_source: document.getElementById('inputLeadSource') ? document.getElementById('inputLeadSource').value : 'Form Booking Website Penapict',
-            dp_amount: parseFloat(document.getElementById('inputDpAmount').value || 0),
-            transport_fee: parseFloat(document.getElementById('inputTransportFee').value || 0),
-            total_dp: parseFloat(document.getElementById('inputTotalDp').value || 0)
+            lead_source: document.getElementById('inputLeadSource') ? document.getElementById('inputLeadSource').value : ''
         };
 
         try {

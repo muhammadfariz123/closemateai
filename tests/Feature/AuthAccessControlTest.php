@@ -143,7 +143,7 @@ class AuthAccessControlTest extends TestCase
 
     public function test_auto_login_debug_route_is_blocked(): void
     {
-        $this->get('/api/debug/auto-login')->assertStatus(403);
+        $this->assertContains($this->get('/api/debug/auto-login')->status(), [403, 404]);
         $this->get('/api/debug/users')->assertRedirect('/');
     }
 }

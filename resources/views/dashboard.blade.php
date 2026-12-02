@@ -377,8 +377,8 @@
                 </div>
                 
                 <div id="activity-feed-container" style="display: flex; flex-direction: column; gap: 16px;">
-                    <div class="empty-state">
-                        Mengambil aktivitas...
+                    <div class="empty-state" style="display: flex; align-items: center; justify-content: center; gap: 8px; padding: 24px;">
+                        <i class="fa-solid fa-spinner fa-spin" style="color: var(--primary);"></i> Memuat aktivitas terbaru...
                     </div>
                 </div>
             </div>
@@ -414,26 +414,27 @@
                 
                 // Update Feed
                 const feedContainer = document.getElementById('activity-feed-container');
+                const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
                 if (data.feed && data.feed.length > 0) {
                     let html = '';
                     data.feed.forEach(item => {
-                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 500; color: var(--text-dark); text-align: right;">${item.actor}</div>` : '';
-                        
-                        // Limit title length to prevent wrapping issues if too long, similar to Image 1
-                        let displayTitle = item.title.length > 35 ? item.title.substring(0, 35) + '...' : item.title;
+                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 500; color: var(--text-dark); text-align: right;">${esc(item.actor)}</div>` : '';
+                        let rawTitle = String(item.title || '');
+                        let displayTitle = rawTitle.length > 35 ? rawTitle.substring(0, 35) + '...' : rawTitle;
+                        let deletedBadge = item.is_deleted_subject ? ' <span style="font-size:10px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;">(dihapus)</span>' : '';
                         
                         html += `
                         <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); align-items: center;">
-                            <div style="min-width: 32px; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; color: ${item.color}; font-size: 14px;">
-                                <i class="${item.icon}"></i>
+                            <div style="min-width: 32px; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; color: ${esc(item.color || 'var(--primary)')}; font-size: 14px;">
+                                <i class="${esc(item.icon || 'fa-solid fa-bolt')}"></i>
                             </div>
                             <div style="flex: 1; min-width: 0;">
-                                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-dark); margin: 0 0 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${displayTitle}</h4>
-                                <p style="font-size: 12px; color: var(--text-muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.desc}</p>
+                                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-dark); margin: 0 0 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(displayTitle)}${deletedBadge}</h4>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.desc || '')}</p>
                             </div>
                             <div style="text-align: right; min-width: 60px;">
                                 ${actorDisplay}
-                                <div style="font-size: 10px; color: var(--text-muted);">${item.time}</div>
+                                <div style="font-size: 10px; color: var(--text-muted);">${esc(item.time || '')}</div>
                             </div>
                         </div>`;
                     });

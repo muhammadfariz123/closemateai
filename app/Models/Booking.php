@@ -24,8 +24,10 @@ class Booking extends Model
         'net_profit' => 'float',
         // WA Booking Form Fields
         'dp_amount' => 'float',
+        'dp_required' => 'float',
         'transport_cost' => 'float',
         'total_dp' => 'float',
+        'is_sample' => 'boolean',
         'wa_form_filled_at' => 'datetime',
         // Financial Breakdown Fields
         'cost_crew_foto' => 'float',
@@ -87,6 +89,12 @@ class Booking extends Model
         static::creating(function ($model) {
             if (empty($model->uuid)) {
                 $model->uuid = (string) \Illuminate\Support\Str::uuid();
+            }
+            if (empty($model->public_progress_token)) {
+                $model->public_progress_token = \Illuminate\Support\Str::random(32);
+            }
+            if (empty($model->public_review_token)) {
+                $model->public_review_token = \Illuminate\Support\Str::random(32);
             }
             if (empty($model->payment_status)) {
                 $model->payment_status = 'DP 1';

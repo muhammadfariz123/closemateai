@@ -231,7 +231,7 @@
             <div class="top-actions">
                 <div class="status-pill">
                     <div class="status-dot"></div>
-                    WhatsApp Connected
+                    Memeriksa WhatsApp...
                 </div>
                 <div class="profile-wrapper">
                     <div class="user-profile">
@@ -600,27 +600,27 @@
             chats.forEach(chat => {
                 let rawMsg = chat.messages && chat.messages.length > 0 ? chat.messages[0].message : 'Tidak ada pesan';
                 let cleanPreview = rawMsg.replace(/[\*_~`]/g, '').replace(/\r?\n+/g, ' ').trim();
-                let time = chat.updated_at ? new Date(chat.updated_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '';
+                let time = chat.updated_at ? window.formatIdTime24(chat.updated_at) : '';
                 let isActive = chat.id === activeChatId ? 'active' : '';
                 let tagColor = chat.is_human_takeover ? 'tag-danger' : 'tag-primary';
                 let tagText = chat.is_human_takeover ? 'HUMAN TAKEOVER' : 'AI Active';
-                let name = chat.client_name || chat.client_wa_number;
+                let name = chat.client_name || chat.client_wa_number || '-';
                 
                 let statusTag = '';
                 if (chat.handled_by) {
-                    statusTag = `<div class="tag" style="background: rgba(107, 92, 216, 0.1); color: var(--primary); border: 1px solid rgba(107, 92, 216, 0.2);"><div style="width:6px; height:6px; border-radius:50%; background:var(--primary); display:inline-block; margin-right:4px;"></div> ${chat.handled_by}</div>`;
+                    statusTag = `<div class="tag" style="background: rgba(107, 92, 216, 0.1); color: var(--primary); border: 1px solid rgba(107, 92, 216, 0.2);"><div style="width:6px; height:6px; border-radius:50%; background:var(--primary); display:inline-block; margin-right:4px;"></div> ${window.escapeHtml(chat.handled_by)}</div>`;
                 } else {
-                    statusTag = `<div class="tag tag-light">${chat.status || 'Belum Dihandle'}</div>`;
+                    statusTag = `<div class="tag tag-light">${window.escapeHtml(chat.status || 'Belum Dihandle')}</div>`;
                 }
 
                 html += `
-                    <div class="chat-item ${isActive}" onclick="openChat(${chat.id})">
+                    <div class="chat-item ${isActive}" data-id="${chat.id}" onclick="openChat(${chat.id})">
                         <div class="chat-item-header">
-                            <div class="chat-item-title">${name}</div>
-                            <div class="chat-item-time">${time}</div>
+                            <div class="chat-item-title">${window.escapeHtml(name)}</div>
+                            <div class="chat-item-time">${window.escapeHtml(time)}</div>
                         </div>
-                        <div class="chat-item-subtitle">${chat.client_wa_number}</div>
-                        <div class="chat-item-msg">${cleanPreview.substring(0, 48)}${cleanPreview.length > 48 ? '...' : ''}</div>
+                        <div class="chat-item-subtitle">${window.escapeHtml(chat.client_wa_number || '-')}</div>
+                        <div class="chat-item-msg">${window.escapeHtml(cleanPreview.substring(0, 48))}${cleanPreview.length > 48 ? '...' : ''}</div>
                         <div class="chat-item-tags">
                             <div class="tag ${tagColor}">${tagText}</div>
                             ${statusTag}
@@ -714,7 +714,7 @@
                 let html = '';
                 data.messages.forEach(msg => {
                     let isRight = msg.sender === 'admin' || msg.sender === 'ai';
-                    let time = new Date(msg.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    let time = window.formatIdTime24(msg.created_at);
                     let badge = msg.sender === 'ai' ? '<div class="ai-badge">AI</div>' : '';
                     let bgColor = msg.sender === 'admin' ? '#4a3da8' : 'var(--primary)'; // slightly different for human
                     
@@ -816,7 +816,7 @@
             
             // Optimistic UI
             const msgBox = document.getElementById('chatMessagesBox');
-            let time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+            let time = window.formatIdTime24(new Date());
             let formattedOpt = formatWhatsAppMessage(text);
             msgBox.innerHTML += `
                 <div class="bubble-wrapper right" style="opacity: 0.7;">

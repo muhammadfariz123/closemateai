@@ -2,62 +2,32 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Booking;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Artisan;
+use App\Models\Payment;
+use App\Models\StudioPackage;
+use App\Services\StudioHelper;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class BookingController extends Controller
 {
     protected function getUser()
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = auth()->user();
         return $user ? $user->getEffectiveOwner() : null;
     }
 
     protected function ensureSchemaReady()
     {
         static $ready = false;
-        if ($ready) return;
-        $ready = true;
-
-        try {
-            $needsMigration = false;
-            if (!Schema::hasTable('bookings')) {
-                $needsMigration = true;
-            } elseif (!Schema::hasColumn('bookings', 'quotation_id') || !Schema::hasColumn('bookings', 'groom_name') || !Schema::hasColumn('bookings', 'production_tracks') || !Schema::hasColumn('bookings', 'cost_crew_foto')) {
-                $needsMigration = true;
-            }
-
-            if ($needsMigration) {
-                Artisan::call('migrate', ['--force' => true]);
-            }
-
-            if (Schema::hasTable('bookings')) {
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('payment_status')
-                    ->orWhere('payment_status', '')
-                    ->update(['payment_status' => 'DP 1']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('production_status')
-                    ->orWhere('production_status', '')
-                    ->update(['production_status' => 'Pre-Event']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('client_name')
-                    ->orWhere('client_name', '')
-                    ->update(['client_name' => 'Klien Baru']);
-
-                \Illuminate\Support\Facades\DB::table('bookings')
-                    ->whereNull('client_wa_number')
-                    ->orWhere('client_wa_number', '')
-                    ->update(['client_wa_number' => '-']);
-            }
-        } catch (\Throwable $e) {
-            Log::error('Booking schema migration error: ' . $e->getMessage());
+        if ($ready) {
+            return;
         }
+        $ready = true;
     }
 
     public function getBookings()
@@ -65,31 +35,64 @@ class BookingController extends Controller
         $this->ensureSchemaReady();
 
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json([]);
+            if (!$user || !$actor) {
+                return response()->json([]);
+            }
 
+            $hideFinancialMargins = $actor->isAdminCs() || $actor->isProduction();
             $bookings = Booking::where('user_id', $user->id)
                 ->orderBy('created_at', 'desc')
                 ->get();
-                
-            // Fallback for old bookings without UUID or missing total_income
-            foreach ($bookings as $b) {
+
+            $result = $bookings->map(function ($b) use ($hideFinancialMargins) {
                 $changed = false;
                 if (empty($b->uuid)) {
-                    $b->uuid = (string) \Illuminate\Support\Str::uuid();
+                    $b->uuid = (string) Str::uuid();
                     $changed = true;
                 }
-                if ((empty($b->total_income) || $b->total_income == 0) && !empty($b->package_price) && $b->package_price > 0) {
-                    $b->total_income = (float) $b->package_price;
-                    $b->net_profit = (float) ($b->package_price - ($b->total_operational_cost ?? 0));
+                if (empty($b->public_progress_token)) {
+                    $b->public_progress_token = Str::random(32);
+                    $changed = true;
+                }
+                if (empty($b->public_review_token)) {
+                    $b->public_review_token = Str::random(32);
                     $changed = true;
                 }
                 if ($changed) {
                     $b->save();
                 }
-            }
 
-            return response()->json($bookings);
+                // BUG-07: Uniform net_profit & linked expenses calculation
+                $profitCalc = StudioHelper::calculateBookingProfit($b);
+                $arr = $b->toArray();
+                $arr['recorded_expenses_total'] = $profitCalc['linked_expenses'];
+                $arr['package_hpp'] = $profitCalc['package_hpp'];
+                $arr['total_operational_cost'] = $profitCalc['total_cost'];
+                $arr['net_profit'] = $profitCalc['net_profit'];
+                $arr['pelunasan_due_date'] = $b->event_date
+                    ? Carbon::parse($b->event_date)->subDays((int) ($this->getUser()->pelunasan_days ?? 7))->format('Y-m-d')
+                    : null;
+
+                // RBAC: Admin CS & Divisi Produksi must not receive cost/profit margins
+                if ($hideFinancialMargins) {
+                    foreach ([
+                        'total_operational_cost', 'net_profit', 'total_income',
+                        'recorded_expenses_total', 'package_hpp', 'operational_costs',
+                        'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
+                        'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
+                        'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
+                        'sales_fee', 'crew_fee_details',
+                    ] as $sensitive) {
+                        unset($arr[$sensitive]);
+                    }
+                }
+
+                return $arr;
+            });
+
+            return response()->json($result);
         } catch (\Throwable $e) {
             Log::error('getBookings error: ' . $e->getMessage());
             return response()->json([]);
@@ -101,55 +104,93 @@ class BookingController extends Controller
         $this->ensureSchemaReady();
 
         try {
+            $actor = auth()->user();
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user || !$actor) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            }
 
-            // If ID is provided, update existing
+            $isExisting = false;
             if ($request->has('id') && $request->input('id')) {
                 $booking = Booking::where('user_id', $user->id)->find($request->input('id'));
-                if (!$booking) return response()->json(['success' => false, 'error' => 'Booking not found'], 404);
+                if (!$booking) {
+                    return response()->json(['success' => false, 'error' => 'Booking not found'], 404);
+                }
+                $isExisting = true;
             } elseif ($request->has('quotation_id') && $request->input('quotation_id')) {
-                // Check if booking already exists for this quotation
                 $booking = Booking::where('user_id', $user->id)
                     ->where('quotation_id', $request->input('quotation_id'))
                     ->first();
                 if (!$booking) {
                     $booking = new Booking();
                     $booking->user_id = $user->id;
+                } else {
+                    $isExisting = true;
                 }
             } else {
                 $booking = new Booking();
                 $booking->user_id = $user->id;
             }
-            
-            $fields = [
-                'quotation_id', 'client_name', 'client_wa_number', 'client_address', 'event_date', 
-                'start_time', 'end_time', 'package_name', 'package_price', 'package_qty', 
-                'paid_amount', 'discount', 'addons', 'operational_costs', 'total_income', 
-                'total_operational_cost', 'net_profit', 'payment_date', 'payment_status', 
-                'production_status', 'result_link', 'team_members', 'notes', 'production_deadline',
-                'production_tracks',
-                // WA Booking Form Fields
-                'groom_name', 'bride_name', 'parents_name',
-                'akad_time', 'reception_time',
-                'event_address', 'maps_link',
-                'client_email', 'client_instagram',
-                'vendor_mua', 'vendor_henna', 'vendor_busana', 'vendor_hiburan',
-                'vendor_mc', 'vendor_dekorasi', 'vendor_wo',
-                'sort_foto', 'dp_amount', 'transport_cost', 'total_dp',
-                'source', 'lead_source', 'chat_id',
-                // Financial Breakdown Fields
-                'marketing_name',
-                'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
-                'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
-                'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
-                'sales_fee', 'crew_fee_details', 'package_features', 'extras_detail',
-            ];
+
+            // Divisi Produksi can only update production status/tracks/deadline/result_link
+            if ($actor->isProduction()) {
+                $fields = ['production_status', 'result_link', 'team_members', 'notes', 'production_deadline', 'production_tracks'];
+            } else {
+                $fields = [
+                    'quotation_id', 'lead_id', 'client_name', 'client_wa_number', 'client_address', 'event_date',
+                    'start_time', 'end_time', 'package_name', 'package_price', 'package_qty',
+                    'paid_amount', 'discount', 'addons', 'operational_costs', 'total_income',
+                    'total_operational_cost', 'net_profit', 'payment_date', 'payment_status',
+                    'production_status', 'result_link', 'team_members', 'notes', 'production_deadline',
+                    'production_tracks',
+                    'groom_name', 'bride_name', 'parents_name',
+                    'akad_time', 'reception_time',
+                    'event_address', 'maps_link',
+                    'client_email', 'client_instagram',
+                    'vendor_mua', 'vendor_henna', 'vendor_busana', 'vendor_hiburan',
+                    'vendor_mc', 'vendor_dekorasi', 'vendor_wo',
+                    'sort_foto', 'dp_amount', 'dp_required', 'transport_cost', 'total_dp',
+                    'source', 'lead_source', 'chat_id',
+                    'marketing_name',
+                    'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
+                    'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
+                    'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
+                    'sales_fee', 'crew_fee_details', 'package_features', 'extras_detail',
+                ];
+            }
+
+            // BUG-16: Server validation for production_tracks
+            if ($request->has('production_tracks') && is_array($request->input('production_tracks'))) {
+                $eventDateCheck = $request->input('event_date') ?: $booking->event_date;
+                foreach ($request->input('production_tracks') as $tIdx => $track) {
+                    $cat = trim((string) ($track['category'] ?? ($track['title'] ?? '')));
+                    $pic = trim((string) ($track['pic'] ?? ($track['pic_name'] ?? '')));
+                    $dl = trim((string) ($track['deadline'] ?? ''));
+                    if ($cat === '' || $pic === '' || $dl === '') {
+                        return response()->json([
+                            'success' => false,
+                            'error' => 'Kategori, PIC, dan Deadline wajib diisi untuk setiap task produksi.',
+                        ], 422);
+                    }
+                    if ($eventDateCheck) {
+                        try {
+                            if (Carbon::parse($dl)->lt(Carbon::parse($eventDateCheck))) {
+                                return response()->json([
+                                    'success' => false,
+                                    'error' => 'Deadline produksi tidak boleh sebelum tanggal acara.',
+                                ], 422);
+                            }
+                        } catch (\Throwable $e) {
+                            return response()->json(['success' => false, 'error' => 'Format tanggal deadline tidak valid.'], 422);
+                        }
+                    }
+                }
+            }
 
             $numericFields = [
-                'package_price', 'package_qty', 'paid_amount', 'discount', 
+                'package_price', 'package_qty', 'paid_amount', 'discount',
                 'total_income', 'total_operational_cost', 'net_profit',
-                'dp_amount', 'transport_cost', 'total_dp',
+                'dp_amount', 'dp_required', 'transport_cost', 'total_dp',
                 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
                 'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
                 'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
@@ -157,64 +198,73 @@ class BookingController extends Controller
             ];
 
             $dateOrTimeFields = [
-                'event_date', 'payment_date', 'start_time', 'end_time', 
-                'akad_time', 'reception_time', 'production_deadline'
+                'event_date', 'payment_date', 'start_time', 'end_time',
+                'akad_time', 'reception_time', 'production_deadline',
             ];
 
-            $existingColumns = [];
-            try {
-                $existingColumns = Schema::getColumnListing('bookings');
-            } catch (\Throwable $e) {
-                $existingColumns = [];
-            }
-            
+            $stripTagFields = [
+                'client_name', 'client_address', 'package_name', 'notes',
+                'groom_name', 'bride_name', 'parents_name', 'event_address',
+                'client_instagram', 'marketing_name', 'lead_source', 'source',
+            ];
+
+            $existingColumns = Schema::getColumnListing('bookings');
+
+            // Preserve payment table truth when updating an existing booking unless Finance/Owner explicitly adjusts initial paid_amount when no Payment rows exist
+            $hasPaymentRows = $isExisting && Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->exists();
+
             foreach ($fields as $field) {
-                if ($request->has($field)) {
-                    // Only assign if column actually exists in DB
-                    if (!empty($existingColumns) && !in_array($field, $existingColumns)) {
-                        continue;
-                    }
-
-                    $val = $request->input($field);
-                    if (in_array($field, $numericFields) && $val !== null) {
-                        if (is_numeric($val)) {
-                            $val = (float) $val;
-                        } elseif (is_string($val)) {
-                            $cleaned = preg_replace('/[^0-9.-]/', '', $val);
-                            $val = is_numeric($cleaned) ? (float) $cleaned : 0;
-                        } else {
-                            $val = 0;
-                        }
-                    }
-
-                    // Convert empty strings to null for date/time fields to prevent PostgreSQL syntax error
-                    if (in_array($field, $dateOrTimeFields)) {
-                        if (empty($val) || (is_string($val) && trim($val) === '')) {
-                            $val = null;
-                        }
-                    }
-
-                    if ($field === 'payment_status') {
-                        if (empty($val) || (is_string($val) && trim($val) === '')) {
-                            $val = 'DP 1';
-                        }
-                    }
-
-                    if ($field === 'production_status') {
-                        if (empty($val) || (is_string($val) && trim($val) === '')) {
-                            $val = 'Pre-Event';
-                        }
-                    }
-
-                    $booking->{$field} = $val;
+                if (!$request->has($field)) {
+                    continue;
                 }
+                if (!empty($existingColumns) && !in_array($field, $existingColumns)) {
+                    continue;
+                }
+                if ($hasPaymentRows && in_array($field, ['paid_amount', 'payment_status'], true)) {
+                    continue;
+                }
+                if ($actor->isAdminCs() && in_array($field, ['net_profit', 'total_operational_cost', 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album', 'cost_cetak_jumbo', 'cost_crew_cinema', 'cost_crew_liputan', 'cost_crew_konten', 'sales_fee'], true)) {
+                    continue;
+                }
+
+                $val = $request->input($field);
+                if (in_array($field, $numericFields, true) && $val !== null) {
+                    if (is_numeric($val)) {
+                        $val = (float) $val;
+                    } elseif (is_string($val)) {
+                        $cleaned = preg_replace('/[^0-9.-]/', '', $val);
+                        $val = is_numeric($cleaned) ? (float) $cleaned : 0;
+                    } else {
+                        $val = 0;
+                    }
+                } elseif (in_array($field, $dateOrTimeFields, true)) {
+                    if (empty($val) || (is_string($val) && trim($val) === '')) {
+                        $val = null;
+                    }
+                } elseif (in_array($field, $stripTagFields, true) && is_string($val)) {
+                    $val = strip_tags(trim($val));
+                }
+
+                if ($field === 'client_wa_number' && is_string($val)) {
+                    $normalized = StudioHelper::normalizePhone($val);
+                    $val = $normalized !== '' ? $normalized : '-';
+                }
+
+                if ($field === 'payment_status' && (empty($val) || (is_string($val) && trim($val) === ''))) {
+                    $val = 'DP 1';
+                }
+                if ($field === 'production_status' && (empty($val) || (is_string($val) && trim($val) === ''))) {
+                    $val = 'Pre-Event';
+                }
+
+                $booking->{$field} = $val;
             }
-            
+
             if (empty($booking->package_name)) {
                 $booking->package_name = 'Paket Studio Reguler';
             }
-            if (empty($booking->package_price) || $booking->package_price == 0) {
-                $matchedPkg = \App\Models\StudioPackage::where('name', $booking->package_name)->first();
+            if ((empty($booking->package_price) || $booking->package_price == 0)) {
+                $matchedPkg = StudioPackage::where('user_id', $user->id)->where('name', $booking->package_name)->first();
                 if ($matchedPkg && $matchedPkg->price > 0) {
                     $booking->package_price = (float) $matchedPkg->price;
                 }
@@ -225,8 +275,6 @@ class BookingController extends Controller
             if (empty($booking->source)) {
                 $booking->source = $booking->lead_source;
             }
-
-            // Ensure not-null required columns in Postgres
             if (empty($booking->client_name)) {
                 $booking->client_name = 'Klien Baru';
             }
@@ -234,13 +282,52 @@ class BookingController extends Controller
                 $booking->client_wa_number = '-';
             }
             if (empty($booking->payment_status)) {
-                $booking->payment_status = 'DP 1';
+                $booking->payment_status = ((float) ($booking->paid_amount ?? 0) > 0) ? 'DP 1' : 'Menunggu DP';
             }
             if (empty($booking->production_status)) {
                 $booking->production_status = 'Pre-Event';
             }
 
+            // Recalculate consistent profit
+            $profitCalc = StudioHelper::calculateBookingProfit($booking);
+            $booking->total_income = $profitCalc['gross'];
+            $booking->total_operational_cost = $profitCalc['total_cost'];
+            $booking->net_profit = $profitCalc['net_profit'];
+
             $booking->save();
+
+            // BUG-01: Create initial Payment row if manual booking created with paid_amount > 0 and no Payment rows yet
+            if (!$hasPaymentRows && (float) $booking->paid_amount > 0 && !Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->exists()) {
+                Payment::create([
+                    'user_id' => $user->id,
+                    'booking_id' => $booking->id,
+                    'amount' => (float) $booking->paid_amount,
+                    'payment_date' => $booking->payment_date ?: Carbon::now('Asia/Jakarta')->toDateString(),
+                    'method' => 'Transfer Bank',
+                    'note' => $booking->payment_status === 'Lunas' ? 'Pembayaran Lunas Awal' : 'Pembayaran DP Awal',
+                    'recorded_by' => $actor->name,
+                ]);
+                $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
+            }
+
+            // BUG-09: Sync or link Lead -> Booked
+            StudioHelper::syncLeadForBooking($user->id, $booking);
+
+            $activityType = $isExisting ? 'booking_updated' : 'booking_created';
+            if ($request->has('production_tracks') && $isExisting) {
+                $activityType = 'production_updated';
+            }
+            StudioHelper::logActivity(
+                $user->id,
+                $activityType,
+                $isExisting ? "Booking Diperbarui: {$booking->client_name}" : "Booking Baru: {$booking->client_name}",
+                ($isExisting ? 'Memperbarui' : 'Menambahkan') . " booking {$booking->client_name} ({$booking->package_name})",
+                'fa-regular fa-calendar-check',
+                $isExisting ? 'blue' : 'purple',
+                'Booking',
+                (string) $booking->id,
+                $actor->name
+            );
 
             return response()->json(['success' => true, 'booking' => $booking]);
         } catch (\Throwable $e) {
@@ -249,15 +336,99 @@ class BookingController extends Controller
         }
     }
 
+    /**
+     * BUG-04: Verify DP transfer for public/WA booking (Owner & Finance only)
+     */
+    public function verifyDp(Request $request, $id)
+    {
+        $actor = auth()->user();
+        $user = $this->getUser();
+        if (!$user || !$actor || (!$actor->isOwner() && !$actor->isFinance())) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat memverifikasi DP.'], 403);
+        }
+
+        $booking = Booking::where('user_id', $user->id)->find($id);
+        if (!$booking) {
+            return response()->json(['success' => false, 'error' => 'Booking tidak ditemukan.'], 404);
+        }
+
+        $amount = (float) ($request->input('amount') ?: ($booking->dp_required ?: $booking->dp_amount));
+        if ($amount <= 0) {
+            $dpPct = (float) ($user->dp_percentage ?? 20);
+            $amount = round(((float) $booking->package_price) * ($dpPct / 100));
+        }
+
+        if ($amount <= 0) {
+            return response()->json(['success' => false, 'error' => 'Nominal DP yang diverifikasi harus lebih dari Rp 0.'], 422);
+        }
+
+        $method = strip_tags((string) $request->input('method', 'Transfer Bank'));
+
+        DB::transaction(function () use ($user, $actor, $booking, $amount, $method) {
+            Payment::create([
+                'user_id' => $user->id,
+                'booking_id' => $booking->id,
+                'amount' => $amount,
+                'payment_date' => Carbon::now('Asia/Jakarta')->toDateString(),
+                'method' => $method,
+                'note' => 'Verifikasi DP Transfer Klien',
+                'recorded_by' => $actor->name,
+            ]);
+            StudioHelper::syncPaymentsForBooking($user->id, $booking->id);
+        });
+
+        $booking = $booking->fresh();
+        StudioHelper::logActivity(
+            $user->id,
+            'payment_verified',
+            "Verifikasi DP: {$booking->client_name}",
+            "DP Rp " . number_format($amount, 0, ',', '.') . " untuk {$booking->client_name} diverifikasi oleh {$actor->name}",
+            'fa-solid fa-circle-check',
+            'green',
+            'Booking',
+            (string) $booking->id,
+            $actor->name
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pembayaran DP berhasil diverifikasi.',
+            'booking' => $booking,
+        ]);
+    }
+
     public function deleteBooking($id)
     {
         $this->ensureSchemaReady();
 
         try {
             $user = $this->getUser();
-            if (!$user) return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            if (!$user) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+            }
 
-            Booking::where('user_id', $user->id)->where('id', $id)->delete();
+            $booking = Booking::where('user_id', $user->id)->where('id', $id)->first();
+            if (!$booking) {
+                return response()->json(['success' => false, 'error' => 'Not found'], 404);
+            }
+
+            $clientName = $booking->client_name ?: '-';
+            Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->delete();
+            $booking->delete();
+
+            StudioHelper::markActivitySubjectDeleted($user->id, 'Booking', (string) $id);
+            StudioHelper::logActivity(
+                $user->id,
+                'booking_deleted',
+                "Booking Dihapus: {$clientName}",
+                "Menghapus booking #{$id} ({$clientName})",
+                'fa-regular fa-trash-can',
+                'red',
+                'Booking',
+                (string) $id,
+                auth()->user()?->name
+            );
+
             return response()->json(['success' => true]);
         } catch (\Throwable $e) {
             Log::error('deleteBooking error: ' . $e->getMessage());

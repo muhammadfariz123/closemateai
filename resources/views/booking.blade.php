@@ -378,7 +378,7 @@
         <div class="panel" id="calendar_panel">
             <div class="calendar-header">
                 <button class="btn-nav" onclick="changeCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
-                <div class="calendar-title" id="calendar_month_title">Oktober 2026</div>
+                <div class="calendar-title" id="calendar_month_title">Memuat...</div>
                 <button class="btn-nav" onclick="changeCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
             
@@ -431,9 +431,10 @@
             </div>
 
             <div style="display: flex; gap: 12px; margin-bottom: 24px;">
-                <button class="btn" style="border-radius: 20px; font-weight: 600; padding: 8px 16px; background: white; border: 1px solid var(--border-color); color: var(--text-dark);"><i class="fa-regular fa-calendar-check"></i> Ringkasan & Tagihan</button>
-                <button class="btn btn-secondary" style="border-radius: 20px; font-weight: 600; padding: 8px 16px; background: transparent;"><i class="fa-solid fa-file-lines"></i> Event Workspace</button>
+                <button type="button" id="ws_btn_ringkasan" class="btn" onclick="switchWorkspaceTab('ringkasan')" style="border-radius: 20px; font-weight: 600; padding: 8px 16px; background: white; border: 1px solid var(--border-color); color: var(--text-dark);"><i class="fa-regular fa-calendar-check"></i> Ringkasan &amp; Tagihan</button>
+                <button type="button" id="ws_btn_workspace" class="btn btn-secondary" onclick="switchWorkspaceTab('workspace')" style="border-radius: 20px; font-weight: 600; padding: 8px 16px; background: transparent;"><i class="fa-solid fa-file-lines"></i> Event Workspace</button>
             </div>
+            <div id="ws_section_ringkasan">
             
             <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 24px;">
                 <div style="background: white; border-radius: 12px; padding: 16px; border: 1px solid var(--border-color); box-shadow: 0 4px 10px rgba(0,0,0,0.02);">
@@ -544,6 +545,11 @@
                     </div>
                 </div>
             </div>
+            </div>
+            <div id="ws_section_workspace" style="display: none; background: white; border-radius: 12px; border: 1px solid var(--border-color); padding: 24px; margin-bottom: 24px;">
+                <h3 style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700;">Rundown, Tim &amp; Kebutuhan Acara</h3>
+                <div id="ws_workspace_details" style="font-size: 13px; line-height: 1.7; color: var(--text-color);"></div>
+            </div>
         </div>
     </div>
 
@@ -562,7 +568,11 @@
                 <p style="margin-bottom: 16px; line-height: 1.5;">Salin link langganan di bawah ini, lalu tambahkan di Google Calendar melalui menu <strong>Other calendars &rarr; From URL</strong>. Semua booking akan muncul otomatis dan ikut ter-update saat kamu mengubah data.</p>
                 
                 <div style="display: flex; gap: 8px; margin-bottom: 16px;">
-                    <input type="text" class="form-control" id="gcal_sync_link" readonly value="{{ url('/api/public/calendar/47f4e8be-387f-4497-b2bc-57d81fe5f331.ics') }}" style="flex: 1; background: #f9f9f9; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
+                    @php
+                        $calToken = ($sharedOwner?->public_calendar_token ?: $sharedOwner?->public_booking_token) ?: 'studio';
+                        $calHttpsUrl = preg_replace('/^http:\/\//i', 'https://', url('/api/public/calendar/' . $calToken . '.ics'));
+                    @endphp
+                    <input type="text" class="form-control" id="gcal_sync_link" readonly value="{{ $calHttpsUrl }}" style="flex: 1; background: #f9f9f9; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
                     <button class="btn btn-secondary" onclick="copyGcalSyncLink()" style="padding: 8px 16px; border-radius: 8px; background: white; border: 1px solid var(--border-color); cursor: pointer;"><i class="fa-regular fa-copy"></i></button>
                 </div>
                 
@@ -742,6 +752,7 @@
                 const bookings = globalBookings;
                 const b = bookings.find(x => x.id === (typeof id === 'number' ? id : parseInt(id)) || x.id == id);
                 if (b) {
+                    if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = b.lead_id || '';
                     document.getElementById('b_client_name').value = b.client_name || '';
                     document.getElementById('b_client_wa').value = b.client_wa_number || '';
                     document.getElementById('b_client_address').value = b.client_address || '';
@@ -874,6 +885,7 @@
             } else {
                 document.getElementById('booking_modal_title').innerText = 'Tambah Booking';
                 // Reset form
+                if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = '';
                 document.getElementById('b_client_name').value = '';
                 document.getElementById('b_client_wa').value = '';
                 document.getElementById('b_client_address').value = '';
@@ -1190,6 +1202,7 @@
 
             const payload = {
                 client_name: document.getElementById('b_client_name').value,
+                lead_id: document.getElementById('b_lead_id')?.value || null,
                 client_wa_number: document.getElementById('b_client_wa').value,
                 client_address: document.getElementById('b_client_address').value,
                 lead_source: document.getElementById('b_lead_source')?.value || 'Chat WhatsApp',
@@ -1755,7 +1768,7 @@
                         borderCol = dynamicPrimary;
                     }
                     
-                    eventsHtml += `<div class="event-pill" onclick="openBookingModal('${evt.id}')" style="cursor: pointer; margin-top: 4px; padding: 4px 8px; border-radius: 4px; background: ${bgCol}; color: ${textCol}; border: 1px solid ${borderCol}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${evt.client_name || 'No Name'}</div>`;
+                    eventsHtml += `<div class="event-pill" onclick="openBookingModal('${evt.id}')" style="cursor: pointer; margin-top: 4px; padding: 4px 8px; border-radius: 4px; background: ${bgCol}; color: ${textCol}; border: 1px solid ${borderCol}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escapeHtml(evt.client_name || 'No Name')}</div>`;
                 });
                 
                 html += `
@@ -1787,40 +1800,48 @@
                 return;
             }
             
+            const canVerifyDp = {{ in_array(auth()->user()?->getNormalizedRole(), ['owner', 'finance'], true) ? 'true' : 'false' }};
             let html = '';
             bookings.forEach(b => {
                 let badgeClass = 'badge-dp1';
                 if (b.payment_status === 'DP 2' || b.payment_status === 'Termin 2') badgeClass = 'badge-dp2';
                 if (b.payment_status === 'Lunas') badgeClass = 'badge-lunas';
+                if (b.payment_status === 'Menunggu DP') badgeClass = 'badge-dp1';
                 
-                const ownerName = '{{ auth()->check() ? auth()->user()->name : 'Penapict' }}';
-                let handlersHtml = `<span class="handler-badge">${ownerName}</span>`;
+                const ownerName = @json(auth()->check() ? auth()->user()->name : 'PENAPICT');
+                let handlersHtml = `<span class="handler-badge">${window.escapeHtml(ownerName)}</span>`;
                 
                 let resultLinkHtml = '-';
                 if (b.result_link) {
-                    resultLinkHtml = `<div style="display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-link" style="color: var(--text-muted);"></i><a href="${b.result_link}" target="_blank" style="color: var(--text-color); text-decoration: none; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;">${b.result_link}</a><i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; color: var(--text-muted);"></i></div>`;
+                    const safeUrl = window.escapeHtml(b.result_link);
+                    resultLinkHtml = `<div style="display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-link" style="color: var(--text-muted);"></i><a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--text-color); text-decoration: none; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px;">${safeUrl}</a><i class="fa-solid fa-arrow-up-right-from-square" style="font-size: 10px; color: var(--text-muted);"></i></div>`;
                 }
+
+                const verifyDpBtn = (canVerifyDp && b.payment_status === 'Menunggu DP')
+                    ? `<button type="button" class="btn" style="padding:3px 8px;font-size:11px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;border-radius:6px;margin-right:4px;" onclick="verifyBookingDp(${b.id}, ${Number(b.dp_required || b.dp_amount || 0)})" title="Verifikasi bukti transfer DP">Verifikasi DP</button>`
+                    : '';
 
                 html += `
                 <tr>
                     <td>
-                        <div style="font-weight: 600;">${b.client_name || '-'}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">${b.client_wa_number || ''}</div>
-                        ${b.client_address ? `<div style="font-size: 11px; color: var(--text-muted);">${b.client_address}</div>` : ''}
+                        <div style="font-weight: 600;">${window.escapeHtml(b.client_name || '-')}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">${window.escapeHtml(b.client_wa_number || '')}</div>
+                        ${b.client_address ? `<div style="font-size: 11px; color: var(--text-muted);">${window.escapeHtml(b.client_address)}</div>` : ''}
                     </td>
                     <td>${handlersHtml || '-'}</td>
-                    <td>${b.event_date ? b.event_date.substring(0, 10) : '-'}</td>
+                    <td>${window.escapeHtml(b.event_date ? b.event_date.substring(0, 10) : '-')}</td>
                     <td>
-                        <div style="font-weight: 500;">${b.package_name || '-'}</div>
+                        <div style="font-weight: 500;">${window.escapeHtml(b.package_name || '-')}</div>
                         <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Rp ${new Intl.NumberFormat('id-ID').format(b.package_price || 0)} &middot; dibayar</div>
                         <div style="font-size: 11px; color: var(--text-muted);">Rp ${new Intl.NumberFormat('id-ID').format(b.paid_amount || 0)}</div>
                     </td>
-                    <td><span class="badge-status ${badgeClass}">${b.payment_status || 'DP 1'}</span></td>
-                    <td><span class="badge-status badge-production">${b.production_status || 'Pre-Event'}</span></td>
+                    <td><span class="badge-status ${badgeClass}">${window.escapeHtml(b.payment_status || 'Menunggu DP')}</span></td>
+                    <td><span class="badge-status badge-production">${window.escapeHtml(b.production_status || 'Pre-Event')}</span></td>
                     <td>${resultLinkHtml}</td>
                     <td>
                         <div class="action-icons">
-                            <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${b.uuid}')" style="cursor: pointer; color: #f59e0b;"></i>
+                            ${verifyDpBtn}
+                            <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${window.escapeHtml(b.public_review_token || b.uuid)}')" style="cursor: pointer; color: #f59e0b;"></i>
                             <i class="fa-regular fa-folder" title="Buka event workspace" onclick="openWorkspace('${b.id}')"></i>
                             <i class="fa-regular fa-calendar-check" title="Tambah ke google calender" onclick="addToGoogleCalendar('${b.id}')"></i>
                             <i class="fa-solid fa-pen" onclick="openBookingModal('${b.id}')"></i>
@@ -1833,8 +1854,107 @@
             tbody.innerHTML = html;
         }
 
-        function deleteBooking(id) {
-            if(confirm('Yakin ingin menghapus booking ini?')) {
+        let _leadSearchTimer = null;
+        window.searchLeadsDropdown = function(query) {
+            clearTimeout(_leadSearchTimer);
+            const dd = document.getElementById('b_lead_dropdown');
+            if (!dd) return;
+            _leadSearchTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch('/api/leads/search?q=' + encodeURIComponent(query || ''));
+                    if (!res.ok) return;
+                    const leads = await res.json();
+                    if (!Array.isArray(leads) || leads.length === 0) {
+                        dd.style.display = 'none';
+                        return;
+                    }
+                    dd.innerHTML = leads.map(l => `
+                        <div style="padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-size: 12px;"
+                             onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='#fff'"
+                             data-id="${l.id}"
+                             data-name="${window.escapeHtml(l.client_name || '')}"
+                             data-wa="${window.escapeHtml(l.client_wa_number || '')}"
+                             data-date="${window.escapeHtml(l.event_date || '')}"
+                             data-loc="${window.escapeHtml(l.location || '')}"
+                             data-pkg="${window.escapeHtml(l.package || '')}"
+                             onclick="selectLeadOption(this)">
+                            <div style="font-weight: 600; color: #181c32;">${window.escapeHtml(l.client_name || l.client_wa_number || 'Lead')}</div>
+                            <div style="font-size: 11px; color: #64748b;">${window.escapeHtml(l.client_wa_number || '-')} &bull; ${window.escapeHtml(l.status || 'New')}</div>
+                        </div>
+                    `).join('');
+                    dd.style.display = 'block';
+                } catch (e) {}
+            }, 200);
+        };
+
+        window.selectLeadOption = function(el) {
+            if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = el.dataset.id || '';
+            if (document.getElementById('b_client_name')) document.getElementById('b_client_name').value = el.dataset.name || '';
+            if (document.getElementById('b_client_wa')) document.getElementById('b_client_wa').value = el.dataset.wa || '';
+            if (el.dataset.date && document.getElementById('b_event_date')) document.getElementById('b_event_date').value = el.dataset.date.substring(0, 10);
+            if (el.dataset.loc && document.getElementById('b_client_address')) document.getElementById('b_client_address').value = el.dataset.loc;
+            if (el.dataset.pkg && document.getElementById('b_package_name')) document.getElementById('b_package_name').value = el.dataset.pkg;
+            const dd = document.getElementById('b_lead_dropdown');
+            if (dd) dd.style.display = 'none';
+            toggleHandlerBadge();
+        };
+
+        document.addEventListener('click', (e) => {
+            const dd = document.getElementById('b_lead_dropdown');
+            const inp = document.getElementById('b_client_name');
+            if (dd && inp && !dd.contains(e.target) && e.target !== inp) {
+                dd.style.display = 'none';
+            }
+        });
+
+        window.verifyBookingDp = async function(bookingId, dpAmount) {
+            const ok = await window.confirmModal({
+                title: 'Verifikasi Transfer DP',
+                message: `Apakah bukti transfer DP sebesar Rp ${new Intl.NumberFormat('id-ID').format(dpAmount)} sudah diterima di rekening studio?\n\nSetelah diverifikasi, status akan berubah menjadi DP 1 dan tercatat di Laporan Keuangan.`,
+                confirmText: 'Verifikasi DP'
+            });
+            if (!ok) return;
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const res = await fetch(`/api/bookings/${bookingId}/verify-dp`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ amount: dpAmount })
+            });
+            const json = await res.json();
+            if (res.ok && json.success) {
+                showToast('Pembayaran DP berhasil diverifikasi!', 'success');
+                loadBookings();
+            } else {
+                await window.confirmModal({ title: 'Gagal Verifikasi DP', message: json.error || 'Terjadi kesalahan', confirmText: 'Tutup', cancelText: 'OK' });
+            }
+        };
+
+        window.switchWorkspaceTab = function(tab) {
+            const ring = document.getElementById('ws_section_ringkasan');
+            const ws = document.getElementById('ws_section_workspace');
+            const b1 = document.getElementById('ws_btn_ringkasan');
+            const b2 = document.getElementById('ws_btn_workspace');
+            if (tab === 'workspace') {
+                if (ring) ring.style.display = 'none';
+                if (ws) ws.style.display = 'block';
+                if (b2) { b2.style.background = 'white'; b2.style.border = '1px solid var(--border-color)'; }
+                if (b1) { b1.style.background = 'transparent'; }
+            } else {
+                if (ring) ring.style.display = 'block';
+                if (ws) ws.style.display = 'none';
+                if (b1) { b1.style.background = 'white'; b1.style.border = '1px solid var(--border-color)'; }
+                if (b2) { b2.style.background = 'transparent'; }
+            }
+        };
+
+        async function deleteBooking(id) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Booking',
+                message: 'Yakin ingin menghapus booking ini?',
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if(ok) {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
                 fetch('/api/bookings/' + id, {
                     method: 'DELETE',
@@ -1895,21 +2015,39 @@
                 });
             }
             
-            const estimasiProfit = nilaiPaket - totalBiayaAcara;
+            const recordedExp = parseFloat(b.recorded_expenses_total) || 0;
+            const pkgHpp = parseFloat(b.package_hpp) || 0;
+            const totalCostDisplay = parseFloat(b.total_operational_cost) || (totalBiayaAcara + pkgHpp + recordedExp);
+            const estimasiProfit = (b.net_profit !== undefined && b.net_profit !== null) ? parseFloat(b.net_profit) : (nilaiPaket - totalCostDisplay);
             const margin = nilaiPaket > 0 ? ((estimasiProfit / nilaiPaket) * 100).toFixed(1) : 0;
             
             document.getElementById('ws_nilai_paket').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(nilaiPaket)}`;
             document.getElementById('ws_sudah_dibayar').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(paidAmount)}`;
-            document.getElementById('ws_sisa_tagihan').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(sisaTagihan)}`;
-            document.getElementById('ws_total_hpp').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(totalHpp)}`;
-            document.getElementById('ws_total_biaya').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(totalBiayaAcara)}`;
+            document.getElementById('ws_sisa_tagihan').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(Math.max(0, sisaTagihan))}`;
+            document.getElementById('ws_total_hpp').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(totalHpp + pkgHpp)}`;
+            document.getElementById('ws_total_biaya').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(totalCostDisplay)}`;
             
             document.getElementById('ws_estimasi_profit').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(estimasiProfit)}`;
             document.getElementById('ws_margin').innerText = `${margin}%`;
             document.getElementById('ws_breakdown_paket').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(nilaiPaket)}`;
-            document.getElementById('ws_breakdown_operasional').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(totalBiayaAcara - totalHpp)}`;
-            document.getElementById('ws_breakdown_hpp').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(totalHpp)}`;
-            document.getElementById('ws_breakdown_pengeluaran').innerText = `- Rp 0`;
+            document.getElementById('ws_breakdown_operasional').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(Math.max(0, totalBiayaAcara - totalHpp))}`;
+            document.getElementById('ws_breakdown_hpp').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(totalHpp + pkgHpp)}`;
+            document.getElementById('ws_breakdown_pengeluaran').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(recordedExp)}`;
+
+            const wsDetailsEl = document.getElementById('ws_workspace_details');
+            if (wsDetailsEl) {
+                wsDetailsEl.innerHTML = `
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
+                        <div><strong>Waktu Akad / Mulai:</strong> ${window.escapeHtml(b.akad_time || b.start_time || '-')}</div>
+                        <div><strong>Waktu Resepsi:</strong> ${window.escapeHtml(b.reception_time || '-')}</div>
+                        <div><strong>Lokasi Acara:</strong> ${window.escapeHtml(b.event_address || b.client_address || '-')}</div>
+                        <div><strong>Vendor MUA / Dekor / WO:</strong> ${window.escapeHtml([b.vendor_mua, b.vendor_dekorasi, b.vendor_wo].filter(Boolean).join(', ') || '-')}</div>
+                        <div><strong>Sortir Foto:</strong> ${window.escapeHtml(b.sort_foto || '-')}</div>
+                        <div><strong>Catatan Khusus:</strong> ${window.escapeHtml(b.notes || b.special_request || '-')}</div>
+                    </div>
+                `;
+            }
+            window.switchWorkspaceTab('ringkasan');
             
             const badgeColorMap = {
                 'DP 1': 'background: rgba(255, 199, 0, 0.1); color: #b38b00; border: 1px solid #ffc700;',

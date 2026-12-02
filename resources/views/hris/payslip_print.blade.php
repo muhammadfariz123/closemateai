@@ -136,7 +136,8 @@
         </div>
         <div class="doc-badge">
             <div class="badge-title">SLIP GAJI</div>
-            <div class="badge-period">Periode: {{ date('F Y', strtotime($payroll->period_month . '-01')) }}</div>
+            <div style="font-size: 11px; font-weight: 700; color: #64748b; margin-top: 2px;">{{ $slipNumber ?? ('SLIP/' . str_replace('-', '/', $payroll->period_month) . '/' . ($payroll->employee->employee_code ?? 'EMP')) }}</div>
+            <div class="badge-period">Periode: {{ $periodLabel ?? \Carbon\Carbon::createFromFormat('Y-m', $payroll->period_month)->locale('id')->translatedFormat('F Y') }}</div>
         </div>
     </div>
 
@@ -227,7 +228,12 @@
     <div class="net-pay-box">
         <div>
             <div class="net-label">TOTAL GAJI BERSIH (TAKE HOME PAY)</div>
-            <div style="font-size: 11px; opacity: 0.8; margin-top: 3px;">Status: {{ strtoupper($payroll->status) }}</div>
+            <div style="font-size: 11px; opacity: 0.85; margin-top: 3px;">
+                Status: {{ $payroll->status === 'paid' ? 'DITERBITKAN' : 'DRAF' }}
+                @if($payroll->status === 'paid')
+                    &bull; Slip gaji telah diverifikasi &amp; diterbitkan resmi
+                @endif
+            </div>
         </div>
         <div class="net-val">Rp {{ number_format($payroll->net_salary, 0, ',', '.') }}</div>
     </div>

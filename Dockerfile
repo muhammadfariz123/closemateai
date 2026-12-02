@@ -19,8 +19,11 @@ RUN apt-get update && apt-get install -y \
 # Install PHP extensions
 RUN docker-php-ext-install pdo_mysql pdo_pgsql pgsql mbstring exif pcntl bcmath gd pdo_sqlite zip
 
-# Enable Apache mod_rewrite
-RUN a2enmod rewrite
+# Enable Apache mod_rewrite & headers, and hide PHP/Apache versions (SEC-03)
+RUN a2enmod rewrite headers \
+    && printf "ServerTokens Prod\nServerSignature Off\n" > /etc/apache2/conf-available/security-hardening.conf \
+    && a2enconf security-hardening \
+    && printf "expose_php = Off\n" > /usr/local/etc/php/conf.d/security.ini
 
 # Update Apache DocumentRoot to public folder
 ENV APACHE_DOCUMENT_ROOT /var/www/html/public

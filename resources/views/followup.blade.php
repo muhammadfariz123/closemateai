@@ -412,7 +412,7 @@
                 </div>
                 
                 <div class="action-row">
-                    <button class="btn btn-secondary" onclick="processManual(1)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
+                    <button class="btn btn-secondary" onclick="processManual(1, this)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
                     <span class="action-text">{{ $fu1_contacts->count() }} siap dikirimi</span>
                 </div>
             </div>
@@ -474,7 +474,7 @@
                 </div>
                 
                 <div class="action-row">
-                    <button class="btn btn-secondary" onclick="processManual(2)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
+                    <button class="btn btn-secondary" onclick="processManual(2, this)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
                     <span class="action-text">{{ $fu2_contacts->count() }} siap dikirimi</span>
                 </div>
             </div>
@@ -536,7 +536,7 @@
                 </div>
                 
                 <div class="action-row">
-                    <button class="btn btn-secondary" onclick="processManual(3)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
+                    <button class="btn btn-secondary" onclick="processManual(3, this)"><i class="fa-regular fa-paper-plane"></i> Proses</button>
                     <span class="action-text">{{ $fu3_contacts->count() }} siap dikirimi</span>
                 </div>
             </div>
@@ -777,50 +777,86 @@
             })
             .catch(err => {
                 console.error(err);
-                alert("Gagal menyimpan pengaturan.");
+                showToast("Gagal menyimpan pengaturan.", true);
             });
         }
 
-        function processManual(level) {
+        async function processManual(level, btnEl) {
             const templateInput = document.getElementById(`fu_${level}_template`);
             const currentTemplate = templateInput ? templateInput.value : '';
-
-            // Update templateState
             templateState[level] = currentTemplate;
 
-            const targetBtn = event?.currentTarget || event?.target;
+            const targetBtn = btnEl || (typeof event !== 'undefined' ? (event?.currentTarget || event?.target) : null);
             let originalHtml = '';
             if (targetBtn) {
                 originalHtml = targetBtn.innerHTML;
                 targetBtn.disabled = true;
-                targetBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Memproses...`;
+                targetBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Memuat pratinjau...`;
             }
 
-            fetch(`/api/followup/process/${level}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                },
-                body: JSON.stringify({
-                    template: currentTemplate
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
+            const restoreBtn = () => {
                 if (targetBtn) {
                     targetBtn.disabled = false;
                     targetBtn.innerHTML = originalHtml;
                 }
+            };
+
+            try {
+                const prevRes = await fetch(`/api/followup/preview/${level}`, {
+                    headers: { 'Accept': 'application/json' }
+                });
+                const prevData = await prevRes.json().catch(() => ({}));
+                restoreBtn();
+
+                if (!prevRes.ok || !prevData.success) {
+                    showToast(prevData.message || 'Gagal memuat daftar target follow-up.', true);
+                    return;
+                }
+
+                const count = Number(prevData.count || 0);
+                if (count === 0) {
+                    showToast('Tidak ada kontak target yang memenuhi syarat pada tahap ini (lead yang sudah Booked otomatis dilewati).', true);
+                    return;
+                }
+
+                const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
+                const samples = Array.isArray(prevData.recipients) ? prevData.recipients.slice(0, 5) : [];
+                const sampleNames = samples.map(r => `${esc(r.name)} (${esc(r.wa_number)})`).join(', ');
+                const extraNote = count > samples.length ? ` dan ${count - samples.length} lainnya` : '';
+                const firstMsg = prevData.sample_message || currentTemplate;
+
+                const confirmed = await window.confirmModal({
+                    title: `Kirim Follow-Up Tahap ${level} ke ${count} Kontak?`,
+                    message: `Target (${count} kontak): ${sampleNames}${extraNote}.\n\nContoh isi pesan:\n"${firstMsg.substring(0, 260)}${firstMsg.length > 260 ? '...' : ''}"`,
+                    confirmText: `Ya, Kirim ke ${count} Kontak`,
+                    cancelText: 'Batal'
+                });
+
+                if (!confirmed) return;
+
+                if (targetBtn) {
+                    targetBtn.disabled = true;
+                    targetBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Mengirim...`;
+                }
+
+                const res = await fetch(`/api/followup/process/${level}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                    },
+                    body: JSON.stringify({ template: currentTemplate })
+                });
+                const data = await res.json().catch(() => ({}));
+                restoreBtn();
+
                 if (data.success) {
                     showToast(data.message);
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 1000);
+                    setTimeout(() => { window.location.reload(); }, 1000);
                 } else {
                     if (data.wa_connected === false) {
                         showToast(data.message, true);
-                        // Update status pill to disconnected
                         const pill = document.querySelector('.status-pill');
                         if (pill) {
                             pill.style.backgroundColor = '#f1f1f4';
@@ -829,18 +865,14 @@
                             pill.innerHTML = `<div class="status-dot" style="background-color: var(--text-muted);"></div>WhatsApp Disconnected`;
                         }
                     } else {
-                        showToast(data.message, true);
+                        showToast(data.message || 'Gagal memproses follow-up.', true);
                     }
                 }
-            })
-            .catch(err => {
+            } catch (err) {
                 console.error(err);
-                if (targetBtn) {
-                    targetBtn.disabled = false;
-                    targetBtn.innerHTML = originalHtml;
-                }
-                alert("Gagal memproses follow-up.");
-            });
+                restoreBtn();
+                showToast("Gagal memproses follow-up.", true);
+            }
         }
     </script>
     <script src="/js/responsive.js"></script>

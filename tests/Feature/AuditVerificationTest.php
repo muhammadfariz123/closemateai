@@ -1,0 +1,403 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Booking;
+use App\Models\FinancialExpense;
+use App\Models\HrisEmployee;
+use App\Models\HrisPayroll;
+use App\Models\Invoice;
+use App\Models\Payment;
+use App\Models\ProductionBalance;
+use App\Models\Quotation;
+use App\Models\StudioPackage;
+use App\Models\TeamMember;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+class AuditVerificationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function createOwner(): User
+    {
+        return User::ensurePenapictOwner();
+    }
+
+    public function test_bug01_bug02_bug08_bug10_single_source_payment_and_no_duplicate_invoice_on_update(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-01 Step 1: Create Booking Rp 10jt with DP Rp 3jt
+        $resBooking = $this->postJson('/api/bookings', [
+            'client_name' => 'TES Danu',
+            'event_date' => '2026-12-20',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 10000000,
+            'paid_amount' => 3000000,
+            'payment_status' => 'DP',
+            'lead_source' => 'Instagram',
+        ]);
+        $resBooking->assertOk()->assertJson(['success' => true]);
+        $bookingId = $resBooking->json('booking.id');
+        $booking = Booking::findOrFail($bookingId);
+        $this->assertEquals(3000000, (float) $booking->paid_amount);
+        $this->assertEquals(1, Payment::where('booking_id', $bookingId)->count());
+
+        // Step 2: Save Invoice from Booking (uses month-based sequential INV-202612-001)
+        $resInv = $this->postJson('/api/invoices', [
+            'booking_id' => $bookingId,
+            'invoice_date' => '2026-12-05',
+            'client_name' => 'TES Danu',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 10000000,
+            'dp1_amount' => 3000000,
+            'status' => 'DP 1',
+        ]);
+        $resInv->assertOk()->assertJson(['success' => true]);
+        $invoiceId = $resInv->json('id');
+        $invoiceNo = $resInv->json('invoice_number');
+        $this->assertStringStartsWith('INV-202612-', $invoiceNo);
+
+        // Step 3: Settle remaining balance via Finance -> Booking becomes Lunas Rp 10jt
+        $settleRes = $this->postJson("/api/finance/operations/settle-payment/{$bookingId}");
+        $settleRes->assertOk()->assertJson(['success' => true]);
+        $booking->refresh();
+        $this->assertEquals(10000000, (float) $booking->paid_amount);
+        $this->assertEquals('Lunas', $booking->payment_status);
+
+        // Step 4: Edit invoice client name via PUT /api/invoices/{id} with stale dp1_amount=3jt
+        $updateRes = $this->putJson("/api/invoices/{$invoiceId}", [
+            'booking_id' => $bookingId,
+            'invoice_date' => '2026-12-05',
+            'client_name' => 'TES Danu Revised',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 10000000,
+            'dp1_amount' => 3000000,
+            'status' => 'DP 1',
+        ]);
+        $updateRes->assertOk()->assertJson(['success' => true]);
+
+        // Assert NO duplicate invoice created and booking stays Lunas Rp 10jt
+        $this->assertEquals(1, Invoice::where('user_id', $owner->id)->count());
+        $booking->refresh();
+        $this->assertEquals(10000000, (float) $booking->paid_amount);
+        $this->assertEquals('Lunas', $booking->payment_status);
+
+        // Public invoice via token reflects updated client name
+        $inv = Invoice::findOrFail($invoiceId);
+        $pubInv = $this->get('/inv/' . $inv->public_token);
+        $pubInv->assertOk()->assertSee('TES Danu Revised');
+    }
+
+    public function test_bug05_bug14_quotation_draft_404_approve_lock_and_convert_to_booking(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // Create Draft quotation
+        $draftRes = $this->postJson('/api/quotations', [
+            'client' => 'Calon Pengantin',
+            'phone' => '08123456789',
+            'event_date' => '2026-12-28',
+            'status' => 'Draft',
+            'grandTotal' => 8000000,
+            'items' => [['name' => 'Prewedding', 'price' => 8000000]],
+        ]);
+        $draftRes->assertOk()->assertJson(['client' => 'Calon Pengantin', 'status' => 'Draft']);
+        $qId = $draftRes->json('id');
+        $q = Quotation::findOrFail($qId);
+
+        // BUG-05: Draft quotation cannot be opened on public /q/{token} (returns 404)
+        $this->get('/q/' . $q->public_token)->assertStatus(404);
+
+        // Publish to Terkirim
+        $this->postJson('/api/quotations', [
+            'id' => $qId,
+            'client' => 'Calon Pengantin',
+            'status' => 'Terkirim',
+            'grandTotal' => 8000000,
+        ])->assertOk();
+
+        // Now public /q/{token} returns 200
+        $this->get('/q/' . $q->public_token)->assertOk()->assertSee('Calon Pengantin');
+
+        // Approve quotation publicly with approver name
+        $appRes = $this->postJson('/q/' . $q->public_token . '/approve', [
+            'approved_by_name' => 'Rina & Andi',
+        ]);
+        $appRes->assertOk()->assertJson(['success' => true]);
+
+        $q->refresh();
+        $this->assertEquals('Disetujui', $q->status);
+        $this->assertEquals('Rina & Andi', $q->approved_by_name);
+        $this->assertNotNull($q->approved_at);
+
+        // Editing approved quotation is rejected (422)
+        $this->postJson('/api/quotations', [
+            'id' => $qId,
+            'client' => 'Diubah Paksa',
+        ])->assertStatus(422);
+
+        // Convert approved quotation explicitly to booking (BUG-14)
+        $convRes = $this->postJson("/api/quotations/{$qId}/convert");
+        $convRes->assertOk()->assertJson(['success' => true]);
+        $q->refresh();
+        $this->assertNotNull($q->booking_id);
+        $this->assertDatabaseHas('bookings', ['id' => $q->booking_id, 'client_name' => 'Calon Pengantin']);
+    }
+
+    public function test_bug06_bug07_amb02_amb09_expense_category_profit_payroll_and_sample_reset(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // Real booking & expense
+        $bReal = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Real Client',
+            'event_date' => '2026-12-15',
+            'package_price' => 10000000,
+            'package_qty' => 1,
+            'paid_amount' => 5000000,
+            'total_operational_cost' => 2000000,
+            'payment_status' => 'DP',
+            'is_sample' => false,
+        ]);
+
+        // Sample booking
+        $bSample = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Sample Client',
+            'event_date' => '2026-12-16',
+            'package_price' => 5000000,
+            'package_qty' => 1,
+            'paid_amount' => 1000000,
+            'payment_status' => 'DP',
+            'is_sample' => true,
+        ]);
+
+        // Add expense with category linked to bReal (BUG-06)
+        $expRes = $this->postJson('/api/finance/expenses', [
+            'booking_id' => $bReal->id,
+            'name' => 'Transport Lokasi',
+            'category' => 'Transport',
+            'amount' => 500000,
+            'date' => '2026-12-15',
+        ]);
+        $expRes->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseHas('financial_expenses', [
+            'booking_id' => $bReal->id,
+            'category' => 'Transport',
+            'amount' => 500000,
+        ]);
+
+        // BUG-07 shared profit = 10jt - 2jt - 500rb = 7.5jt
+        $bookingsList = $this->getJson('/api/bookings')->assertOk()->json();
+        $realRow = collect($bookingsList)->firstWhere('id', $bReal->id);
+        $this->assertNotNull($realRow);
+        $this->assertEquals(500000, (float) $realRow['recorded_expenses_total']);
+        $this->assertEquals(7500000, (float) $realRow['net_profit']);
+
+        // AMB-02: Paid HRIS Payroll + BUG-32 payroll export CSV works
+        $emp = HrisEmployee::first() ?: HrisEmployee::create([
+            'user_id' => $owner->id,
+            'auth_user_id' => $owner->id,
+            'employee_code' => 'ADM-001',
+            'name' => 'Penapict Owner',
+            'email' => $owner->email,
+            'role' => 'owner',
+            'status' => 'active',
+        ]);
+        HrisPayroll::create([
+            'user_id' => $owner->id,
+            'employee_id' => $emp->id,
+            'period_month' => '2026-12',
+            'base_salary' => 4000000,
+            'allowance' => 500000,
+            'net_salary' => 4500000,
+            'status' => 'paid',
+        ]);
+        $csvRes = $this->get('/api/finance/export/payroll');
+        $csvRes->assertOk();
+        $this->assertStringContainsString('text/csv', strtolower((string) $csvRes->headers->get('content-type')));
+
+        // AMB-09: Sample reset without typed phrase fails (422)
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'SALAH'])->assertStatus(422);
+
+        // Valid confirmation deletes ONLY sample rows
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'HAPUS DATA SAMPEL'])
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $this->assertDatabaseMissing('bookings', ['id' => $bSample->id]);
+        $this->assertDatabaseHas('bookings', ['id' => $bReal->id]);
+    }
+
+    public function test_rbac_matrix_team_invites_session_revocation_rate_limit_and_public_booking_security(): void
+    {
+        Mail::fake();
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-34: Team invite requires non-empty name
+        $this->postJson('/api/team/invite', [
+            'email' => 'cs@penapict.my.id',
+            'role' => 'Admin CS',
+        ])->assertStatus(422);
+
+        // Invite Admin CS, Finance & Accounting, Divisi Produksi
+        foreach ([
+            ['name' => 'CS Maya', 'email' => 'cs@penapict.my.id', 'role' => 'Admin CS'],
+            ['name' => 'Finance Budi', 'email' => 'finance@penapict.my.id', 'role' => 'Finance & Accounting'],
+            ['name' => 'Produksi Andi', 'email' => 'produksi@penapict.my.id', 'role' => 'Divisi Produksi'],
+        ] as $inv) {
+            $this->postJson('/api/team/invite', $inv)->assertOk()->assertJson(['success' => true]);
+        }
+
+        // Single-use invite accept test
+        $csInvite = TeamMember::where('email', 'cs@penapict.my.id')->firstOrFail();
+        $token = $csInvite->token;
+        $this->assertNotEmpty($token);
+        auth()->logout();
+
+        $this->post("/invite/accept/{$token}", [
+            'name' => 'CS Maya',
+            'password' => 'SecretPass123!',
+            'password_confirmation' => 'SecretPass123!',
+        ])->assertRedirect('/dashboard');
+
+        // Second visit to same invite token is rejected
+        auth()->logout();
+        $this->get("/invite/accept/{$token}")->assertSee('sudah pernah digunakan');
+
+        // Admin CS RBAC check: leads ok, finance & settings blocked (403)
+        $csUser = User::where('email', 'cs@penapict.my.id')->firstOrFail();
+        $this->actingAs($csUser);
+        $this->get('/leads')->assertOk();
+        $this->getJson('/api/finance/expenses')->assertStatus(403);
+        $this->postJson('/settings/business-profile', ['business_name' => 'Hacked'])->assertStatus(403);
+
+        // Create Finance & Production users to check RBAC
+        $finUser = User::create([
+            'name' => 'Finance Budi',
+            'email' => 'finance@penapict.my.id',
+            'password' => Hash::make('FinPass123!'),
+            'role' => 'finance',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+        $prodUser = User::create([
+            'name' => 'Produksi Andi',
+            'email' => 'produksi@penapict.my.id',
+            'password' => Hash::make('ProdPass123!'),
+            'role' => 'production',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+
+        // Production cannot hit settings (403)
+        $this->actingAs($prodUser);
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 50])->assertStatus(403);
+
+        // Finance can open finance, record payment, and gets logged; cannot change settings (403)
+        $inv = Invoice::create([
+            'user_id' => $owner->id,
+            'invoice_number' => 'INV-202612-001',
+            'client_name' => 'Klien Finance',
+            'grand_total' => 4000000,
+            'dp1_amount' => 0,
+            'total_dp' => 0,
+            'remaining_balance' => 4000000,
+            'status' => 'DP 1',
+        ]);
+        $this->actingAs($finUser);
+        $this->getJson('/api/finance/expenses')->assertOk();
+        $this->postJson("/api/invoices/{$inv->id}/payments", [
+            'amount' => 1500000,
+            'method' => 'Transfer Bank',
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'invoice_payment_added',
+        ]);
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 50])->assertStatus(403);
+
+        // Stock insufficient balance test (BUG-33)
+        ProductionBalance::create(['user_id' => $owner->id, 'balance' => 100000]);
+        $this->actingAs($owner);
+        $this->postJson('/api/stock/purchases', [
+            'item_name' => 'Kamera Mahal',
+            'qty' => 1,
+            'unit_price' => 500000,
+        ])->assertStatus(422);
+
+        // Deactivating CS revokes access on next request
+        $this->postJson("/api/team/members/{$csInvite->id}/toggle-status")->assertOk();
+        $this->actingAs($csUser);
+        $this->get('/leads')->assertRedirect('/');
+
+        // HRIS clock-in without GPS fails 422 (BUG-25)
+        HrisEmployee::firstOrCreate(
+            ['user_id' => $owner->id, 'email' => $owner->email],
+            [
+                'auth_user_id' => $owner->id,
+                'employee_code' => 'ADM-001',
+                'name' => $owner->name,
+                'role' => 'owner',
+                'status' => 'active',
+            ]
+        );
+        $this->actingAs($owner);
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422);
+
+        // Rate limit on 6 wrong passwords
+        auth()->logout();
+        for ($i = 0; $i < 6; $i++) {
+            $loginAttempt = $this->post('/login', [
+                'email' => User::OWNER_EMAIL,
+                'password' => 'WrongPassword' . $i,
+            ]);
+        }
+        $loginAttempt->assertSessionHasErrors('email');
+
+        // SEC-08 public booking server price override & SEC-07 XSS strip
+        StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Paket Gold',
+            'price' => 9000000,
+        ]);
+        $owner->update(['dp_percentage' => 30]);
+
+        $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $captchaAns = session('public_booking_captcha');
+
+        $pubRes = $this->postJson('/book/' . $owner->public_booking_token, [
+            'groom_name' => '<img src=x onerror=alert(1)>Bima',
+            'bride_name' => 'Sinta',
+            'parents_name' => 'Bpk Budi & Ibu Sari',
+            'whatsapp' => '081299988877',
+            'email' => 'sinta@example.com',
+            'event_date' => '2026-12-29',
+            'paket' => 'Paket Gold',
+            'lead_source' => 'Instagram',
+            'package_price' => 100, // tampered by attacker
+            'dp_amount' => 10,        // tampered by attacker
+            'paid_amount' => 9000000, // tampered by attacker
+            'captcha_answer' => $captchaAns,
+        ]);
+        $pubRes->assertOk()->assertJson(['success' => true]);
+
+        $createdPubBooking = Booking::where('client_wa_number', '6281299988877')->firstOrFail();
+        $this->assertEquals('Bima & Sinta', $createdPubBooking->client_name); // XSS stripped
+        $this->assertEquals(9000000, (float) $createdPubBooking->package_price); // server price enforced
+        $this->assertEquals(2700000, (float) $createdPubBooking->dp_required); // 30% server DP
+        $this->assertEquals(0, (float) $createdPubBooking->paid_amount); // always 0 until verified
+    }
+}

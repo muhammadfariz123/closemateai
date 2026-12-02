@@ -21,8 +21,8 @@ class User extends Authenticatable
         $owner = self::whereRaw('LOWER(email) = ?', [self::OWNER_EMAIL])->first();
         if (!$owner) {
             $owner = self::create([
-                'name' => 'Penapict Studio',
-                'business_name' => 'Penapict Studio',
+                'name' => 'PENAPICT',
+                'business_name' => 'PENAPICT',
                 'email' => self::OWNER_EMAIL,
                 'password' => \Illuminate\Support\Facades\Hash::make(self::DEFAULT_OWNER_PASSWORD),
                 'role' => 'owner',
@@ -102,6 +102,18 @@ class User extends Authenticatable
         'studio_daily_quota',
         'logo_url',
         'tagline',
+        'pelunasan_days',
+        'reschedule_max',
+        'reschedule_days',
+        'transport_rule',
+        'ai_persona_name',
+        'dp_percentage',
+        'two_factor_enabled',
+        'two_factor_code',
+        'two_factor_expires_at',
+        'password_reset_token',
+        'password_reset_expires_at',
+        'public_calendar_token',
     ];
 
     public function getEffectiveLogoUrl(): ?string
@@ -137,6 +149,32 @@ class User extends Authenticatable
     public function isProduction()
     {
         return $this->role === 'production' || $this->role === 'divisi_produksi';
+    }
+
+    public function isFinance(): bool
+    {
+        return in_array(strtolower(trim((string) $this->role)), ['finance', 'finance_accounting', 'finance & accounting'], true);
+    }
+
+    public function getNormalizedRole(): string
+    {
+        if ($this->isOwner()) {
+            return 'owner';
+        }
+        $r = strtolower(trim((string) $this->role));
+        if ($r === 'admin_cs') {
+            return 'admin_cs';
+        }
+        if (in_array($r, ['production', 'divisi_produksi'], true)) {
+            return 'production';
+        }
+        if (in_array($r, ['finance', 'finance_accounting', 'finance & accounting'], true)) {
+            return 'finance';
+        }
+        if ($r === 'karyawan') {
+            return 'karyawan';
+        }
+        return $r ?: 'karyawan';
     }
 
     public function isOwner()
@@ -201,6 +239,12 @@ class User extends Authenticatable
             'ai_prompt',
             'ai_personality_type',
             'ai_limit_reached_message',
+            'pelunasan_days',
+            'reschedule_max',
+            'reschedule_days',
+            'transport_rule',
+            'ai_persona_name',
+            'dp_percentage',
             'logo_url',
             'tagline',
         ];
@@ -223,6 +267,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_code',
+        'password_reset_token',
     ];
 
     /**
@@ -239,6 +285,9 @@ class User extends Authenticatable
             'ai_multi_bubble_enabled' => 'boolean',
             'ai_require_data_before_price' => 'boolean',
             'ai_required_data' => 'array',
+            'two_factor_enabled' => 'boolean',
+            'two_factor_expires_at' => 'datetime',
+            'password_reset_expires_at' => 'datetime',
         ];
     }
 

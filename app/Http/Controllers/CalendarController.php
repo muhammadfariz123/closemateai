@@ -2,39 +2,85 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Booking;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class CalendarController extends Controller
 {
     public function export($token)
     {
-        $bookings = Booking::all();
+        // UI-11 & SEC-05: Lookup studio owner strictly via token so bookings are tenant-scoped
+        $owner = User::where('public_calendar_token', $token)
+            ->orWhere('public_booking_token', $token)
+            ->orWhere('webhook_secret', $token)
+            ->first();
+
+        if (!$owner) {
+            abort(404, 'Feed kalender tidak ditemukan.');
+        }
+
+        $owner = $owner->getEffectiveOwner();
+        $businessName = $owner->business_name ?: 'PENAPICT';
+
+        $bookings = Booking::where('user_id', $owner->id)
+            ->whereNotNull('event_date')
+            ->orderBy('event_date', 'asc')
+            ->get();
 
         $ical = "BEGIN:VCALENDAR\r\n";
         $ical .= "VERSION:2.0\r\n";
-        $ical .= "PRODID:-//CloseMateAI//Calendar Sync//EN\r\n";
+        $ical .= "PRODID:-//CloseMateAI//{$businessName}//ID\r\n";
+        $ical .= "CALSCALE:GREGORIAN\r\n";
+        $ical .= "METHOD:PUBLISH\r\n";
+        $ical .= "X-WR-CALNAME:" . $this->escapeIcalString("{$businessName} – Jadwal Acara") . "\r\n";
+        $ical .= "X-WR-TIMEZONE:Asia/Jakarta\r\n";
 
         foreach ($bookings as $booking) {
+            if (!$booking->event_date) {
+                continue;
+            }
+
             $ical .= "BEGIN:VEVENT\r\n";
-            $ical .= "UID:booking-" . $booking->id . "@closemateai.id\r\n";
-            $ical .= "DTSTAMP:" . gmdate('Ymd\THis\Z', strtotime($booking->created_at ?: now())) . "\r\n";
-            
-            if ($booking->event_date) {
-                $startDate = date('Ymd', strtotime($booking->event_date));
-                $endDate = date('Ymd', strtotime($booking->event_date . ' +1 day'));
-                
+            $ical .= "UID:booking-{$booking->id}@penapict.my.id\r\n";
+            $ical .= "DTSTAMP:" . gmdate('Ymd\THis\Z', strtotime((string) ($booking->created_at ?: now()))) . "\r\n";
+
+            $dateStr = Carbon::parse($booking->event_date)->format('Y-m-d');
+            $rawTime = trim((string) ($booking->akad_time ?: $booking->start_time ?: $booking->reception_time ?: ''));
+
+            // UI-11: Emit timed event when akad/start time exists
+            if ($rawTime !== '' && preg_match('/(\d{1,2})[:.](\d{2})/', $rawTime, $m)) {
+                $hour = str_pad((string) min(23, (int) $m[1]), 2, '0', STR_PAD_LEFT);
+                $min = str_pad((string) min(59, (int) $m[2]), 2, '0', STR_PAD_LEFT);
+                $startDt = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$hour}:{$min}", 'Asia/Jakarta');
+
+                $endDt = $startDt->copy()->addHours(2);
+                if (!empty($booking->end_time) && preg_match('/(\d{1,2})[:.](\d{2})/', (string) $booking->end_time, $em)) {
+                    $eh = str_pad((string) min(23, (int) $em[1]), 2, '0', STR_PAD_LEFT);
+                    $emi = str_pad((string) min(59, (int) $em[2]), 2, '0', STR_PAD_LEFT);
+                    $parsedEnd = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$eh}:{$emi}", 'Asia/Jakarta');
+                    if ($parsedEnd->greaterThan($startDt)) {
+                        $endDt = $parsedEnd;
+                    }
+                }
+
+                $ical .= "DTSTART;TZID=Asia/Jakarta:" . $startDt->format('Ymd\THis') . "\r\n";
+                $ical .= "DTEND;TZID=Asia/Jakarta:" . $endDt->format('Ymd\THis') . "\r\n";
+            } else {
+                $startDate = Carbon::parse($dateStr)->format('Ymd');
+                $endDate = Carbon::parse($dateStr)->addDay()->format('Ymd');
                 $ical .= "DTSTART;VALUE=DATE:" . $startDate . "\r\n";
                 $ical .= "DTEND;VALUE=DATE:" . $endDate . "\r\n";
             }
-            
+
             $summary = trim(($booking->client_name ?? 'Klien') . ' - ' . ($booking->package_name ?? 'Event'));
             $ical .= "SUMMARY:" . $this->escapeIcalString($summary) . "\r\n";
-            
-            if ($booking->notes) {
+
+            if (!empty($booking->notes)) {
                 $ical .= "DESCRIPTION:" . $this->escapeIcalString($booking->notes) . "\r\n";
             }
-            if ($booking->client_address) {
+            if (!empty($booking->client_address)) {
                 $ical .= "LOCATION:" . $this->escapeIcalString($booking->client_address) . "\r\n";
             }
             $ical .= "END:VEVENT\r\n";
@@ -42,16 +88,17 @@ class CalendarController extends Controller
 
         $ical .= "END:VCALENDAR\r\n";
 
-        return response($ical, 200, [
-            'Content-Type' => 'text/calendar; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="closemateai_calendar.ics"',
-        ]);
+        return response($ical, 200)
+            ->header('Content-Type', 'text/calendar; charset=utf-8')
+            ->header('Content-Disposition', 'attachment; filename="jadwal-studio.ics"');
     }
 
     private function escapeIcalString($string)
     {
-        $string = preg_replace('/([\,;])/', '\\\$1', $string);
-        $string = str_replace(["\r\n", "\n", "\r"], "\\n", $string);
-        return $string;
+        return str_replace(
+            ['\\', "\r\n", "\n", "\r", ',', ';'],
+            ['\\\\', '\\n', '\\n', '\\n', '\\,', '\\;'],
+            (string) $string
+        );
     }
 }

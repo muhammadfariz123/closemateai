@@ -29,7 +29,11 @@ class OwnerOnly
                 return redirect('/stock')->with('error', 'Akses dibatasi hanya untuk Owner.');
             }
 
-            if ($user && !in_array($user->role, ['admin_cs', 'production', 'divisi_produksi'])) {
+            if ($user && $user->isFinance()) {
+                return redirect('/finance')->with('error', 'Akses dibatasi hanya untuk Owner.');
+            }
+
+            if ($user && !$user->isAdminCs()) {
                 return redirect('/hris')->with('error', 'Akses dibatasi hanya untuk Owner.');
             }
 

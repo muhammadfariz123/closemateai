@@ -498,4 +498,168 @@
         background-color: var(--primary) !important;
         color: #ffffff !important;
     }
+
+    /* UI-02: Toast sits cleanly below header and modals/pickers stay within viewport */
+    .toast-notification, .toast, #toast {
+        top: 72px !important;
+        z-index: 10500 !important;
+    }
+    .daterangepicker, .flatpickr-calendar {
+        max-width: calc(100vw - 32px) !important;
+    }
 </style>
+<script>
+    // SEC-06 / SEC-07: Global HTML escaping helper
+    window.escapeHtml = function(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    };
+
+    // BUG-29: Format Date in local timezone (YYYY-MM-DD), never UTC toISOString()
+    window.formatLocalDateYmd = function(d) {
+        if (!d) d = new Date();
+        if (!(d instanceof Date)) d = new Date(d);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    };
+
+    // UI-01: Format Indonesian 24h time
+    window.formatIdTime24 = function(dateInput) {
+        if (!dateInput) return '';
+        try {
+            return new Date(dateInput).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false });
+        } catch (e) {
+            return '';
+        }
+    };
+
+    // BUG-21 & AMB-09: Promise-based global confirmation modal replacing native alert/confirm/prompt
+    window.confirmModal = function(opts) {
+        const cfg = Object.assign({
+            title: 'Konfirmasi Tindakan',
+            message: 'Apakah Anda yakin ingin melanjutkan?',
+            confirmText: 'Ya, Lanjutkan',
+            cancelText: 'Batal',
+            danger: false,
+            requireText: null,
+            placeholder: ''
+        }, opts || {});
+
+        return new Promise((resolve) => {
+            let overlay = document.getElementById('globalConfirmModalOverlay');
+            if (overlay) overlay.remove();
+
+            overlay = document.createElement('div');
+            overlay.id = 'globalConfirmModalOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#fff;border-radius:14px;max-width:440px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.2);font-family:inherit;';
+
+            const titleEl = document.createElement('h3');
+            titleEl.style.cssText = 'margin:0 0 8px 0;font-size:16px;font-weight:700;color:#181c32;';
+            titleEl.textContent = cfg.title;
+
+            const msgEl = document.createElement('p');
+            msgEl.style.cssText = 'margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.55;white-space:pre-line;';
+            msgEl.textContent = cfg.message;
+
+            let inputEl = null;
+            if (cfg.requireText) {
+                const lbl = document.createElement('div');
+                lbl.style.cssText = 'font-size:12px;font-weight:600;color:#b91c1c;margin-bottom:6px;';
+                lbl.textContent = `Ketik "${cfg.requireText}" untuk konfirmasi:`;
+                card.appendChild(titleEl);
+                card.appendChild(msgEl);
+                card.appendChild(lbl);
+
+                inputEl = document.createElement('input');
+                inputEl.type = 'text';
+                inputEl.placeholder = cfg.placeholder || cfg.requireText;
+                inputEl.style.cssText = 'width:100%;height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 12px;font-size:13px;margin-bottom:16px;box-sizing:border-box;';
+                card.appendChild(inputEl);
+            } else {
+                card.appendChild(titleEl);
+                card.appendChild(msgEl);
+            }
+
+            const btnRow = document.createElement('div');
+            btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.textContent = cfg.cancelText;
+            cancelBtn.style.cssText = 'height:36px;padding:0 16px;border:1px solid #e2e8f0;background:#fff;color:#334155;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;';
+            cancelBtn.onclick = () => { overlay.remove(); resolve(false); };
+
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.textContent = cfg.confirmText;
+            okBtn.style.cssText = `height:36px;padding:0 16px;border:none;border-radius:8px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;background:${cfg.danger ? '#dc2626' : 'var(--primary, #4472c4)'};`;
+            if (inputEl) {
+                okBtn.disabled = true;
+                okBtn.style.opacity = '0.5';
+                inputEl.addEventListener('input', () => {
+                    const match = inputEl.value.trim().toUpperCase() === cfg.requireText.toUpperCase();
+                    okBtn.disabled = !match;
+                    okBtn.style.opacity = match ? '1' : '0.5';
+                });
+            }
+            okBtn.onclick = () => {
+                if (inputEl && inputEl.value.trim().toUpperCase() !== cfg.requireText.toUpperCase()) return;
+                const val = inputEl ? inputEl.value.trim() : true;
+                overlay.remove();
+                resolve(val);
+            };
+
+            btnRow.appendChild(cancelBtn);
+            btnRow.appendChild(okBtn);
+            card.appendChild(btnRow);
+            overlay.appendChild(card);
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
+            document.body.appendChild(overlay);
+        });
+    };
+
+    // BUG-11: Synchronize WhatsApp header pill across all authenticated pages from single endpoint
+    window.syncWaStatusHeader = async function() {
+        const pills = document.querySelectorAll('.status-pill');
+        if (!pills.length) return;
+        try {
+            const res = await fetch('/api/wa/status', { headers: { 'Accept': 'application/json' } });
+            if (!res.ok) return;
+            const data = await res.json();
+            pills.forEach(pill => {
+                const isConn = !!data.connected;
+                const dot = pill.querySelector('.status-dot');
+                if (dot) {
+                    dot.style.backgroundColor = isConn ? '#50cd89' : '#f1416c';
+                }
+                const label = isConn ? 'WhatsApp Connected' : 'WhatsApp Disconnected';
+                // Preserve dot element and update text node
+                Array.from(pill.childNodes).forEach(n => {
+                    if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
+                        n.textContent = ' ' + label + ' ';
+                    }
+                });
+                if (!pill.textContent.includes('WhatsApp')) {
+                    pill.innerHTML = `<div class="status-dot" style="background:${isConn ? '#50cd89' : '#f1416c'}"></div> ${label}`;
+                }
+                pill.style.background = isConn ? 'rgba(80,205,137,0.12)' : 'rgba(241,65,108,0.1)';
+                pill.style.color = isConn ? '#047857' : '#be123c';
+            });
+        } catch (e) {}
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.querySelector('.status-pill')) {
+            window.syncWaStatusHeader();
+        }
+    });
+</script>

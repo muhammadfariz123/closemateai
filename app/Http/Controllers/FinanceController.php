@@ -77,8 +77,8 @@ class FinanceController extends Controller
             try {
                 $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
                 $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
-                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
-                $expenseQuery->whereBetween('date', [$sDate, $eDate]);
+                $bookingQuery->whereDate('event_date', '>=', $sDate)->whereDate('event_date', '<=', $eDate);
+                $expenseQuery->whereDate('date', '>=', $sDate)->whereDate('date', '<=', $eDate);
             } catch (\Throwable $e) {
                 // Ignore invalid date format
             }
@@ -439,8 +439,9 @@ class FinanceController extends Controller
             $grossRev = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
             $cashIn = (float) $bookings->sum('paid_amount');
             $monthlyOps = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('total');
-            $extraExp = (float) \App\Models\FinancialExpense::where('user_id', $ownerId)->sum('amount');
-            $totalOut = $monthlyOps + $extraExp;
+            $extraExp = (float) $expenses->sum('amount');
+            $hrisPayrollExp = (float) \App\Models\HrisPayroll::where('user_id', $ownerId)->where('status', 'paid')->sum('net_salary');
+            $totalOut = $monthlyOps + $extraExp + $hrisPayrollExp;
             $netCash = $cashIn - $totalOut;
             $receivables = max(0, $grossRev - $cashIn);
 
@@ -449,6 +450,7 @@ class FinanceController extends Controller
             fputcsv($out, ['Total Uang Masuk Aktual (Cash Inflow)', $cashIn, 'Uang kas/DP/pelunasan yang sudah diterima']);
             fputcsv($out, ['Biaya Operasional Rutin Bulanan', $monthlyOps, 'Sewa gedung, utilitas, gaji rutin']);
             fputcsv($out, ['Pengeluaran Harian / Tambahan', $extraExp, 'Transport, konsumsi, sewa alat']);
+            fputcsv($out, ['Gaji & Payroll Resmi HRIS', $hrisPayrollExp, 'Slip gaji karyawan diterbitkan']);
             fputcsv($out, ['Total Pengeluaran Kas (Cash Outflow)', $totalOut, 'Beban operasional studio']);
             fputcsv($out, ['Sisa Keuntungan Bersih Kas (Net Cash Flow)', $netCash, 'Selisih uang kas masuk dikurangi biaya keluar']);
             fputcsv($out, ['Total Sisa Tagihan Tertunda (Piutang)', $receivables, 'Uang yang belum dilunasi klien']);
@@ -547,9 +549,21 @@ class FinanceController extends Controller
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
-        $expenses = FinancialExpense::where('user_id', $ownerId)
-            ->orderBy('date', 'desc')
-            ->get();
+        $expenseQuery = FinancialExpense::where('user_id', $ownerId);
+        if ($request->filled('start') && $request->filled('end')) {
+            try {
+                $s = \Carbon\Carbon::parse($request->query('start'))->format('Y-m-d');
+                $e = \Carbon\Carbon::parse($request->query('end'))->format('Y-m-d');
+                $expenseQuery->whereDate('date', '>=', $s)->whereDate('date', '<=', $e);
+            } catch (\Throwable $e) {
+            }
+        }
+        $expenses = $expenseQuery->orderBy('date', 'desc')->get()->map(function ($exp) {
+            if (empty($exp->category)) {
+                $exp->category = 'Operasional';
+            }
+            return $exp;
+        });
 
         return response()->json([
             'success' => true,
@@ -566,23 +580,52 @@ class FinanceController extends Controller
             'name' => 'required|string|max:255',
             'amount' => 'required|numeric|min:0',
             'date' => 'nullable|date',
-            'category' => 'nullable|string|max:100',
+            'category' => 'required|string|max:100',
             'description' => 'nullable|string',
             'booking_id' => 'nullable|integer',
         ]);
+
+        $validated['name'] = strip_tags(trim($validated['name']));
+        $validated['category'] = strip_tags(trim($validated['category'])) ?: 'Operasional';
+        if (!empty($validated['description'])) {
+            $validated['description'] = strip_tags(trim($validated['description']));
+        }
 
         if ($request->filled('id') && is_numeric($request->id)) {
             $expense = FinancialExpense::where('user_id', $ownerId)->where('id', $request->id)->first();
             if ($expense) {
                 $expense->update($validated);
+                \App\Services\StudioHelper::logActivity(
+                    $ownerId,
+                    'expense_updated',
+                    'Pengeluaran Diperbarui',
+                    "Memperbarui pengeluaran {$expense->name} ({$expense->category}) Rp " . number_format((float) $expense->amount, 0, ',', '.'),
+                    'fa-solid fa-receipt',
+                    'orange',
+                    'FinancialExpense',
+                    (string) $expense->id,
+                    auth()->user()?->name
+                );
                 return response()->json(['success' => true, 'data' => $expense]);
             }
         }
 
         $expense = FinancialExpense::create(array_merge($validated, [
             'user_id' => $ownerId,
-            'date' => $validated['date'] ?? date('Y-m-d'),
+            'date' => $validated['date'] ?? now('Asia/Jakarta')->format('Y-m-d'),
         ]));
+
+        \App\Services\StudioHelper::logActivity(
+            $ownerId,
+            'expense_created',
+            'Pengeluaran Baru Dicatat',
+            "Mencatat pengeluaran {$expense->name} ({$expense->category}) sebesar Rp " . number_format((float) $expense->amount, 0, ',', '.'),
+            'fa-solid fa-receipt',
+            'orange',
+            'FinancialExpense',
+            (string) $expense->id,
+            auth()->user()?->name
+        );
 
         return response()->json(['success' => true, 'data' => $expense]);
     }
@@ -594,7 +637,21 @@ class FinanceController extends Controller
 
         $expense = FinancialExpense::where('user_id', $ownerId)->where('id', $id)->first();
         if ($expense) {
+            $expName = $expense->name;
+            $expAmt = (float) $expense->amount;
             $expense->delete();
+            \App\Services\StudioHelper::markActivitySubjectDeleted($ownerId, 'FinancialExpense', (string) $id);
+            \App\Services\StudioHelper::logActivity(
+                $ownerId,
+                'expense_deleted',
+                'Pengeluaran Dihapus',
+                "Menghapus pengeluaran {$expName} (Rp " . number_format($expAmt, 0, ',', '.') . ")",
+                'fa-regular fa-trash-can',
+                'red',
+                'FinancialExpense',
+                (string) $id,
+                auth()->user()?->name
+            );
             return response()->json(['success' => true, 'message' => 'Expense deleted']);
         }
 
@@ -937,17 +994,64 @@ class FinanceController extends Controller
         ]);
     }
 
+    /**
+     * BUG-01 & BUG-08: Settle remaining balance via single-source payments table & sync booking + invoices
+     */
     public function settlePayment(Request $request, $id)
     {
+        $actor = auth()->user();
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
         $booking = Booking::where('user_id', $ownerId)->findOrFail($id);
-        $totalPrice = (float) $booking->package_price * (int) ($booking->package_qty ?: 1);
-        $booking->paid_amount = $totalPrice;
-        $booking->payment_status = 'Lunas';
-        $booking->payment_date = now()->format('Y-m-d');
-        $booking->save();
+        $totalPrice = max(0, ((float) $booking->package_price * (int) ($booking->package_qty ?: 1)) - (float) ($booking->discount ?? 0));
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($ownerId, $actor, $booking, $totalPrice) {
+            $alreadyPaid = (float) \App\Models\Payment::where('user_id', $ownerId)
+                ->where('booking_id', $booking->id)
+                ->sum('amount');
+
+            if ($alreadyPaid <= 0 && (float) $booking->paid_amount > 0) {
+                \App\Models\Payment::create([
+                    'user_id' => $ownerId,
+                    'booking_id' => $booking->id,
+                    'amount' => (float) $booking->paid_amount,
+                    'payment_date' => $booking->payment_date ?: now('Asia/Jakarta')->format('Y-m-d'),
+                    'method' => 'Transfer Bank',
+                    'note' => 'DP Sebelumnya',
+                    'recorded_by' => $actor?->name ?: 'Admin',
+                ]);
+                $alreadyPaid = (float) $booking->paid_amount;
+            }
+
+            $remaining = max(0, $totalPrice - $alreadyPaid);
+            if ($remaining > 0 || $alreadyPaid <= 0) {
+                \App\Models\Payment::create([
+                    'user_id' => $ownerId,
+                    'booking_id' => $booking->id,
+                    'amount' => $remaining > 0 ? $remaining : $totalPrice,
+                    'payment_date' => now('Asia/Jakarta')->format('Y-m-d'),
+                    'method' => 'Transfer Bank',
+                    'note' => 'Pelunasan via Laporan Keuangan',
+                    'recorded_by' => $actor?->name ?: 'Admin',
+                ]);
+            }
+
+            \App\Services\StudioHelper::syncPaymentsForBooking($ownerId, $booking->id);
+        });
+
+        $booking = $booking->fresh();
+        \App\Services\StudioHelper::logActivity(
+            $ownerId,
+            'payment_verified',
+            "Pelunasan Booking: {$booking->client_name}",
+            "Tagihan {$booking->client_name} dilunasi (Total Rp " . number_format($totalPrice, 0, ',', '.') . ") oleh " . ($actor?->name ?: 'Admin'),
+            'fa-solid fa-check-double',
+            'green',
+            'Booking',
+            (string) $booking->id,
+            $actor?->name
+        );
 
         return response()->json([
             'success' => true,
@@ -978,27 +1082,119 @@ class FinanceController extends Controller
         ]);
     }
 
+    /**
+     * AMB-09: Only Owner, requires typed confirmation "HAPUS DATA SAMPEL", deletes ONLY is_sample = true rows
+     */
     public function resetSampleData(Request $request)
     {
-        Booking::query()->delete();
-        \App\Models\HrisAttendance::query()->delete();
-        \App\Models\HrisLeave::query()->delete();
-        \App\Models\HrisOvertime::query()->delete();
-        \App\Models\HrisPayroll::query()->delete();
-        \App\Models\HrisAnnouncement::query()->delete();
-        \App\Models\HrisEmployee::query()->delete();
-        \App\Models\StudioPackage::query()->delete();
-        \App\Models\StudioAddon::query()->delete();
-        \App\Models\StudioOperationalSetting::query()->delete();
-        FinancialExpense::query()->delete();
-        FinancialMasterSalary::query()->delete();
-        FinancialMonthlyOperation::query()->delete();
-        \App\Models\ClientReview::query()->delete();
-        \App\Models\OfficeWorkEvaluation::query()->delete();
+        $actor = auth()->user();
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$actor || !$actor->isOwner() || !$owner) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner yang dapat membersihkan data sampel.'], 403);
+        }
+
+        $confirmation = strtoupper(trim((string) $request->input('confirmation_text', '')));
+        if ($confirmation !== 'HAPUS DATA SAMPEL') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Konfirmasi tidak cocok. Ketik persis "HAPUS DATA SAMPEL" untuk melanjutkan.',
+            ], 422);
+        }
+
+        $sampleBookingIds = Booking::where('user_id', $owner->id)->where('is_sample', true)->pluck('id');
+        if ($sampleBookingIds->isNotEmpty()) {
+            \App\Models\Payment::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->delete();
+        }
+        $deletedBookings = Booking::where('user_id', $owner->id)->where('is_sample', true)->delete();
+        $deletedExpenses = FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->delete();
+        $deletedEmployees = \App\Models\HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->delete();
+        $deletedReviews = \App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->delete();
+        $deletedEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->delete();
+
+        \App\Services\StudioHelper::logActivity(
+            $owner->id,
+            'sample_data_cleaned',
+            'Data Sampel Dibersihkan',
+            "Membersihkan data sampel (Booking: {$deletedBookings}, Pengeluaran: {$deletedExpenses}, Kru: {$deletedEmployees}, Ulasan: {$deletedReviews}, Evaluasi: {$deletedEvals}). Data produksi asli tetap aman.",
+            'fa-solid fa-broom',
+            'orange',
+            null,
+            null,
+            $actor->name
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Seluruh data sampel (booking, kru, absensi, pengeluaran, ulasan, evaluasi) berhasil dibersihkan total! Sistem sekarang 100% kosong murni (0).',
+            'deleted' => [
+                'bookings' => $deletedBookings,
+                'expenses' => $deletedExpenses,
+                'employees' => $deletedEmployees,
+                'reviews' => $deletedReviews,
+                'evaluations' => $deletedEvals,
+            ],
+            'message' => "Data sampel berhasil dibersihkan (Booking: {$deletedBookings}, Pengeluaran: {$deletedExpenses}, Kru: {$deletedEmployees}). Data transaksi asli tidak tersentuh.",
+        ]);
+    }
+
+    /**
+     * BUG-32: Dedicated Payroll Excel/CSV export endpoint with period filter
+     */
+    public function exportPayroll(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+        $period = trim((string) $request->query('period', ''));
+        $startDate = $request->query('start');
+        $endDate = $request->query('end');
+
+        $payrollQuery = \App\Models\HrisPayroll::where('user_id', $ownerId)->with('employee');
+        if ($period !== '') {
+            $payrollQuery->where('period_month', $period);
+        } elseif ($startDate && $endDate) {
+            try {
+                $sMonth = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eMonth = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                $payrollQuery->whereBetween('period_month', [$sMonth, $eMonth]);
+            } catch (\Throwable $e) {
+            }
+        }
+        $payrolls = $payrollQuery->orderByDesc('period_month')->get();
+
+        $filename = 'laporan-payroll-resmi-' . ($period ?: date('Y-m-d')) . '.csv';
+        return response()->streamDownload(function () use ($payrolls, $owner, $period) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            fputcsv($out, ['LAPORAN PAYROLL RESMI STUDIO']);
+            fputcsv($out, ['Studio', $owner->business_name ?: 'PENAPICT']);
+            fputcsv($out, ['Periode', $period ?: 'Semua Periode']);
+            fputcsv($out, ['Tanggal Unduh', now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y, H:i') . ' WIB']);
+            fputcsv($out, []);
+            fputcsv($out, ['No', 'Periode', 'Kode Karyawan', 'Nama', 'Divisi', 'Gaji Pokok', 'Tunjangan', 'Lembur', 'Bonus', 'Potongan', 'Gaji Bersih (THP)', 'Status']);
+
+            $no = 1;
+            $grandTotal = 0;
+            foreach ($payrolls as $p) {
+                $grandTotal += (float) $p->net_salary;
+                fputcsv($out, [
+                    $no++,
+                    $p->period_month,
+                    $p->employee->employee_code ?? '-',
+                    $p->employee->name ?? 'Karyawan #' . $p->employee_id,
+                    $p->employee->division ?? '-',
+                    (float) $p->base_salary,
+                    (float) $p->allowance,
+                    (float) $p->overtime_pay,
+                    (float) $p->bonus,
+                    (float) $p->deductions,
+                    (float) $p->net_salary,
+                    $p->status === 'paid' ? 'Diterbitkan' : 'Draf',
+                ]);
+            }
+            fputcsv($out, []);
+            fputcsv($out, ['', '', '', '', '', '', '', '', '', 'TOTAL PAYROLL', $grandTotal, '']);
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
@@ -1030,9 +1226,9 @@ class FinanceController extends Controller
                 try {
                     $sDateStr = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
                     $eDateStr = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
-                    $bookingQuery->whereBetween('event_date', [$sDateStr, $eDateStr]);
+                    // BUG-29: Inclusive date boundaries
+                    $bookingQuery->whereDate('event_date', '>=', $sDateStr)->whereDate('event_date', '<=', $eDateStr);
                 } catch (\Throwable $e) {
-                    // If invalid date format, ignore filter safely
                 }
             }
             $bookings = $bookingQuery->get();
@@ -1142,12 +1338,16 @@ class FinanceController extends Controller
             if ($omset === 0.0 && $soldCount > 0) {
                 $omset = $soldCount * $pkgPrice;
             }
+            $matchedBookingIds = $matchedBookings->pluck('id')->all();
+            $linkedExpensesForPkg = !empty($matchedBookingIds)
+                ? (float) FinancialExpense::whereIn('user_id', $ownerIds)->whereIn('booking_id', $matchedBookingIds)->sum('amount')
+                : 0.0;
             $hppUnit = (float) $pkg->hpp_total;
             if ($hppUnit === 0.0 && $soldCount > 0 && $matchedBookings->sum('hpp_amount') > 0) {
                 $hppUnit = (float) ($matchedBookings->sum('hpp_amount') / $soldCount);
             }
-            $totalHpp = $soldCount * $hppUnit;
-            $profit = max(0, $omset - $totalHpp);
+            $totalHpp = ($soldCount * $hppUnit) + $linkedExpensesForPkg;
+            $profit = $omset - $totalHpp;
             $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0);
 
             $packageStats[] = [
@@ -1186,10 +1386,13 @@ class FinanceController extends Controller
                 $mostProfitable = $profitSorted[0];
             }
 
-            $leastSorted = $packageStats;
-            usort($leastSorted, fn($a, $b) => $a['sold'] <=> $b['sold']);
-            $leastPopular = $leastSorted[0];
+            if (count($packageStats) >= 3) {
+                $leastSorted = $packageStats;
+                usort($leastSorted, fn($a, $b) => $a['sold'] <=> $b['sold']);
+                $leastPopular = $leastSorted[0];
+            }
         }
+        $insufficientPkgComparison = count($packageStats) < 3;
 
         // Addons: calculated from synchronized StudioAddon database records
         $addonsList = [];
@@ -1375,33 +1578,55 @@ class FinanceController extends Controller
             ];
         }
 
-        // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional, Laba Kas)
-        $grossRevenue = (float) $bookings->sum(fn($b) => (float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1));
+        // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional + Pengeluaran + HRIS Payroll, Kas Bersih)
+        $grossRevenue = (float) $bookings->sum(fn($b) => max(0, ((float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1)) - (float)($b->discount ?? 0)));
         $cashInflow = (float) $bookings->sum('paid_amount');
         $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
-        $extraExpenses = (float) \App\Models\FinancialExpense::whereIn('user_id', $ownerIds)->sum('amount');
-        $totalOutflow = $monthlyOpsCost + $extraExpenses;
+
+        $expenseFilterQuery = \App\Models\FinancialExpense::whereIn('user_id', $ownerIds);
+        $payrollFilterQuery = \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)->where('status', 'paid');
+        if ($startDate && $endDate) {
+            try {
+                $sD = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+                $eD = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+                $expenseFilterQuery->whereDate('date', '>=', $sD)->whereDate('date', '<=', $eD);
+                $payrollFilterQuery->whereBetween('period_month', [\Carbon\Carbon::parse($startDate)->format('Y-m'), \Carbon\Carbon::parse($endDate)->format('Y-m')]);
+            } catch (\Throwable $e) {
+            }
+        }
+        $extraExpenses = (float) $expenseFilterQuery->sum('amount');
+        // AMB-02: Official published HRIS payroll automatically included as salary outflow
+        $hrisPayrollCost = (float) $payrollFilterQuery->sum('net_salary');
+        $totalOutflow = $monthlyOpsCost + $extraExpenses + $hrisPayrollCost;
         $netCashFlow = $cashInflow - $totalOutflow;
         $totalReceivables = max(0, $grossRevenue - $cashInflow);
 
-        // Piutang Klien
-        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->map(function($b) {
-            $pkgPrice = (float) ($b->package_price ?: 0) * (int) ($b->package_qty ?: 1);
+        $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
+
+        // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days)
+        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->map(function($b) use ($pelunasanDays) {
+            $pkgPrice = max(0, ((float) ($b->package_price ?: 0) * (int) ($b->package_qty ?: 1)) - (float) ($b->discount ?? 0));
             $paid = (float) ($b->paid_amount ?: 0);
             $rem = max(0, $pkgPrice - $paid);
 
             $dueStatus = 'Belum Ditentukan';
+            $dueDateStr = '-';
+            $isOverdue = false;
             if ($b->event_date) {
-                $today = \Carbon\Carbon::today();
-                $evDate = $b->event_date instanceof \Carbon\Carbon ? $b->event_date : \Carbon\Carbon::parse($b->event_date);
-                $diff = (int) $today->diffInDays($evDate->startOfDay(), false);
+                $today = \Carbon\Carbon::today('Asia/Jakarta');
+                $evDate = $b->event_date instanceof \Carbon\Carbon ? $b->event_date->copy() : \Carbon\Carbon::parse($b->event_date);
+                $pelunasanDue = $evDate->copy()->subDays($pelunasanDays)->startOfDay();
+                $dueDateStr = $pelunasanDue->format('Y-m-d');
+                $diff = (int) $today->diffInDays($pelunasanDue, false);
                 if ($diff > 0) {
-                    $dueStatus = "H-{$diff} Sebelum Acara";
+                    $dueStatus = "Jatuh tempo H-{$diff} (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
                 } elseif ($diff === 0) {
-                    $dueStatus = "Hari H Acara (Wajib Pelunasan)";
+                    $dueStatus = "Jatuh tempo HARI INI (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
+                    $isOverdue = true;
                 } else {
                     $absDiff = abs($diff);
-                    $dueStatus = "Acara Selesai (Tertunggak {$absDiff} Hari)";
+                    $dueStatus = "Lewat Jatuh Tempo {$absDiff} Hari";
+                    $isOverdue = true;
                 }
             }
 
@@ -1410,6 +1635,8 @@ class FinanceController extends Controller
                 'client_name' => $b->client_name ?: 'Klien',
                 'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
                 'event_date' => $b->event_date ? (\Carbon\Carbon::parse($b->event_date)->format('Y-m-d')) : '-',
+                'pelunasan_due_date' => $dueDateStr,
+                'is_overdue' => $isOverdue,
                 'package_name' => $b->package_name ?: 'Paket Studio',
                 'package_price' => $pkgPrice,
                 'paid_amount' => $paid,
@@ -1427,13 +1654,17 @@ class FinanceController extends Controller
         foreach ($leadSources as $src => $srcBookings) {
             if (!$src) $src = 'Chat WhatsApp';
             $cnt = $srcBookings->count();
+            $leadsCnt = $cnt;
             $rev = (float) $srcBookings->sum('package_price');
             $pct = $totalBookingsCount > 0 ? round(($cnt / $totalBookingsCount) * 100, 1) : 0;
+            // BUG-19: Closing % computed properly with % sign
+            $closingRatePct = $leadsCnt > 0 ? round(($cnt / $leadsCnt) * 100) : 0;
             $leadSourceData[] = [
                 'channel' => $src,
-                'leads' => $cnt,
+                'leads' => $leadsCnt,
                 'closing' => $cnt,
-                'closing_rate' => '100%',
+                'closing_rate' => $closingRatePct . '%',
+                'closing_rate_pct' => $closingRatePct,
                 'share_pct' => $pct,
                 'revenue' => $rev,
             ];
@@ -1443,12 +1674,24 @@ class FinanceController extends Controller
             $topLeadSource = $leadSourceData[0];
         }
 
+        // AMB-09: Sample counts for UI hide/confirm
+        $sampleCounts = [
+            'bookings' => Booking::whereIn('user_id', $ownerIds)->where('is_sample', true)->count(),
+            'expenses' => FinancialExpense::whereIn('user_id', $ownerIds)->where('is_sample', true)->count(),
+            'employees' => \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->where('is_sample', true)->count(),
+            'reviews' => \App\Models\ClientReview::whereIn('user_id', $ownerIds)->where('is_sample', true)->count(),
+            'evaluations' => \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->where('is_sample', true)->count(),
+        ];
+        $sampleCounts['total'] = array_sum($sampleCounts);
+
         return response()->json([
             'success' => true,
             'data' => [
+                'sample_counts' => $sampleCounts,
                 'team' => [
                     'total_crew' => $employees->count(),
                     'total_salary' => $totalCrewSalary,
+                    'hris_payroll_cost' => $hrisPayrollCost,
                     'avg_rating' => $avgRating,
                     'total_reviews' => $reviews->count(),
                     'crew_list' => $teamData,
@@ -1461,6 +1704,7 @@ class FinanceController extends Controller
                     'most_popular' => $mostPopular,
                     'most_profitable' => $mostProfitable,
                     'least_popular' => $leastPopular,
+                    'insufficient_comparison' => $insufficientPkgComparison,
                     'addons' => $addonsList,
                     'top_addon' => $topAddon,
                     'seasonal_chart' => $seasonalChart,
@@ -1469,6 +1713,7 @@ class FinanceController extends Controller
                 ],
                 'operations' => [
                     'settings' => $opsSetting,
+                    'pelunasan_days' => $pelunasanDays,
                     'studio_utilization' => $utilizationPct . '%',
                     'studio_utilization_rate' => $utilizationPct,
                     'studio_utilization_desc' => $utilizationDesc,
@@ -1480,6 +1725,7 @@ class FinanceController extends Controller
                     'cash_inflow' => $cashInflow,
                     'monthly_ops_cost' => $monthlyOpsCost,
                     'extra_expenses' => $extraExpenses,
+                    'hris_payroll_cost' => $hrisPayrollCost,
                     'total_outflow' => $totalOutflow,
                     'net_cash_flow' => $netCashFlow,
                     'total_receivables' => $totalReceivables,
