@@ -1579,7 +1579,13 @@ class FinanceController extends Controller
         }
 
         // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional + Pengeluaran + HRIS Payroll, Kas Bersih)
-        $grossRevenue = (float) $bookings->sum(fn($b) => max(0, ((float)($b->package_price ?: 0) * (int)($b->package_qty ?: 1)) - (float)($b->discount ?? 0)));
+        $resolveBookingContract = function ($b) {
+            if (!empty($b->total_income) && (float) $b->total_income > 0) {
+                return (float) $b->total_income;
+            }
+            return max(0.0, ((float) ($b->package_price ?: 0) * max(1, (int) ($b->package_qty ?: 1))) - (float) ($b->discount ?? 0));
+        };
+        $grossRevenue = (float) $bookings->sum($resolveBookingContract);
         $cashInflow = (float) $bookings->sum('paid_amount');
         $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
 
@@ -1604,8 +1610,12 @@ class FinanceController extends Controller
         $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
 
         // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days)
-        $unpaidClients = $bookings->where('payment_status', '!=', 'Lunas')->map(function($b) use ($pelunasanDays) {
-            $pkgPrice = max(0, ((float) ($b->package_price ?: 0) * (int) ($b->package_qty ?: 1)) - (float) ($b->discount ?? 0));
+        $unpaidClients = $bookings->filter(function ($b) use ($resolveBookingContract) {
+            $pkgPrice = $resolveBookingContract($b);
+            $paid = (float) ($b->paid_amount ?: 0);
+            return $b->payment_status !== 'Lunas' || ($pkgPrice - $paid) > 0;
+        })->map(function($b) use ($pelunasanDays, $resolveBookingContract) {
+            $pkgPrice = $resolveBookingContract($b);
             $paid = (float) ($b->paid_amount ?: 0);
             $rem = max(0, $pkgPrice - $paid);
 

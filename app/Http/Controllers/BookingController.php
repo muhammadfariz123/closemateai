@@ -288,8 +288,9 @@ class BookingController extends Controller
                 $booking->production_status = 'Pre-Event';
             }
 
-            // Recalculate consistent profit
-            $profitCalc = StudioHelper::calculateBookingProfit($booking);
+            // Recalculate consistent profit (force gross recompute if pricing inputs changed without explicit total_income)
+            $recomputeGross = !$request->filled('total_income') && $request->hasAny(['package_price', 'package_qty', 'discount', 'addons']);
+            $profitCalc = StudioHelper::calculateBookingProfit($booking, $recomputeGross);
             $booking->total_income = $profitCalc['gross'];
             $booking->total_operational_cost = $profitCalc['total_cost'];
             $booking->net_profit = $profitCalc['net_profit'];
@@ -307,6 +308,8 @@ class BookingController extends Controller
                     'note' => $booking->payment_status === 'Lunas' ? 'Pembayaran Lunas Awal' : 'Pembayaran DP Awal',
                     'recorded_by' => $actor->name,
                 ]);
+                $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
+            } elseif ($hasPaymentRows) {
                 $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
             }
 
