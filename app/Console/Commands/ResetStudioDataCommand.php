@@ -79,6 +79,15 @@ class ResetStudioDataCommand extends Command
         if (class_exists(\App\Models\Invoice::class)) {
             \App\Models\Invoice::query()->delete();
         }
+        if (class_exists(\App\Models\InvoicePackage::class)) {
+            \App\Models\InvoicePackage::query()->delete();
+        }
+        if (class_exists(\App\Models\KnowledgeFile::class)) {
+            \App\Models\KnowledgeFile::query()->delete();
+        }
+        if (class_exists(\App\Models\Faq::class)) {
+            \App\Models\Faq::query()->delete();
+        }
         if (class_exists(\App\Models\Quotation::class)) {
             \App\Models\Quotation::query()->delete();
         }
@@ -96,6 +105,9 @@ class ResetStudioDataCommand extends Command
         }
         if (class_exists(\App\Models\ProductionBalance::class)) {
             \App\Models\ProductionBalance::query()->delete();
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
+            \Illuminate\Support\Facades\DB::table('sessions')->delete();
         }
         User::query()->delete();
 
