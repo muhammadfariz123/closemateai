@@ -401,6 +401,11 @@ class InvoiceController extends Controller
                 }
             }
 
+            // Bidirectional identity sync: update client name/WA/address/date on linked Booking, sibling Invoices, and Lead without touching Payment records
+            if ($bookingId) {
+                StudioHelper::syncClientIdentityFromInvoice($user->id, $invoice);
+            }
+
             StudioHelper::logActivity(
                 $user->id,
                 $existing ? 'invoice_updated' : 'invoice_created',

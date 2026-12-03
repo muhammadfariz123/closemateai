@@ -82,17 +82,29 @@ class AuditVerificationTest extends TestCase
         ]);
         $updateRes->assertOk()->assertJson(['success' => true]);
 
-        // Assert NO duplicate invoice created, booking stays Lunas Rp 10jt, and invoice dp1/dp2 reflect Payment table
+        // Assert NO duplicate invoice created, booking stays Lunas Rp 10jt, AND client_name synced across Booking, Lead & Invoice!
         $this->assertEquals(1, Invoice::where('user_id', $owner->id)->count());
         $booking->refresh();
+        $this->assertEquals('TES Danu Revised', $booking->client_name);
         $this->assertEquals(10000000, (float) $booking->paid_amount);
         $this->assertEquals('Lunas', $booking->payment_status);
 
+        // Also check reverse sync: updating Booking client name updates linked Invoice without changing payment
+        $this->postJson('/api/bookings', [
+            'id' => $bookingId,
+            'client_name' => 'TES Danu Final',
+        ])->assertOk()->assertJson(['success' => true]);
+
         $inv = Invoice::findOrFail($invoiceId);
+        $this->assertEquals('TES Danu Final', $inv->client_name);
         $this->assertEquals(3000000, (float) $inv->dp1_amount);
         $this->assertEquals(7000000, (float) $inv->dp2_amount);
         $this->assertEquals(10000000, (float) $inv->total_dp);
         $this->assertEquals('Lunas', $inv->payment_status);
+
+        // Revert back for public invoice check or assert final synced name
+        $pubInv = $this->get('/inv/' . $inv->public_token);
+        $pubInv->assertOk()->assertSee('TES Danu Final');
 
         // Save-as-copy (POST without id even if same invoice_number) generates next sequential number INV-202612-002
         $copyRes = $this->postJson('/api/invoices', [
@@ -105,10 +117,6 @@ class AuditVerificationTest extends TestCase
         $copyRes->assertOk()->assertJson(['success' => true]);
         $this->assertNotEquals($invoiceNo, $copyRes->json('invoice_number'));
         $this->assertStringStartsWith('INV-202612-002', $copyRes->json('invoice_number'));
-
-        // Public invoice via token reflects updated client name
-        $pubInv = $this->get('/inv/' . $inv->public_token);
-        $pubInv->assertOk()->assertSee('TES Danu Revised');
     }
 
     public function test_bug05_bug14_quotation_draft_404_approve_lock_and_convert_to_booking(): void

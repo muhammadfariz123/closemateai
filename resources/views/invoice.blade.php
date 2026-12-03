@@ -4231,7 +4231,7 @@ Terima kasih banyak! 🤍`;
 
             const payload = {
                 id: (!asCopy && editingInvoiceId) ? editingInvoiceId : undefined,
-                booking_id: selectedBookingId || null,
+                booking_id: asCopy ? null : (selectedBookingId || null),
                 invoice_number: document.getElementById('inputNoInvoice')?.value?.trim() || '',
                 invoice_date: document.getElementById('inputTglInvoice')?.value || window.formatLocalDateYmd(new Date()),
                 vendor_name: document.getElementById('inputNamaVendor')?.value || '',

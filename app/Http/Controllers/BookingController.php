@@ -310,8 +310,11 @@ class BookingController extends Controller
                 $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
             }
 
-            // BUG-09: Sync or link Lead -> Booked
-            StudioHelper::syncLeadForBooking($user->id, $booking);
+            // BUG-09 & Bidirectional Identity Sync: Update linked Lead & Invoices (without altering Payment records)
+            StudioHelper::syncLeadForBooking($user->id, $booking, $isExisting && !$actor->isProduction());
+            if ($isExisting && !$actor->isProduction()) {
+                StudioHelper::syncLinkedInvoicesFromBooking($user->id, $booking);
+            }
 
             $activityType = $isExisting ? 'booking_updated' : 'booking_created';
             if ($request->has('production_tracks') && $isExisting) {

@@ -170,7 +170,7 @@ class StudioHelper
     /**
      * Find or create a Lead (Chat) for a booking and mark its status as Booked.
      */
-    public static function syncLeadForBooking(int $ownerId, Booking $booking): ?Chat
+    public static function syncLeadForBooking(int $ownerId, Booking $booking, bool $syncIdentity = false): ?Chat
     {
         if (!Schema::hasTable('chats')) {
             return null;
@@ -207,11 +207,20 @@ class StudioHelper
             ]);
         } elseif ($chat) {
             $chat->status = 'Booking';
-            if (empty($chat->package) && !empty($booking->package_name)) {
+            if ($syncIdentity && !empty($booking->client_name)) {
+                $chat->client_name = $booking->client_name;
+            }
+            if ($syncIdentity && $normalizedPhone !== '') {
+                $chat->client_wa_number = $normalizedPhone;
+            }
+            if (($syncIdentity || empty($chat->package)) && !empty($booking->package_name)) {
                 $chat->package = $booking->package_name;
             }
-            if (empty($chat->event_date) && !empty($booking->event_date)) {
+            if (($syncIdentity || empty($chat->event_date)) && !empty($booking->event_date)) {
                 $chat->event_date = $booking->event_date->format('Y-m-d');
+            }
+            if ($syncIdentity && (!empty($booking->event_address) || !empty($booking->client_address))) {
+                $chat->location = $booking->event_address ?: $booking->client_address;
             }
             $chat->save();
         }
@@ -225,6 +234,87 @@ class StudioHelper
         }
 
         return $chat;
+    }
+
+    /**
+     * Synchronize shared non-payment client/event identity across linked Booking, Invoices, and Lead.
+     * Never modifies paid_amount or Payment records.
+     */
+    public static function syncClientIdentityFromInvoice(int $ownerId, Invoice $invoice): void
+    {
+        if (empty($invoice->booking_id)) {
+            return;
+        }
+
+        $booking = Booking::where('user_id', $ownerId)->find($invoice->booking_id);
+        if (!$booking) {
+            return;
+        }
+
+        $dirty = false;
+        if (!empty($invoice->client_name) && $booking->client_name !== $invoice->client_name) {
+            $booking->client_name = $invoice->client_name;
+            $dirty = true;
+        }
+        if (!empty($invoice->client_wa)) {
+            $norm = self::normalizePhone($invoice->client_wa);
+            if ($norm !== '' && $booking->client_wa_number !== $norm) {
+                $booking->client_wa_number = $norm;
+                $dirty = true;
+            }
+        }
+        if ($invoice->client_address !== null && $booking->client_address !== $invoice->client_address) {
+            $booking->client_address = $invoice->client_address;
+            $dirty = true;
+        }
+        if (!empty($invoice->event_date)) {
+            $invDateStr = $invoice->event_date instanceof \DateTimeInterface
+                ? $invoice->event_date->format('Y-m-d')
+                : substr((string) $invoice->event_date, 0, 10);
+            $bkDateStr = $booking->event_date instanceof \DateTimeInterface
+                ? $booking->event_date->format('Y-m-d')
+                : substr((string) $booking->event_date, 0, 10);
+            if ($invDateStr !== '' && $bkDateStr !== $invDateStr) {
+                $booking->event_date = $invDateStr;
+                $dirty = true;
+            }
+        }
+
+        if ($dirty) {
+            $booking->save();
+        }
+
+        // Propagate to sibling invoices linked to the same booking (without touching payments)
+        if (Schema::hasTable('invoices')) {
+            Invoice::where('user_id', $ownerId)
+                ->where('booking_id', $booking->id)
+                ->where('id', '!=', $invoice->id)
+                ->update([
+                    'client_name' => $booking->client_name,
+                    'client_wa' => $booking->client_wa_number,
+                    'client_address' => $booking->client_address,
+                    'event_date' => $booking->event_date ? $booking->event_date->format('Y-m-d') : null,
+                ]);
+        }
+
+        self::syncLeadForBooking($ownerId, $booking, true);
+    }
+
+    /**
+     * Propagate updated Booking client/event identity to connected Invoices & Lead without touching payments.
+     */
+    public static function syncLinkedInvoicesFromBooking(int $ownerId, Booking $booking): void
+    {
+        if (Schema::hasTable('invoices')) {
+            Invoice::where('user_id', $ownerId)
+                ->where('booking_id', $booking->id)
+                ->update([
+                    'client_name' => $booking->client_name,
+                    'client_wa' => $booking->client_wa_number,
+                    'client_address' => $booking->client_address,
+                    'event_date' => $booking->event_date ? $booking->event_date->format('Y-m-d') : null,
+                ]);
+        }
     }
 
     /**
