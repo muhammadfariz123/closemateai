@@ -67,6 +67,7 @@ class BookingController extends Controller
                 // BUG-07: Uniform net_profit & linked expenses calculation
                 $profitCalc = StudioHelper::calculateBookingProfit($b);
                 $arr = $b->toArray();
+                $arr['event_date'] = $b->event_date ? Carbon::parse($b->event_date)->format('Y-m-d') : null;
                 $arr['recorded_expenses_total'] = $profitCalc['linked_expenses'];
                 $arr['package_hpp'] = $profitCalc['package_hpp'];
                 $arr['total_operational_cost'] = $profitCalc['total_cost'];

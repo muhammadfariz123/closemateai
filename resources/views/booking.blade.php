@@ -377,10 +377,11 @@
         
         <div class="panel" id="calendar_panel">
             <div class="calendar-header">
-                <button class="btn-nav" onclick="changeCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+                <button type="button" class="btn-nav" onclick="changeCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
                 <div class="calendar-title" id="calendar_month_title">Memuat...</div>
-                <button class="btn-nav" onclick="changeCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
+                <button type="button" class="btn-nav" onclick="changeCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
+            <div id="calendar_empty_notice" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; font-size: 12px; color: #475569; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"></div>
             
             <div class="calendar-grid" id="b_calendar_grid">
                 <!-- Headers -->
@@ -1687,6 +1688,13 @@
         }
 
         function changeCalendarMonth(offset) {
+            const filterEl = document.getElementById('b_month_filter');
+            if (filterEl && filterEl.value && filterEl.value !== 'all' && filterEl.value.includes('-')) {
+                const parts = filterEl.value.split('-');
+                currentCalYear = parseInt(parts[0], 10);
+                currentCalMonth = parseInt(parts[1], 10) - 1;
+            }
+
             currentCalMonth += offset;
             if (currentCalMonth > 11) {
                 currentCalMonth = 0;
@@ -1695,7 +1703,39 @@
                 currentCalMonth = 11;
                 currentCalYear--;
             }
+
+            if (filterEl) {
+                const targetVal = `${currentCalYear}-${String(currentCalMonth + 1).padStart(2, '0')}`;
+                let hasOption = Array.from(filterEl.options).some(opt => opt.value === targetVal);
+                if (!hasOption) {
+                    const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                    const opt = document.createElement('option');
+                    opt.value = targetVal;
+                    opt.textContent = `${monthNames[currentCalMonth]} ${currentCalYear}`;
+                    filterEl.appendChild(opt);
+                }
+                filterEl.value = targetVal;
+            }
+
+            renderTable();
             renderCalendar();
+        }
+
+        function jumpCalendarToMonth(yearMonth) {
+            const filterEl = document.getElementById('b_month_filter');
+            if (!filterEl) return;
+            if (yearMonth && yearMonth !== 'all' && !Array.from(filterEl.options).some(o => o.value === yearMonth)) {
+                const parts = yearMonth.split('-');
+                const y = parseInt(parts[0], 10);
+                const m = parseInt(parts[1], 10) - 1;
+                const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                const opt = document.createElement('option');
+                opt.value = yearMonth;
+                opt.textContent = `${monthNames[m] || parts[1]} ${y}`;
+                filterEl.appendChild(opt);
+            }
+            filterEl.value = yearMonth || 'all';
+            filterBookings();
         }
 
         // --- CALENDAR LOGIC ---
@@ -1706,10 +1746,10 @@
             const monthVal = document.getElementById('b_month_filter').value;
             
             // If filter is set to specific month, sync calendar to that month
-            if (monthVal !== 'all') {
+            if (monthVal !== 'all' && monthVal.includes('-')) {
                 const parts = monthVal.split('-');
-                currentCalYear = parseInt(parts[0]);
-                currentCalMonth = parseInt(parts[1]) - 1;
+                currentCalYear = parseInt(parts[0], 10);
+                currentCalMonth = parseInt(parts[1], 10) - 1;
             }
             
             // Update calendar header text
@@ -1740,6 +1780,7 @@
             }
             
             const bookings = getFilteredBookings();
+            let renderedInThisMonth = 0;
             
             for (let i = 1; i <= daysInMonth; i++) {
                 const today = new Date();
@@ -1750,6 +1791,7 @@
                 
                 // Find events for this date
                 const dayEvents = bookings.filter(b => b.event_date && b.event_date.substring(0, 10) === dateStr);
+                renderedInThisMonth += dayEvents.length;
                 
                 let eventsHtml = '';
                 dayEvents.forEach(evt => {
@@ -1787,6 +1829,32 @@
             }
             
             grid.innerHTML = html;
+
+            const noticeEl = document.getElementById('calendar_empty_notice');
+            if (noticeEl) {
+                if (renderedInThisMonth === 0 && globalBookings.length > 0) {
+                    const datedBookings = globalBookings.filter(b => b.event_date && b.event_date.length >= 7);
+                    if (datedBookings.length > 0) {
+                        const firstYm = datedBookings[0].event_date.substring(0, 7);
+                        noticeEl.style.display = 'flex';
+                        noticeEl.innerHTML = `
+                            <span>Tidak ada acara pada bulan ini. Terdapat <strong>${globalBookings.length} booking</strong> terdaftar (terdekat: <strong>${window.escapeHtml(datedBookings[0].event_date.substring(0, 10))}</strong> — ${window.escapeHtml(datedBookings[0].client_name || 'Klien')}).</span>
+                            <div style="display:flex; gap:8px;">
+                                <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:11px; border-radius:6px;" onclick="jumpCalendarToMonth('${window.escapeHtml(firstYm)}')">Buka Bulan Acara</button>
+                                <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:11px; border-radius:6px;" onclick="switchView('table'); jumpCalendarToMonth('all');">Lihat Semua di Tabel</button>
+                            </div>
+                        `;
+                    } else {
+                        noticeEl.style.display = 'flex';
+                        noticeEl.innerHTML = `
+                            <span>Terdapat <strong>${globalBookings.length} booking</strong> tanpa Tanggal Acara.</span>
+                            <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:11px; border-radius:6px;" onclick="switchView('table'); jumpCalendarToMonth('all');">Lihat di Table View</button>
+                        `;
+                    }
+                } else {
+                    noticeEl.style.display = 'none';
+                }
+            }
         }
 
         // --- TABLE LOGIC ---
