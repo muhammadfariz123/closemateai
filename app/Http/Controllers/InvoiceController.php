@@ -97,7 +97,12 @@ class InvoiceController extends Controller
                 $status = 'Terbayar Sebagian';
             }
 
+            $dp1Val = (float) $paymentRows->first()->amount;
+            $dp2Val = max(0.0, $totalPaid - $dp1Val);
+
             $invoice->setAttribute('payments', $formattedPayments);
+            $invoice->setAttribute('dp1_amount', $dp1Val);
+            $invoice->setAttribute('dp2_amount', $dp2Val);
             $invoice->setAttribute('total_dp', $totalPaid);
             $invoice->setAttribute('remaining_balance', $remaining);
             $invoice->setAttribute('payment_status', $status);
@@ -114,6 +119,11 @@ class InvoiceController extends Controller
                 } elseif (empty($booking->paid_amount) || (float) $booking->paid_amount === 0.0) {
                     $status = 'Belum Dibayar';
                 }
+                $dp1Saved = (float) ($invoice->dp1_amount ?? 0);
+                $dp1Calc = $paid > 0 ? ($dp1Saved > 0 && $dp1Saved <= $paid ? $dp1Saved : $paid) : 0.0;
+                $dp2Calc = max(0.0, $paid - $dp1Calc);
+                $invoice->setAttribute('dp1_amount', $dp1Calc);
+                $invoice->setAttribute('dp2_amount', $dp2Calc);
                 $invoice->setAttribute('total_dp', $paid);
                 $invoice->setAttribute('remaining_balance', $remaining);
                 $invoice->setAttribute('payment_status', $status);
@@ -256,6 +266,19 @@ class InvoiceController extends Controller
                         'recorded_by' => $p->recorded_by ?: 'System',
                     ];
                 }
+            } elseif ($bookingId && ($linkedBooking = Booking::where('user_id', $user->id)->find($bookingId)) && (float) ($linkedBooking->paid_amount ?? 0) > 0) {
+                // Legacy booking without rows in payments table: NEVER lower recorded paid_amount
+                $totalDp = (float) $linkedBooking->paid_amount;
+                $dp1 = $totalDp;
+                $dp2 = 0.0;
+                $paymentsArr[] = [
+                    'id' => Str::uuid()->toString(),
+                    'amount' => $totalDp,
+                    'date' => $linkedBooking->payment_date ? Carbon::parse($linkedBooking->payment_date)->format('Y-m-d') : Carbon::now('Asia/Jakarta')->toDateString(),
+                    'method' => 'Transfer Bank',
+                    'note' => 'Pembayaran Tercatat dari Booking',
+                    'recorded_by' => $actor->name,
+                ];
             } elseif ($existing) {
                 $paymentsArr = is_array($existing->payments) ? $existing->payments : [];
                 $totalDp = (float) ($existing->total_dp ?? 0);

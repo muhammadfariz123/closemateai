@@ -140,6 +140,9 @@ class StudioHelper
                 ];
             })->values()->all();
 
+            $dp1 = $payments->isNotEmpty() ? (float) $payments->first()->amount : 0.0;
+            $dp2 = max(0.0, $totalPaid - $dp1);
+
             foreach ($invoices as $inv) {
                 $invGrand = (float) $inv->grand_total;
                 $invPaid = $totalPaid;
@@ -152,6 +155,8 @@ class StudioHelper
                 }
 
                 $inv->payments = $mappedPayments;
+                $inv->dp1_amount = $dp1;
+                $inv->dp2_amount = $dp2;
                 $inv->total_dp = $invPaid;
                 $inv->remaining_balance = $invRem;
                 $inv->payment_status = $invStatus;

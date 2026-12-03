@@ -82,14 +82,31 @@ class AuditVerificationTest extends TestCase
         ]);
         $updateRes->assertOk()->assertJson(['success' => true]);
 
-        // Assert NO duplicate invoice created and booking stays Lunas Rp 10jt
+        // Assert NO duplicate invoice created, booking stays Lunas Rp 10jt, and invoice dp1/dp2 reflect Payment table
         $this->assertEquals(1, Invoice::where('user_id', $owner->id)->count());
         $booking->refresh();
         $this->assertEquals(10000000, (float) $booking->paid_amount);
         $this->assertEquals('Lunas', $booking->payment_status);
 
-        // Public invoice via token reflects updated client name
         $inv = Invoice::findOrFail($invoiceId);
+        $this->assertEquals(3000000, (float) $inv->dp1_amount);
+        $this->assertEquals(7000000, (float) $inv->dp2_amount);
+        $this->assertEquals(10000000, (float) $inv->total_dp);
+        $this->assertEquals('Lunas', $inv->payment_status);
+
+        // Save-as-copy (POST without id even if same invoice_number) generates next sequential number INV-202612-002
+        $copyRes = $this->postJson('/api/invoices', [
+            'invoice_number' => $invoiceNo,
+            'invoice_date' => '2026-12-05',
+            'client_name' => 'TES Danu Copy',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 10000000,
+        ]);
+        $copyRes->assertOk()->assertJson(['success' => true]);
+        $this->assertNotEquals($invoiceNo, $copyRes->json('invoice_number'));
+        $this->assertStringStartsWith('INV-202612-002', $copyRes->json('invoice_number'));
+
+        // Public invoice via token reflects updated client name
         $pubInv = $this->get('/inv/' . $inv->public_token);
         $pubInv->assertOk()->assertSee('TES Danu Revised');
     }

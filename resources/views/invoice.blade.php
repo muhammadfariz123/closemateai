@@ -995,7 +995,7 @@
 
         <div class="actions-row">
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                <button type="button" class="btn btn-primary" id="tabBtnInvoiceBaru" onclick="switchView('baru')"><i class="fa-solid fa-plus"></i> Invoice Baru</button>
+                <button type="button" class="btn btn-primary" id="tabBtnInvoiceBaru" onclick="startNewInvoice()"><i class="fa-solid fa-plus"></i> Invoice Baru</button>
                 <button type="button" class="btn btn-secondary" id="tabBtnInvoiceTersimpan" onclick="switchView('tersimpan')"><i class="fa-regular fa-folder-open"></i> <span id="savedInvoiceCountText">Invoice Tersimpan (0)</span></button>
             </div>
             
@@ -1087,13 +1087,13 @@
                         
                         <div class="form-group">
                             <label class="form-label" id="labelNamaKlien">Nama Klien (Pengantin)</label>
-                            <input type="text" class="form-control" value="Rian & Amel" id="inputNamaKlien" oninput="syncPreviewClientWa(); updateWaDraft();">
+                            <input type="text" class="form-control" value="" placeholder="Contoh: Rian & Amel" id="inputNamaKlien" oninput="syncPreviewClientWa(); updateWaDraft();">
                         </div>
                         
                         <div class="form-group">
                             <label class="form-label" id="labelNoWaKlien">No WhatsApp Klien</label>
-                            <input type="text" class="form-control" value="081234567890" id="inputNoWaKlien" oninput="syncPreviewClientWa(); updateWaDraft();">
-                            <div id="helperWaKlien" style="font-size: 11px; color: #a1a5b7; margin-top: 4px;">+6281234567890</div>
+                            <input type="text" class="form-control" value="" placeholder="Contoh: 6281234567890" id="inputNoWaKlien" oninput="syncPreviewClientWa(); updateWaDraft();">
+                            <div id="helperWaKlien" style="font-size: 11px; color: #a1a5b7; margin-top: 4px;">-</div>
                         </div>
                         
                         <div class="form-group">
@@ -1120,7 +1120,7 @@
                         <div class="form-group" style="position: relative;">
                             <label class="form-label" id="labelPaketUtama">Nama Paket Pernikahan</label>
                             <div style="position: relative;">
-                                <input type="text" class="form-control" value="Premium Wedding Documentation" id="inputPaketUtama" oninput="calculateTotals(); updateWaDraft();" style="padding-right: 40px;">
+                                <input type="text" class="form-control" value="" placeholder="Pilih atau ketik nama paket" id="inputPaketUtama" oninput="calculateTotals(); updateWaDraft();" style="padding-right: 40px;">
                                 <div id="btnTogglePaketDropdown" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--text-dark); cursor: pointer; padding: 4px;" onclick="togglePaketDropdown(event)">
                                     <i class="fa-solid fa-chevron-down" style="font-size: 13px;"></i>
                                 </div>
@@ -1131,7 +1131,7 @@
                         
                         <div class="form-group">
                             <label class="form-label" id="labelHargaUtama">Harga Paket Utama</label>
-                            <input type="text" class="form-control" value="Rp 10.000.000" id="inputHargaUtama" oninput="handleCurrencyInput(this); calculateTotals();">
+                            <input type="text" class="form-control" value="Rp 0" placeholder="Rp 0" id="inputHargaUtama" oninput="handleCurrencyInput(this); calculateTotals();">
                         </div>
                         
                         <div class="form-group">
@@ -1141,7 +1141,7 @@
                         
                         <div class="form-group">
                             <label class="form-label" id="labelDiskon">Diskon / Potongan</label>
-                            <input type="text" class="form-control" value="Rp 500.000" id="inputDiskon" oninput="handleCurrencyInput(this); calculateTotals();">
+                            <input type="text" class="form-control" value="Rp 0" placeholder="Rp 0" id="inputDiskon" oninput="handleCurrencyInput(this); calculateTotals();">
                         </div>
 
                         <div id="paketTambahanContainer"></div>
@@ -1199,13 +1199,13 @@
                             </div>
                             <div id="wrapperDP1">
                                 <label class="form-label" id="labelNominalDP1">Nominal DP 1</label>
-                                <input type="text" class="form-control" value="Rp 3.000.000" id="inputDP1" oninput="handleCurrencyInput(this); calculateTotals();">
+                                <input type="text" class="form-control" value="Rp 0" placeholder="Rp 0" id="inputDP1" oninput="handleCurrencyInput(this); calculateTotals();">
                             </div>
                         </div>
                         
                         <div class="form-group" id="wrapperDP2">
                             <label class="form-label" id="labelNominalDP2">Nominal DP 2</label>
-                            <input type="text" class="form-control" value="Rp 0" id="inputDP2" oninput="handleCurrencyInput(this); calculateTotals();">
+                            <input type="text" class="form-control" value="Rp 0" placeholder="Rp 0" id="inputDP2" oninput="handleCurrencyInput(this); calculateTotals();">
                         </div>
                         
                         <div class="termin-summary-card" id="cardTerminSummary" style="background: #f8f9fa; border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 18px; margin: 16px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -4324,7 +4324,23 @@ Terima kasih banyak! 🤍`;
             const btnCopy = document.getElementById('btnSimpanSalinan');
             if (btnCopy) btnCopy.style.display = 'inline-flex';
 
-            // 1. Basic Fields
+            // 1. Basic Fields (derive DP1/DP2 cleanly from single-source Payment records if available)
+            const invPayments = Array.isArray(inv.payments) ? inv.payments : [];
+            let loadedDp1 = Number(inv.dp1_amount ?? 0);
+            let loadedDp2 = Number(inv.dp2_amount ?? 0);
+            const loadedTotalDp = Number(inv.total_dp ?? (loadedDp1 + loadedDp2));
+            if (invPayments.length > 0) {
+                loadedDp1 = Number(invPayments[0]?.amount ?? 0);
+                loadedDp2 = Math.max(0, loadedTotalDp - loadedDp1);
+            } else if (loadedTotalDp > (loadedDp1 + loadedDp2)) {
+                loadedDp2 = Math.max(0, loadedTotalDp - loadedDp1);
+            }
+
+            let loadedTermin = inv.termin_label || 'Uang Muka / DP 1';
+            if (inv.payment_status === 'Lunas') {
+                loadedTermin = 'Pelunasan / Final Payment';
+            }
+
             if (document.getElementById('inputNoInvoice')) document.getElementById('inputNoInvoice').value = inv.invoice_number || '';
             if (document.getElementById('inputNamaVendor')) document.getElementById('inputNamaVendor').value = inv.vendor_name || '';
             if (document.getElementById('inputAlamatVendor')) document.getElementById('inputAlamatVendor').value = inv.vendor_address || '';
@@ -4332,13 +4348,14 @@ Terima kasih banyak! 🤍`;
             if (document.getElementById('inputNoWaKlien')) document.getElementById('inputNoWaKlien').value = inv.client_wa || '';
             if (document.getElementById('inputAlamatKlien')) document.getElementById('inputAlamatKlien').value = inv.client_address || '';
             if (document.getElementById('inputTglAcara')) document.getElementById('inputTglAcara').value = cleanDateOnly(inv.event_date);
-            if (document.getElementById('selectTermin')) document.getElementById('selectTermin').value = inv.termin_label || 'Uang Muka / DP 1';
+            if (document.getElementById('selectTermin')) document.getElementById('selectTermin').value = loadedTermin;
             if (document.getElementById('inputPaketUtama')) document.getElementById('inputPaketUtama').value = inv.package_name || '';
-            if (document.getElementById('inputHargaUtama')) document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(inv.package_price || 0);
+            if (document.getElementById('inputHargaUtama')) document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(Number(inv.package_price ?? 0));
             if (document.getElementById('inputJumlahPaket')) document.getElementById('inputJumlahPaket').value = inv.package_qty || 1;
-            if (document.getElementById('inputDiskon')) document.getElementById('inputDiskon').value = 'Rp ' + formatRupiah(inv.discount || 0);
-            if (document.getElementById('inputDP1')) document.getElementById('inputDP1').value = 'Rp ' + formatRupiah(inv.dp1_amount || 0);
-            if (document.getElementById('inputDP2')) document.getElementById('inputDP2').value = 'Rp ' + formatRupiah(inv.dp2_amount || 0);
+            if (document.getElementById('inputDiskon')) document.getElementById('inputDiskon').value = 'Rp ' + formatRupiah(Number(inv.discount ?? 0));
+            if (document.getElementById('inputDP1')) document.getElementById('inputDP1').value = 'Rp ' + formatRupiah(loadedDp1);
+            if (document.getElementById('inputDP2')) document.getElementById('inputDP2').value = 'Rp ' + formatRupiah(loadedDp2);
+            if (document.getElementById('inputManualTotalDP')) document.getElementById('inputManualTotalDP').value = 'Rp ' + formatRupiah(loadedTotalDp);
             if (document.getElementById('inputNamaBank')) document.getElementById('inputNamaBank').value = inv.bank_name || '';
             if (document.getElementById('inputNoRekening')) document.getElementById('inputNoRekening').value = inv.bank_account_number || '';
             if (document.getElementById('inputAtasNama')) document.getElementById('inputAtasNama').value = inv.bank_account_name || '';
@@ -4519,30 +4536,98 @@ Terima kasih banyak! 🤍`;
             container.innerHTML = html;
         }
 
+        function resetInvoiceFormToDefaults() {
+            editingInvoiceId = null;
+            selectedBookingId = null;
+            const btnCopy = document.getElementById('btnSimpanSalinan');
+            if (btnCopy) btnCopy.style.display = 'none';
+            const box = document.getElementById('bookingConnectedBox');
+            if (box) box.style.display = 'none';
+
+            if (document.getElementById('inputNamaKlien')) document.getElementById('inputNamaKlien').value = '';
+            if (document.getElementById('inputNoWaKlien')) document.getElementById('inputNoWaKlien').value = '';
+            if (document.getElementById('inputAlamatKlien')) document.getElementById('inputAlamatKlien').value = '';
+            if (document.getElementById('inputTglAcara')) document.getElementById('inputTglAcara').value = '';
+            if (document.getElementById('inputPaketUtama')) document.getElementById('inputPaketUtama').value = '';
+            if (document.getElementById('inputHargaUtama')) document.getElementById('inputHargaUtama').value = 'Rp 0';
+            if (document.getElementById('inputJumlahPaket')) document.getElementById('inputJumlahPaket').value = 1;
+            if (document.getElementById('inputDiskon')) document.getElementById('inputDiskon').value = 'Rp 0';
+            if (document.getElementById('inputDP1')) document.getElementById('inputDP1').value = 'Rp 0';
+            if (document.getElementById('inputDP2')) document.getElementById('inputDP2').value = 'Rp 0';
+            if (document.getElementById('inputManualTotalDP')) document.getElementById('inputManualTotalDP').value = 'Rp 0';
+            if (document.getElementById('inputTglJatuhTempo')) document.getElementById('inputTglJatuhTempo').value = '';
+            if (document.getElementById('selectTermin')) document.getElementById('selectTermin').value = 'Uang Muka / DP 1';
+
+            const extraPkgContainer = document.getElementById('paketTambahanContainer');
+            if (extraPkgContainer) extraPkgContainer.innerHTML = '';
+            const addonContainer = document.getElementById('addonContainer');
+            if (addonContainer) addonContainer.innerHTML = '';
+
+            const autoVal = document.getElementById('previewAutoInvoice')?.innerText?.trim();
+            const noEl = document.getElementById('inputNoInvoice');
+            if (noEl && autoVal && autoVal !== '-') {
+                noEl.value = autoVal;
+                syncPreview('inputNoInvoice', 'previewNoInvoice');
+            }
+        }
+
+        function startNewInvoice() {
+            resetInvoiceFormToDefaults();
+            if (typeof setPelunasanMode === 'function') {
+                setPelunasanMode('auto');
+            }
+            syncPreviewClientWa();
+            syncPreviewDate();
+            syncJatuhTempoPreview();
+            calculateTotals();
+            updateWaDraft();
+            switchView('baru');
+        }
+
         function pilihBooking(bookingId) {
             const b = allBookingsList.find(x => String(x.id) === String(bookingId));
             if (!b) return;
 
-            editingInvoiceId = null;
-            const btnCopy = document.getElementById('btnSimpanSalinan');
-            if (btnCopy) btnCopy.style.display = 'none';
+            // BUG-03: Reset ALL form fields to clean defaults FIRST so zero old values ever leak
+            resetInvoiceFormToDefaults();
 
             selectedBookingId = b.id;
 
             const cleanDate = cleanDateOnly(b.event_date);
+            const pkgPrice = Number(b.package_price ?? b.total_price ?? 0);
+            const discVal = Number(b.discount ?? 0);
+            const paidVal = Number(b.paid_amount ?? 0);
+            const qtyVal = Number(b.package_qty ?? 1) || 1;
+            const dueClean = b.pelunasan_due_date ? cleanDateOnly(b.pelunasan_due_date) : '';
 
-            // BUG-03: Overwrite ALL fields cleanly using ?? '' / ?? 0 so prior values never leak
+            // Overwrite ALL fields cleanly using ?? '' / ?? 0
             document.getElementById('inputNamaKlien').value = b.client_name ?? '';
             document.getElementById('inputNoWaKlien').value = b.client_wa_number ?? b.client_phone ?? '';
             document.getElementById('inputAlamatKlien').value = b.client_address ?? '';
             document.getElementById('inputTglAcara').value = cleanDate ?? '';
             document.getElementById('inputPaketUtama').value = b.package_name ?? '';
-            document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(b.package_price ?? b.total_price ?? 0);
+            document.getElementById('inputHargaUtama').value = 'Rp ' + formatRupiah(pkgPrice);
             if (document.getElementById('inputJumlahPaket')) {
-                document.getElementById('inputJumlahPaket').value = b.package_qty ?? 1;
+                document.getElementById('inputJumlahPaket').value = qtyVal;
             }
             if (document.getElementById('inputDiskon')) {
-                document.getElementById('inputDiskon').value = 'Rp ' + formatRupiah(b.discount ?? 0);
+                document.getElementById('inputDiskon').value = 'Rp ' + formatRupiah(discVal);
+            }
+            if (document.getElementById('inputDP1')) {
+                document.getElementById('inputDP1').value = 'Rp ' + formatRupiah(paidVal);
+            }
+            if (document.getElementById('inputDP2')) {
+                document.getElementById('inputDP2').value = 'Rp 0';
+            }
+            if (document.getElementById('inputManualTotalDP')) {
+                document.getElementById('inputManualTotalDP').value = 'Rp ' + formatRupiah(paidVal);
+            }
+            if (document.getElementById('inputTglJatuhTempo')) {
+                document.getElementById('inputTglJatuhTempo').value = dueClean ?? '';
+            }
+            if (document.getElementById('selectTermin')) {
+                const isLunasBooking = String(b.payment_status || '').toLowerCase().includes('lunas');
+                document.getElementById('selectTermin').value = isLunasBooking ? 'Pelunasan / Final Payment' : 'Uang Muka / DP 1';
             }
 
             const extraPkgContainer = document.getElementById('paketTambahanContainer');
@@ -4552,7 +4637,7 @@ Terima kasih banyak! 🤍`;
                 addonContainer.innerHTML = '';
                 const bAddons = Array.isArray(b.addons) ? b.addons : [];
                 bAddons.forEach(a => {
-                    if (!a || (!a.name && !(a.price > 0))) return;
+                    if (!a || (!a.name && !(Number(a.price ?? 0) > 0))) return;
                     const div = document.createElement('div');
                     div.className = 'addon-item-box';
                     div.style = "border: 1px solid var(--border-color); border-radius: 8px; padding: 16px; margin-bottom: 16px; position: relative; background: #ffffff;";
@@ -4562,7 +4647,7 @@ Terima kasih banyak! 🤍`;
                         </button>
                         <div class="form-group" style="margin-bottom: 12px;">
                             <label class="form-label">${currentLang === 'en' ? 'Add-on Item Name' : 'Nama Item Add-on'}</label>
-                            <input type="text" class="form-control addon-name" value="${escapeTermAttr(a.name || '')}" placeholder="Nama Add-on" oninput="calculateTotals(); updateWaDraft();">
+                            <input type="text" class="form-control addon-name" value="${escapeTermAttr(a.name ?? '')}" placeholder="Nama Add-on" oninput="calculateTotals(); updateWaDraft();">
                         </div>
                         <div class="form-row form-row-2col" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                             <div>
@@ -4571,7 +4656,7 @@ Terima kasih banyak! 🤍`;
                             </div>
                             <div>
                                 <label class="form-label">${currentLang === 'en' ? 'Price' : 'Harga'}</label>
-                                <input type="text" class="form-control addon-price" value="Rp ${formatRupiah(a.price ?? 0)}" oninput="handleCurrencyInput(this); calculateTotals();">
+                                <input type="text" class="form-control addon-price" value="Rp ${formatRupiah(Number(a.price ?? 0))}" oninput="handleCurrencyInput(this); calculateTotals();">
                             </div>
                         </div>`;
                     addonContainer.appendChild(div);
@@ -4582,28 +4667,19 @@ Terima kasih banyak! 🤍`;
             if (box) {
                 box.style.display = 'block';
                 const txt = document.getElementById('bookingConnectedText');
-                if (txt) txt.textContent = `Terhubung ke Booking: ${b.client_name || '-'} — ${cleanDate || '-'}`;
+                if (txt) txt.textContent = `Terhubung ke Booking: ${b.client_name ?? '-'} — ${cleanDate || '-'}`;
             }
 
-            if (b.paid_amount && parseCurrency(b.paid_amount) > 0) {
-                const paidVal = parseCurrency(b.paid_amount);
-                const infoText = document.getElementById('pelunasanInfoText');
-                if (infoText) {
-                    infoText.innerText = `DP tercatat dari booking: Rp ${formatRupiah(paidVal)}`;
-                }
-                const manualInput = document.getElementById('inputManualTotalDP');
-                if (manualInput) {
-                    manualInput.value = 'Rp ' + formatRupiah(paidVal);
-                }
-            } else {
-                const infoText = document.getElementById('pelunasanInfoText');
-                if (infoText) {
-                    infoText.innerText = 'Belum ada DP tercatat untuk klien ini.';
-                }
+            const infoText = document.getElementById('pelunasanInfoText');
+            if (infoText) {
+                infoText.innerText = paidVal > 0
+                    ? `DP tercatat dari booking: Rp ${formatRupiah(paidVal)}`
+                    : 'Belum ada DP tercatat untuk klien ini.';
             }
 
             syncPreviewClientWa();
             syncPreviewDate();
+            syncJatuhTempoPreview();
             calculateTotals();
             updateWaDraft();
             closeBookingModal();
