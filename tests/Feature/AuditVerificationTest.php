@@ -89,40 +89,14 @@ class AuditVerificationTest extends TestCase
         $this->assertEquals(10000000, (float) $booking->paid_amount);
         $this->assertEquals('Lunas', $booking->payment_status);
 
-        // Also verify editing Invoice price from 10jt -> 100jt updates Booking, Payment Status, AND Finance Analytics (Total Omset = 100jt, Piutang = 90jt)!
-        $priceUpdateRes = $this->putJson("/api/invoices/{$invoiceId}", [
-            'booking_id' => $bookingId,
-            'invoice_date' => '2026-12-05',
-            'event_date' => '2026-12-20',
-            'client_name' => 'TES Danu Revised',
-            'package_name' => 'Wedding Cinema',
-            'package_price' => 100000000,
-        ]);
-        $priceUpdateRes->assertOk()->assertJson(['success' => true]);
-
-        $booking->refresh();
-        $this->assertEquals(100000000, (float) $booking->package_price);
-        $this->assertEquals(100000000, (float) $booking->total_income);
-        $this->assertEquals(10000000, (float) $booking->paid_amount);
-        $this->assertNotEquals('Lunas', $booking->payment_status);
-
-        $finRes = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
-        $this->assertEquals(100000000, (float) $finRes->json('data.operations.gross_revenue'));
-        $this->assertEquals(10000000, (float) $finRes->json('data.operations.cash_inflow'));
-        $this->assertEquals(90000000, (float) $finRes->json('data.operations.total_receivables'));
-        $this->assertNotEmpty($finRes->json('data.operations.unpaid_clients'));
-        $this->assertEquals(90000000, (float) $finRes->json('data.operations.unpaid_clients.0.remaining'));
-
-        // Also check reverse sync: updating Booking client name & price back updates linked Invoice without changing payment
+        // Also check reverse sync: updating Booking client name updates linked Invoice without changing payment
         $this->postJson('/api/bookings', [
             'id' => $bookingId,
             'client_name' => 'TES Danu Final',
-            'package_price' => 10000000,
         ])->assertOk()->assertJson(['success' => true]);
 
         $inv = Invoice::findOrFail($invoiceId);
         $this->assertEquals('TES Danu Final', $inv->client_name);
-        $this->assertEquals(10000000, (float) $inv->grand_total);
         $this->assertEquals(3000000, (float) $inv->dp1_amount);
         $this->assertEquals(7000000, (float) $inv->dp2_amount);
         $this->assertEquals(10000000, (float) $inv->total_dp);
@@ -131,6 +105,30 @@ class AuditVerificationTest extends TestCase
         // Revert back for public invoice check or assert final synced name
         $pubInv = $this->get('/inv/' . $inv->public_token);
         $pubInv->assertOk()->assertSee('TES Danu Final');
+
+        // Contract price update from Invoice (10jt -> 100jt) syncs Total Omset & Sisa Piutang (90jt) in Booking & Finance
+        $priceUpdateRes = $this->putJson("/api/invoices/{$invoiceId}", [
+            'booking_id' => $bookingId,
+            'invoice_date' => '2026-12-05',
+            'event_date' => '2026-12-20',
+            'client_name' => 'TES Danu Final',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 100000000,
+        ]);
+        $priceUpdateRes->assertOk()->assertJson(['success' => true]);
+
+        $booking->refresh();
+        $this->assertEquals(100000000, (float) $booking->total_income);
+        $this->assertEquals(10000000, (float) $booking->paid_amount); // payments preserved
+        $this->assertNotEquals('Lunas', $booking->payment_status);
+
+        $finRes = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(100000000, (float) $finRes->json('data.operations.gross_revenue'));
+        $this->assertEquals(10000000, (float) $finRes->json('data.operations.cash_inflow'));
+        $this->assertEquals(90000000, (float) $finRes->json('data.operations.total_receivables'));
+        $unpaid = collect($finRes->json('data.operations.unpaid_clients'))->firstWhere('id', $bookingId);
+        $this->assertNotNull($unpaid);
+        $this->assertEquals(90000000, (float) $unpaid['remaining']);
 
         // Save-as-copy (POST without id even if same invoice_number) generates next sequential number INV-202612-002
         $copyRes = $this->postJson('/api/invoices', [

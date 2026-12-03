@@ -105,7 +105,7 @@ class FinanceController extends Controller
             fputcsv($out, []);
 
             // 1. Ringkasan Eksekutif Keuangan
-            $totalOmset = $bookings->sum('total_income') ?: $bookings->sum('package_price');
+            $totalOmset = $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
             $uangMasuk = $bookings->sum('paid_amount');
             $sisaPiutang = max(0, $totalOmset - $uangMasuk);
             $pengeluaranOps = $bookings->sum('total_operational_cost');
@@ -1004,7 +1004,7 @@ class FinanceController extends Controller
         $ownerId = $owner ? $owner->id : 1;
 
         $booking = Booking::where('user_id', $ownerId)->findOrFail($id);
-        $totalPrice = max(0, ((float) $booking->package_price * (int) ($booking->package_qty ?: 1)) - (float) ($booking->discount ?? 0));
+        $totalPrice = \App\Services\StudioHelper::getBookingContractTotal($booking);
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($ownerId, $actor, $booking, $totalPrice) {
             $alreadyPaid = (float) \App\Models\Payment::where('user_id', $ownerId)
@@ -1579,13 +1579,7 @@ class FinanceController extends Controller
         }
 
         // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional + Pengeluaran + HRIS Payroll, Kas Bersih)
-        $resolveBookingContract = function ($b) {
-            if (!empty($b->total_income) && (float) $b->total_income > 0) {
-                return (float) $b->total_income;
-            }
-            return max(0.0, ((float) ($b->package_price ?: 0) * max(1, (int) ($b->package_qty ?: 1))) - (float) ($b->discount ?? 0));
-        };
-        $grossRevenue = (float) $bookings->sum($resolveBookingContract);
+        $grossRevenue = (float) $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
         $cashInflow = (float) $bookings->sum('paid_amount');
         $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
 
@@ -1610,12 +1604,12 @@ class FinanceController extends Controller
         $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
 
         // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days)
-        $unpaidClients = $bookings->filter(function ($b) use ($resolveBookingContract) {
-            $pkgPrice = $resolveBookingContract($b);
+        $unpaidClients = $bookings->filter(function($b) {
+            $contractTotal = \App\Services\StudioHelper::getBookingContractTotal($b);
             $paid = (float) ($b->paid_amount ?: 0);
-            return $b->payment_status !== 'Lunas' || ($pkgPrice - $paid) > 0;
-        })->map(function($b) use ($pelunasanDays, $resolveBookingContract) {
-            $pkgPrice = $resolveBookingContract($b);
+            return ($contractTotal > 0 && $paid < $contractTotal) || $b->payment_status !== 'Lunas';
+        })->map(function($b) use ($pelunasanDays) {
+            $pkgPrice = \App\Services\StudioHelper::getBookingContractTotal($b);
             $paid = (float) ($b->paid_amount ?: 0);
             $rem = max(0, $pkgPrice - $paid);
 

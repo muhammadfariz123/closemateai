@@ -288,17 +288,18 @@ class BookingController extends Controller
                 $booking->production_status = 'Pre-Event';
             }
 
-            // Recalculate consistent profit (force gross recompute if pricing inputs changed without explicit total_income)
-            $recomputeGross = !$request->filled('total_income') && $request->hasAny(['package_price', 'package_qty', 'discount', 'addons']);
-            $profitCalc = StudioHelper::calculateBookingProfit($booking, $recomputeGross);
+            // Recalculate consistent profit & sync payment status if contract total changed
+            $profitCalc = StudioHelper::calculateBookingProfit($booking);
             $booking->total_income = $profitCalc['gross'];
             $booking->total_operational_cost = $profitCalc['total_cost'];
             $booking->net_profit = $profitCalc['net_profit'];
 
             $booking->save();
 
-            // BUG-01: Create initial Payment row if manual booking created with paid_amount > 0 and no Payment rows yet
-            if (!$hasPaymentRows && (float) $booking->paid_amount > 0 && !Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->exists()) {
+            if ($isExisting && $hasPaymentRows) {
+                $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
+            } elseif (!$hasPaymentRows && (float) $booking->paid_amount > 0 && !Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->exists()) {
+                // BUG-01: Create initial Payment row if manual booking created with paid_amount > 0 and no Payment rows yet
                 Payment::create([
                     'user_id' => $user->id,
                     'booking_id' => $booking->id,
@@ -308,8 +309,6 @@ class BookingController extends Controller
                     'note' => $booking->payment_status === 'Lunas' ? 'Pembayaran Lunas Awal' : 'Pembayaran DP Awal',
                     'recorded_by' => $actor->name,
                 ]);
-                $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
-            } elseif ($hasPaymentRows) {
                 $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
             }
 

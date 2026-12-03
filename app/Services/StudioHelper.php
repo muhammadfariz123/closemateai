@@ -42,22 +42,35 @@ class StudioHelper
     }
 
     /**
-     * Calculate accurate booking financial breakdown including linked expenses and package HPP.
+     * Authoritative contract total for a Booking (prefers synced total_income/grand_total when extra packages exist,
+     * otherwise computes from package_price * qty + addons - discount).
      */
-    public static function calculateBookingProfit(Booking $booking, bool $recomputeGross = false): array
+    public static function getBookingContractTotal(Booking $booking): float
     {
         $qty = max(1, (int) ($booking->package_qty ?: 1));
-        $addonsTotal = 0.0;
+        $addonTotal = 0.0;
         if (is_array($booking->addons)) {
             foreach ($booking->addons as $ad) {
                 $adQty = max(1, (int) ($ad['qty'] ?? 1));
-                $adPrice = (float) ($ad['price'] ?? 0);
-                $addonsTotal += ($adPrice * $adQty);
+                $addonTotal += ((float) ($ad['price'] ?? 0)) * $adQty;
             }
         }
-        $pkgTotal = max(0, (((float) ($booking->package_price ?: 0)) * $qty) + $addonsTotal - (float) ($booking->discount ?: 0));
-        $baseIncome = (float) ($booking->total_income ?: 0);
-        $gross = max(0, ($recomputeGross || $baseIncome <= 0) ? $pkgTotal : $baseIncome);
+        $pkgComputed = max(0.0, (((float) ($booking->package_price ?: 0)) * $qty) + $addonTotal - (float) ($booking->discount ?: 0));
+        $storedIncome = (float) ($booking->total_income ?: 0);
+
+        if ($storedIncome > $pkgComputed && $pkgComputed > 0) {
+            return $storedIncome;
+        }
+        return $pkgComputed > 0 ? $pkgComputed : max(0.0, $storedIncome);
+    }
+
+    /**
+     * Calculate accurate booking financial breakdown including linked expenses and package HPP.
+     */
+    public static function calculateBookingProfit(Booking $booking, ?float $overrideGross = null): array
+    {
+        $qty = max(1, (int) ($booking->package_qty ?: 1));
+        $gross = $overrideGross !== null ? max(0.0, $overrideGross) : self::getBookingContractTotal($booking);
 
         $opsBreakdownCost = (float) ($booking->total_operational_cost ?: 0);
 
@@ -112,7 +125,7 @@ class StudioHelper
             ->get();
 
         $totalPaid = (float) $payments->sum('amount');
-        $gross = (float) ($booking->total_income ?: ((float) $booking->package_price * max(1, (int) ($booking->package_qty ?: 1)) - (float) ($booking->discount ?: 0)));
+        $gross = self::getBookingContractTotal($booking);
         $paymentCount = $payments->count();
 
         if ($totalPaid <= 0) {
@@ -169,6 +182,19 @@ class StudioHelper
                 $inv->remaining_balance = $invRem;
                 $inv->payment_status = $invStatus;
                 $inv->save();
+            }
+        } elseif ($totalPaid <= 0 && (float) ($booking->paid_amount ?? 0) > 0) {
+            // No payment rows yet (legacy booking): still keep invoice status synced cleanly without overwriting booking
+            $invPaid = (float) $booking->paid_amount;
+            if (Schema::hasTable('invoices')) {
+                foreach (Invoice::where('user_id', $ownerId)->where('booking_id', $booking->id)->get() as $inv) {
+                    $invGrand = (float) $inv->grand_total;
+                    $invRem = max(0, $invGrand - $invPaid);
+                    $inv->total_dp = $invPaid;
+                    $inv->remaining_balance = $invRem;
+                    $inv->payment_status = ($invPaid > 0 && $invRem <= 0 && $invGrand > 0) ? 'Lunas' : 'Terbayar Sebagian';
+                    $inv->save();
+                }
             }
         }
 
@@ -245,8 +271,8 @@ class StudioHelper
     }
 
     /**
-     * Synchronize shared client identity, package pricing, and payment status across linked Booking, Invoices, Lead, and Finance.
-     * Never deletes or lowers Payment records or paid_amount.
+     * Synchronize shared non-payment client/event/pricing details across linked Booking, sibling Invoices, and Lead.
+     * Never lowers paid_amount or overwrites Payment records.
      */
     public static function syncClientIdentityFromInvoice(int $ownerId, Invoice $invoice): void
     {
@@ -280,24 +306,40 @@ class StudioHelper
             }
         }
 
-        // Sync contract/package values so Booking & Finance stay 100% in sync with edited Invoice
+        // Sync contract pricing, package, discount, addons, and total_income from Invoice
         if (!empty($invoice->package_name)) {
             $booking->package_name = $invoice->package_name;
         }
         $booking->package_price = (float) ($invoice->package_price ?? 0);
-        $booking->package_qty = max(1, (int) ($invoice->package_qty ?: 1));
-        $booking->discount = (float) ($invoice->total_discount ?? $invoice->discount ?? 0);
+        $booking->package_qty = max(1, (int) ($invoice->package_qty ?? 1));
+        $booking->discount = (float) ($invoice->total_discount ?? ($invoice->discount ?? 0));
         if (is_array($invoice->addons)) {
             $booking->addons = $invoice->addons;
         }
-        $booking->total_income = (float) ($invoice->grand_total ?? 0);
+        $invGrand = (float) ($invoice->grand_total ?? 0);
+        $booking->total_income = $invGrand;
 
-        $profitCalc = self::calculateBookingProfit($booking, false);
+        $profitCalc = self::calculateBookingProfit($booking, $invGrand);
         $booking->total_operational_cost = $profitCalc['total_cost'];
         $booking->net_profit = $profitCalc['net_profit'];
         $booking->save();
 
-        // Propagate contract & client values to sibling invoices linked to the same booking (without touching payments)
+        // Recalculate payment_status from Payment table (or preserve legacy paid_amount vs new contract total)
+        if (Schema::hasTable('payments') && Payment::where('user_id', $ownerId)->where('booking_id', $booking->id)->exists()) {
+            self::syncPaymentsForBooking($ownerId, $booking->id);
+        } else {
+            $paid = (float) ($booking->paid_amount ?? 0);
+            if ($paid <= 0) {
+                $booking->payment_status = 'Menunggu DP';
+            } elseif ($invGrand > 0 && $paid >= $invGrand) {
+                $booking->payment_status = 'Lunas';
+            } else {
+                $booking->payment_status = 'DP 1';
+            }
+            $booking->save();
+        }
+
+        // Propagate to sibling invoices linked to the same booking (without touching payments)
         if (Schema::hasTable('invoices')) {
             Invoice::where('user_id', $ownerId)
                 ->where('booking_id', $booking->id)
@@ -307,40 +349,14 @@ class StudioHelper
                     'client_wa' => $booking->client_wa_number,
                     'client_address' => $booking->client_address,
                     'event_date' => $booking->event_date ? $booking->event_date->format('Y-m-d') : null,
-                    'package_name' => $booking->package_name,
-                    'package_price' => $booking->package_price,
-                    'package_qty' => $booking->package_qty,
-                    'discount' => (float) ($invoice->discount ?? 0),
-                    'total_discount' => $booking->discount,
-                    'subtotal_package' => (float) ($invoice->subtotal_package ?? ($booking->package_price * $booking->package_qty)),
-                    'total_addon' => (float) ($invoice->total_addon ?? 0),
-                    'grand_total' => $booking->total_income,
                 ]);
-        }
-
-        // Re-evaluate payment_status & remaining_balance against updated grand_total
-        $hasPaymentRows = Schema::hasTable('payments')
-            && Payment::where('user_id', $ownerId)->where('booking_id', $booking->id)->exists();
-        if ($hasPaymentRows) {
-            self::syncPaymentsForBooking($ownerId, $booking->id);
-        } else {
-            $paid = (float) ($booking->paid_amount ?? 0);
-            $gross = (float) $booking->total_income;
-            if ($paid <= 0) {
-                $booking->payment_status = 'Menunggu DP';
-            } elseif ($gross > 0 && $paid >= $gross) {
-                $booking->payment_status = 'Lunas';
-            } else {
-                $booking->payment_status = 'DP 1';
-            }
-            $booking->save();
         }
 
         self::syncLeadForBooking($ownerId, $booking, true);
     }
 
     /**
-     * Propagate updated Booking client/event/pricing details to connected Invoices without lowering payments.
+     * Propagate updated Booking identity & pricing to connected Invoices without lowering Payment records.
      */
     public static function syncLinkedInvoicesFromBooking(int $ownerId, Booking $booking): void
     {
@@ -348,9 +364,10 @@ class StudioHelper
             return;
         }
 
-        $gross = (float) ($booking->total_income ?: ((float) $booking->package_price * max(1, (int) ($booking->package_qty ?: 1)) - (float) ($booking->discount ?: 0)));
+        $grand = self::getBookingContractTotal($booking);
         $qty = max(1, (int) ($booking->package_qty ?: 1));
-        $subPkg = (float) ($booking->package_price ?: 0) * $qty;
+        $pkgSub = (float) ($booking->package_price ?: 0) * $qty;
+        $disc = (float) ($booking->discount ?: 0);
         $addonTotal = 0.0;
         if (is_array($booking->addons)) {
             foreach ($booking->addons as $ad) {
@@ -358,25 +375,32 @@ class StudioHelper
             }
         }
 
-        Invoice::where('user_id', $ownerId)
-            ->where('booking_id', $booking->id)
-            ->update([
-                'client_name' => $booking->client_name,
-                'client_wa' => $booking->client_wa_number,
-                'client_address' => $booking->client_address,
-                'event_date' => $booking->event_date ? $booking->event_date->format('Y-m-d') : null,
-                'package_name' => $booking->package_name,
-                'package_price' => (float) ($booking->package_price ?: 0),
-                'package_qty' => $qty,
-                'discount' => (float) ($booking->discount ?: 0),
-                'total_discount' => (float) ($booking->discount ?: 0),
-                'subtotal_package' => $subPkg,
-                'total_addon' => $addonTotal,
-                'grand_total' => $gross,
-            ]);
-
-        if (Schema::hasTable('payments') && Payment::where('user_id', $ownerId)->where('booking_id', $booking->id)->exists()) {
-            self::syncPaymentsForBooking($ownerId, $booking->id);
+        $invoices = Invoice::where('user_id', $ownerId)->where('booking_id', $booking->id)->get();
+        foreach ($invoices as $inv) {
+            $inv->client_name = $booking->client_name;
+            $inv->client_wa = $booking->client_wa_number;
+            $inv->client_address = $booking->client_address;
+            $inv->event_date = $booking->event_date ? $booking->event_date->format('Y-m-d') : null;
+            if (!empty($booking->package_name)) {
+                $inv->package_name = $booking->package_name;
+            }
+            if (empty($inv->extra_packages)) {
+                $inv->package_price = (float) ($booking->package_price ?: 0);
+                $inv->package_qty = $qty;
+                $inv->discount = $disc;
+                $inv->subtotal_package = $pkgSub;
+                $inv->total_discount = $disc;
+                if (is_array($booking->addons)) {
+                    $inv->addons = $booking->addons;
+                    $inv->total_addon = $addonTotal;
+                }
+                $inv->grand_total = $grand;
+                $paid = (float) ($inv->total_dp ?? $booking->paid_amount ?? 0);
+                $rem = max(0.0, $grand - $paid);
+                $inv->remaining_balance = $rem;
+                $inv->payment_status = ($paid > 0 && $rem <= 0 && $grand > 0) ? 'Lunas' : ($paid > 0 ? 'Terbayar Sebagian' : 'Belum Dibayar');
+            }
+            $inv->save();
         }
     }
 
