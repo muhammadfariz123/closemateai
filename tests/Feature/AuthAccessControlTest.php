@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\HrisEmployee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Socialite\Facades\Socialite;
 use Tests\TestCase;
 
 class AuthAccessControlTest extends TestCase
@@ -109,36 +108,12 @@ class AuthAccessControlTest extends TestCase
         $this->get('/settings')->assertRedirect('/hris');
     }
 
-    public function test_google_login_blocks_unregistered_gmail_and_allows_penapict(): void
+    public function test_google_login_routes_and_buttons_are_removed(): void
     {
-        User::ensurePenapictOwner();
-
-        // Unauthorized Gmail
-        $strangerSocialite = new class {
-            public function getEmail() { return 'orangluar@gmail.com'; }
-            public function getName() { return 'Orang Luar'; }
-            public function getId() { return 'google-999'; }
-        };
-        Socialite::shouldReceive('driver->user')->once()->andReturn($strangerSocialite);
-
-        $strangerResp = $this->get('/auth/google/callback');
-        $strangerResp->assertRedirect('/');
-        $strangerResp->assertSessionHasErrors('google');
-        $this->assertGuest();
-        $this->assertNull(User::where('email', 'orangluar@gmail.com')->first());
-
-        // Authorized Owner Gmail
-        $ownerSocialite = new class {
-            public function getEmail() { return 'Penapict@gmail.com'; }
-            public function getName() { return 'Penapict Owner'; }
-            public function getId() { return 'google-111'; }
-        };
-        Socialite::shouldReceive('driver->user')->once()->andReturn($ownerSocialite);
-
-        $ownerResp = $this->get('/auth/google/callback');
-        $ownerResp->assertRedirect('/dashboard');
-        $this->assertAuthenticated();
-        $this->assertEquals('penapict@gmail.com', auth()->user()->email);
+        $this->get('/')->assertOk()->assertDontSee('Lanjut dengan Google')->assertDontSee('/auth/google');
+        $this->get('/hris')->assertOk()->assertDontSee('Lanjut dengan Google')->assertDontSee('/auth/google');
+        $this->get('/auth/google/redirect')->assertStatus(404);
+        $this->get('/auth/google/callback')->assertStatus(404);
     }
 
     public function test_auto_login_debug_route_is_blocked(): void

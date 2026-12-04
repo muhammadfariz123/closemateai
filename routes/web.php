@@ -29,9 +29,6 @@ Route::get('/2fa/verify', [AuthController::class, 'show2faForm'])->middleware('a
 Route::post('/2fa/verify', [AuthController::class, 'verify2fa'])->middleware('auth');
 Route::post('/2fa/resend', [AuthController::class, 'resend2fa'])->middleware('auth');
 
-Route::get('/auth/google/redirect', [AuthController::class, 'redirectToGoogle'])->name('google.redirect');
-Route::get('/auth/google/callback', [AuthController::class, 'handleGoogleCallback'])->name('google.callback');
-
 // Public Client-Facing Routes (Secured by dedicated random tokens & anti-bot throttling)
 Route::get('/api/public/calendar/{token}.ics', [CalendarController::class, 'export']);
 Route::get('/q/{id}', [QuotationController::class, 'showPublic']);

@@ -1496,19 +1496,6 @@
                 <ion-icon name="log-in-outline" style="font-size: 20px;"></ion-icon>
                 <span id="btnLoginText">Masuk Aplikasi</span>
             </button>
-
-            <div style="display: flex; align-items: center; text-align: center; margin: 14px 0; color: #9CA3AF; font-size: 11px;">
-                <div style="flex: 1; border-bottom: 1px solid #E5E7EB;"></div>
-                <span style="padding: 0 10px;">atau</span>
-                <div style="flex: 1; border-bottom: 1px solid #E5E7EB;"></div>
-            </div>
-
-            <a href="/auth/google/redirect?source=hris" style="text-decoration: none; display: block;">
-                <button type="button" style="width: 100%; background: #FFFFFF; color: #1F2937; border: 1px solid #D1D5DB; padding: 12px 16px; border-radius: 14px; font-weight: 700; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;">
-                    <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" style="width: 18px; height: 18px;">
-                    <span>Lanjut dengan Google (penapict@gmail.com)</span>
-                </button>
-            </a>
         </form>
 
         <!-- PWA Install Banner -->
@@ -2840,14 +2827,8 @@
                 } else {
                     state.isLoggedIn = false;
                     showScreen('login');
-
-                    const urlParams = new URLSearchParams(window.location.search);
-                    const gErr = urlParams.get('google_error');
                     const errBanner = document.getElementById('hrisLoginErrorBanner');
-                    if (gErr && errBanner) {
-                        errBanner.innerText = gErr;
-                        errBanner.style.display = 'block';
-                    } else if (errBanner) {
+                    if (errBanner) {
                         errBanner.style.display = 'none';
                     }
                 }

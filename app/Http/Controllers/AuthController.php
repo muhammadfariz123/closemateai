@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Laravel\Socialite\Facades\Socialite;
 
 class AuthController extends Controller
 {
@@ -365,60 +364,6 @@ class AuthController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
         return redirect('/');
-    }
-
-    public function redirectToGoogle(Request $request)
-    {
-        if ($request->query('source') === 'hris') {
-            session(['google_auth_source' => 'hris']);
-        } else {
-            session()->forget('google_auth_source');
-        }
-        return Socialite::driver('google')->redirect();
-    }
-
-    public function handleGoogleCallback(Request $request)
-    {
-        $source = session('google_auth_source', 'web');
-        session()->forget('google_auth_source');
-
-        try {
-            User::ensurePenapictOwner();
-
-            $googleUser = Socialite::driver('google')->user();
-            $googleEmail = strtolower(trim($googleUser->getEmail()));
-
-            $user = User::whereRaw('LOWER(email) = ?', [$googleEmail])->first();
-
-            if (!$user || (!$user->isOwner() && empty($user->owner_id))) {
-                $msg = "Akun belum diundang: Email {$googleUser->getEmail()} tidak terdaftar. Hanya penapict@gmail.com atau akun undangan Owner yang dapat masuk.";
-                if ($source === 'hris') {
-                    return redirect('/hris?google_error=' . urlencode($msg));
-                }
-                return redirect('/')->withErrors(['google' => $msg]);
-            }
-
-            if ($inactiveMsg = $this->checkInactiveStatus($user, $googleEmail)) {
-                if ($source === 'hris') {
-                    return redirect('/hris?google_error=' . urlencode($inactiveMsg));
-                }
-                return redirect('/')->withErrors(['google' => $inactiveMsg]);
-            }
-
-            $user->google_id = $googleUser->getId();
-            if (!$user->email_verified_at) {
-                $user->email_verified_at = now();
-            }
-            $user->save();
-
-            return $this->completeLogin($request, $user, 'google', $source);
-        } catch (\Exception $e) {
-            $msg = 'Gagal login menggunakan Google.';
-            if ($source === 'hris') {
-                return redirect('/hris?google_error=' . urlencode($msg));
-            }
-            return redirect('/')->withErrors(['google' => $msg]);
-        }
     }
 
     /**

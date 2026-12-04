@@ -446,15 +446,6 @@
             <button type="submit" class="btn btn-primary">Masuk</button>
         </form>
 
-        <div class="divider">atau</div>
-
-        <a href="{{ route('google.redirect') }}" style="text-decoration: none;">
-            <button type="button" class="btn btn-outline">
-                <img src="https://www.svgrepo.com/show/475656/google-color.svg" alt="Google" class="google-icon">
-                Lanjut dengan Google
-            </button>
-        </a>
-
         <div style="margin-top: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #64748b; text-align: center; line-height: 1.5;">
             Hanya akun <strong>penapict@gmail.com</strong> dan akun tim yang diundang oleh Owner yang dapat masuk ke sistem ini.
         </div>
