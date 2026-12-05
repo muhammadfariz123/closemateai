@@ -325,8 +325,8 @@
                 <div id="approveErrorMsg" style="display: none; color: #dc2626; font-size: 12px; margin-top: 6px;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                <button type="button" onclick="closeApproveModal()" style="padding: 10px 16px; border: 1px solid #d1d5db; background: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Batal</button>
-                <button type="button" id="btnConfirmApproveModal" onclick="submitApprove()" style="padding: 10px 18px; border: none; background: var(--doc-primary); color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Ya, Setujui Sekarang</button>
+                <button type="button" onclick="closeApproveModal()" style="padding: 10px 16px; border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 8px; font-weight: 600; cursor: pointer;">Batal</button>
+                <button type="button" id="btnConfirmApproveModal" onclick="submitApprove()" style="padding: 10px 18px; border: none; background: var(--primary, #4472c4); color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Ya, Setujui Sekarang</button>
             </div>
         </div>
     </div>
