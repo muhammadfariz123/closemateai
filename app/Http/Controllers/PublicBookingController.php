@@ -7,6 +7,10 @@ use App\Models\User;
 use App\Services\StudioHelper;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PublicBookingController extends Controller
@@ -73,6 +77,9 @@ class PublicBookingController extends Controller
         }
 
         $dpPercentage = !empty($owner->dp_percentage) ? (float) $owner->dp_percentage : 20.0;
+        $studioWaPhone = StudioHelper::normalizePhone(
+            $owner->business_wa_number ?: ($owner->wa_number ?: ($owner->owner_whatsapp ?: $owner->notification_number))
+        );
 
         // BUG-37: Simple math challenge for anti-bot protection
         $a = random_int(2, 9);
@@ -80,7 +87,7 @@ class PublicBookingController extends Controller
         session(['public_booking_captcha' => $a + $b]);
         $captchaQuestion = "Berapa hasil {$a} + {$b}?";
 
-        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage', 'captchaQuestion'));
+        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage', 'studioWaPhone', 'captchaQuestion'));
     }
 
     public function submitForm(Request $request, $token = null)
@@ -112,6 +119,7 @@ class PublicBookingController extends Controller
             'whatsapp' => 'required|string|min:8|max:30',
             'instagram' => 'nullable|string|max:255',
             'lead_source' => 'required|string|max:120',
+            'transfer_proof' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
         ], [
             'paket.required' => 'Paket yang dipilih wajib diisi.',
             'groom_name.required' => 'Nama pengantin pria wajib diisi.',
@@ -122,6 +130,9 @@ class PublicBookingController extends Controller
             'email.email' => 'Format email tidak valid.',
             'whatsapp.required' => 'Nomor WhatsApp aktif wajib diisi.',
             'lead_source.required' => 'Sumber informasi wajib dipilih.',
+            'transfer_proof.file' => 'Bukti transfer harus berupa file yang valid.',
+            'transfer_proof.mimes' => 'Format bukti transfer harus JPG, PNG, WEBP, atau PDF.',
+            'transfer_proof.max' => 'Ukuran file bukti transfer maksimal 5MB.',
         ]);
 
         // Verify math captcha when presented in session
@@ -197,8 +208,31 @@ class PublicBookingController extends Controller
         $dpPercentage = ($owner && !empty($owner->dp_percentage)) ? (float) $owner->dp_percentage : 20.0;
         $dpExpected = round($packagePrice * ($dpPercentage / 100));
 
+        // Upload bukti transfer DP ke penyimpanan server & catat URL di database
+        $dpProofUrl = null;
+        $dpProofUploadedAt = null;
+        $dpProofIsImage = false;
+        if ($request->hasFile('transfer_proof')) {
+            $proofFile = $request->file('transfer_proof');
+            if ($proofFile && $proofFile->isValid()) {
+                $uploadDir = public_path('uploads/transfer_proofs');
+                if (!File::isDirectory($uploadDir)) {
+                    File::makeDirectory($uploadDir, 0755, true, true);
+                }
+                $ext = strtolower($proofFile->getClientOriginalExtension() ?: ($proofFile->guessExtension() ?: 'jpg'));
+                $dpProofIsImage = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
+                $filename = 'dp_proof_' . $ownerId . '_' . time() . '_' . Str::random(8) . '.' . $ext;
+                $proofFile->move($uploadDir, $filename);
+                $dpProofUrl = '/uploads/transfer_proofs/' . $filename;
+                $dpProofUploadedAt = Carbon::now('Asia/Jakarta');
+            }
+        }
+        $dpProofFullUrl = $dpProofUrl ? url($dpProofUrl) : null;
+
         $notesArr = [];
-        $notesArr[] = "Form Booking Publik — Menunggu Verifikasi Transfer DP";
+        $notesArr[] = $dpProofUrl
+            ? "Form Booking Publik — Bukti Transfer DP Diunggah (Menunggu Verifikasi Admin)"
+            : "Form Booking Publik — Menunggu Verifikasi Transfer DP";
         $notesArr[] = "Orang Tua: {$parentsName}";
         if ($akadTime) $notesArr[] = "Jam Akad/Pemberkatan: {$akadTime}";
         if ($receptionTime) $notesArr[] = "Jam Resepsi: {$receptionTime}";
@@ -206,9 +240,10 @@ class PublicBookingController extends Controller
         if ($request->filled('vendor_dekor')) $notesArr[] = "Vendor Dekor: " . strip_tags((string) $request->input('vendor_dekor'));
         if ($request->filled('vendor_attire')) $notesArr[] = "Vendor Attire: " . strip_tags((string) $request->input('vendor_attire'));
         if ($request->filled('notes')) $notesArr[] = "Catatan: " . strip_tags((string) $request->input('notes'));
+        if ($dpProofFullUrl) $notesArr[] = "Bukti Transfer: {$dpProofFullUrl}";
 
         // BUG-04: Never record paid_amount = dpExpected before transfer verification!
-        $booking = Booking::create([
+        $bookingPayload = [
             'user_id' => $ownerId,
             'uuid' => (string) Str::uuid(),
             'client_name' => $clientName,
@@ -247,7 +282,16 @@ class PublicBookingController extends Controller
             'production_status' => 'Pre-Event',
             'wa_form_filled_at' => Carbon::now('Asia/Jakarta'),
             'notes' => implode("\n", $notesArr),
-        ]);
+        ];
+
+        if (Schema::hasColumn('bookings', 'dp_proof_url')) {
+            $bookingPayload['dp_proof_url'] = $dpProofUrl;
+        }
+        if (Schema::hasColumn('bookings', 'dp_proof_uploaded_at')) {
+            $bookingPayload['dp_proof_uploaded_at'] = $dpProofUploadedAt;
+        }
+
+        $booking = Booking::create($bookingPayload);
 
         // BUG-09: Link or create Lead and mark Booked
         StudioHelper::syncLeadForBooking($ownerId, $booking);
@@ -256,7 +300,7 @@ class PublicBookingController extends Controller
             $ownerId,
             'booking_created',
             "Booking Publik Baru: {$clientName}",
-            "{$clientName} mengisi form booking ({$paketName}) — status Menunggu DP Rp " . number_format($dpExpected, 0, ',', '.'),
+            "{$clientName} mengisi form booking ({$paketName}) — status Menunggu DP Rp " . number_format($dpExpected, 0, ',', '.') . ($dpProofUrl ? ' (Bukti transfer diunggah)' : ''),
             'fa-regular fa-calendar-check',
             'purple',
             'Booking',
@@ -264,25 +308,69 @@ class PublicBookingController extends Controller
             $clientName
         );
 
-        $ownerPhone = $owner ? ($owner->business_wa_number ?: $owner->wa_number) : '';
+        // Prioritaskan nomor telepon / WhatsApp yang diatur di Profil Studio (business_wa_number)
+        $ownerPhone = $owner
+            ? ($owner->business_wa_number ?: ($owner->wa_number ?: ($owner->owner_whatsapp ?: $owner->notification_number)))
+            : '';
         $ownerCleanPhone = StudioHelper::normalizePhone($ownerPhone);
         $formattedDp = number_format($dpExpected, 0, ',', '.');
         $studioName = ($owner && $owner->business_name) ? $owner->business_name : 'PENAPICT';
 
         $waMessage = "Halo Kak Admin {$studioName}, saya telah mengisi Form Booking {$studioName}:\n\n"
             . "Nama: *{$clientName}*\n"
+            . "No. WA Klien: *{$normalizedPhone}*\n"
             . "Tanggal Acara: *{$validated['event_date']}*\n"
             . "Paket: *{$paketName}*\n"
-            . "Nominal DP ({$dpPercentage}%): *Rp {$formattedDp}*\n\n"
-            . "Berikut saya lampirkan bukti transfer untuk verifikasi ya Kak.";
+            . "Nominal DP ({$dpPercentage}%): *Rp {$formattedDp}*\n";
+
+        if ($dpProofFullUrl) {
+            $waMessage .= "Bukti Transfer: {$dpProofFullUrl}\n\n"
+                . "Mohon verifikasi pembayaran DP tersebut ya Kak.";
+        } else {
+            $waMessage .= "\nBerikut saya lampirkan bukti transfer untuk verifikasi ya Kak.";
+        }
 
         $waUrl = $ownerCleanPhone !== '' ? "https://wa.me/{$ownerCleanPhone}?text=" . rawurlencode($waMessage) : null;
 
+        // Kirim notifikasi otomatis via Fonnte ke nomor Profil Studio jika Fonnte terhubung
+        $waAutoSent = false;
+        if ($ownerCleanPhone !== '' && $owner && !empty($owner->fonnte_token)) {
+            try {
+                $fonntePayload = [
+                    'target' => $ownerCleanPhone,
+                    'message' => "📋 *BOOKING BARU DARI FORM PUBLIK*\n\n"
+                        . "Nama Klien: *{$clientName}*\n"
+                        . "No. WA Klien: {$normalizedPhone}\n"
+                        . "Tanggal Acara: *{$validated['event_date']}*\n"
+                        . "Paket: *{$paketName}*\n"
+                        . "Nominal DP ({$dpPercentage}%): *Rp {$formattedDp}*\n"
+                        . ($dpProofFullUrl ? "Bukti Transfer: {$dpProofFullUrl}\n" : "Status: Menunggu Upload / Verifikasi DP\n")
+                        . "\nSilakan cek menu Booking / Keuangan untuk Verifikasi DP.",
+                    'countryCode' => '62',
+                ];
+                if ($dpProofFullUrl && $dpProofIsImage) {
+                    $fonntePayload['url'] = $dpProofFullUrl;
+                }
+                $fonnteRes = Http::timeout(8)->withHeaders([
+                    'Authorization' => trim((string) $owner->fonnte_token),
+                ])->asForm()->post('https://api.fonnte.com/send', $fonntePayload);
+
+                $waAutoSent = $fonnteRes->successful() && (bool) ($fonnteRes->json('status') ?? true);
+            } catch (\Throwable $e) {
+                Log::warning('Fonnte auto-notify public booking failed: ' . $e->getMessage());
+            }
+        }
+
         return response()->json([
             'success' => true,
-            'message' => 'Data Booking Berhasil Tersimpan! Silakan kirim bukti transfer DP melalui WhatsApp untuk verifikasi admin.',
+            'message' => $dpProofUrl
+                ? 'Data Booking & Bukti Transfer Berhasil Tersimpan! Silakan lanjutkan konfirmasi ke WhatsApp Studio.'
+                : 'Data Booking Berhasil Tersimpan! Silakan kirim bukti transfer DP melalui WhatsApp untuk verifikasi admin.',
             'booking_id' => $booking->id,
             'dp_required' => $dpExpected,
+            'dp_proof_url' => $dpProofFullUrl,
+            'studio_wa_number' => $ownerCleanPhone !== '' ? $ownerCleanPhone : null,
+            'wa_sent_auto' => $waAutoSent,
             'wa_url' => $waUrl,
         ]);
     }

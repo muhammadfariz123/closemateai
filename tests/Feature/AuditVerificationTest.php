@@ -14,7 +14,9 @@ use App\Models\StudioPackage;
 use App\Models\TeamMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
@@ -543,5 +545,93 @@ class AuditVerificationTest extends TestCase
             'lat' => -6.200000,
             'lng' => 106.800000,
         ])->assertStatus(422);
+    }
+
+    public function test_public_booking_transfer_proof_upload_persists_to_db_and_routes_to_studio_profile_whatsapp(): void
+    {
+        Http::fake([
+            'https://api.fonnte.com/send' => Http::response(['status' => true, 'id' => 'msg-1'], 200),
+        ]);
+
+        $owner = $this->createOwner();
+        $owner->update([
+            'business_wa_number' => '0857-1112-2233',
+            'wa_number' => '628111111111',
+            'fonnte_token' => 'test-fonnte-token',
+            'dp_percentage' => 25,
+        ]);
+
+        StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Paket Platinum',
+            'price' => 8000000,
+        ]);
+
+        $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $captchaAns = session('public_booking_captcha');
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $fakeProof = UploadedFile::fake()->createWithContent('bukti_dp.png', $pngBytes);
+
+        $res = $this->post('/book/' . $owner->public_booking_token, [
+            'paket' => 'Paket Platinum',
+            'groom_name' => 'Raka',
+            'bride_name' => 'Nadia',
+            'parents_name' => 'Bpk Adi & Ibu Rina',
+            'event_date' => '2026-12-28',
+            'email' => 'nadia@example.com',
+            'whatsapp' => '081344556677',
+            'lead_source' => 'Instagram',
+            'captcha_answer' => $captchaAns,
+            'transfer_proof' => $fakeProof,
+        ], ['Accept' => 'application/json']);
+
+        $res->assertOk()->assertJson([
+            'success' => true,
+            'studio_wa_number' => '6285711122233',
+            'wa_sent_auto' => true,
+        ]);
+
+        $booking = Booking::where('client_wa_number', '6281344556677')->firstOrFail();
+        try {
+            $this->assertNotEmpty($booking->dp_proof_url);
+            $this->assertNotNull($booking->dp_proof_uploaded_at);
+            $this->assertStringStartsWith('/uploads/transfer_proofs/', $booking->dp_proof_url);
+            $this->assertFileExists(public_path(ltrim($booking->dp_proof_url, '/')));
+
+            // BUG-04 still holds: uploaded proof does NOT count as paid cash until admin verifies DP
+            $this->assertEquals(0, (float) $booking->paid_amount);
+            $this->assertEquals('Menunggu DP', $booking->payment_status);
+
+            // WA URL uses business_wa_number from Profil Studio (normalized to 62...) and includes proof URL
+            $waUrl = (string) $res->json('wa_url');
+            $this->assertStringStartsWith('https://wa.me/6285711122233?text=', $waUrl);
+            $this->assertStringContainsString(rawurlencode(url($booking->dp_proof_url)), $waUrl);
+
+            // Fonnte automatic notification sent to normalized Profil Studio WA number with proof URL
+            Http::assertSent(function ($request) use ($booking) {
+                return $request->url() === 'https://api.fonnte.com/send'
+                    && ($request['target'] ?? '') === '6285711122233'
+                    && ($request['url'] ?? '') === url($booking->dp_proof_url);
+            });
+
+            // Finance analytics exposes dp_proof_url on unpaid clients list, and verify-dp links proof_url to Payment
+            $this->actingAs($owner);
+            $finAnalytics = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+            $unpaid = collect($finAnalytics->json('data.operations.unpaid_clients'))->firstWhere('id', $booking->id);
+            $this->assertNotNull($unpaid);
+            $this->assertEquals($booking->dp_proof_url, $unpaid['dp_proof_url']);
+
+            $this->postJson("/api/bookings/{$booking->id}/verify-dp", ['amount' => 2000000])->assertOk();
+            $this->assertDatabaseHas('payments', [
+                'booking_id' => $booking->id,
+                'amount' => 2000000,
+                'proof_url' => $booking->dp_proof_url,
+            ]);
+        } finally {
+            if (!empty($booking->dp_proof_url)) {
+                @unlink(public_path(ltrim($booking->dp_proof_url, '/')));
+            }
+        }
     }
 }

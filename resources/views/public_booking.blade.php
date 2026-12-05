@@ -414,6 +414,45 @@
             opacity: 0.95;
             transform: translateY(-2px);
         }
+
+        /* Transfer Proof Upload Box */
+        .upload-proof-box {
+            border: 2px dashed #cbd5e1;
+            border-radius: 14px;
+            background: #ffffff;
+            padding: 18px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .upload-proof-box:hover {
+            border-color: var(--primary);
+            background: #f8faff;
+        }
+
+        .upload-proof-preview {
+            display: none;
+            margin-top: 12px;
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 10px 12px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .upload-proof-thumb {
+            width: 56px;
+            height: 56px;
+            border-radius: 8px;
+            object-fit: cover;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            flex-shrink: 0;
+        }
     </style>
 </head>
 <body>
@@ -755,6 +794,41 @@
                 </div>
             </div>
 
+            <!-- Upload Bukti Transfer DP -->
+            <div class="form-section" style="margin-top: -6px;">
+                <div class="section-header">
+                    <div class="section-icon"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                    <span>8. Upload Bukti Transfer DP</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">
+                        <span>Foto / Screenshot / PDF Bukti Transfer</span>
+                        <span class="opt-badge">JPG, PNG, WEBP, PDF · Maks 5MB</span>
+                    </label>
+                    <input type="file" id="inputTransferProof" name="transfer_proof" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" style="display: none;" onchange="handleTransferProofSelect(this)">
+                    <div class="upload-proof-box" onclick="document.getElementById('inputTransferProof').click()">
+                        <i class="fa-solid fa-cloud-arrow-up" style="font-size: 26px; color: var(--primary); margin-bottom: 6px;"></i>
+                        <div style="font-size: 13px; font-weight: 700; color: #0f172a;">Klik untuk pilih bukti transfer DP</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">File tersimpan aman di database &amp; link otomatis dikirim ke WhatsApp Studio ({{ !empty($studioWaPhone) ? '+' . $studioWaPhone : 'Profil Studio' }})</div>
+                    </div>
+                    <div id="transferProofPreviewWrap" class="upload-proof-preview">
+                        <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                            <img id="transferProofThumb" class="upload-proof-thumb" src="" alt="Preview Bukti Transfer" style="display: none;">
+                            <div id="transferProofPdfIcon" style="display: none; width: 56px; height: 56px; border-radius: 8px; background: #fee2e2; color: #dc2626; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;">
+                                <i class="fa-solid fa-file-pdf"></i>
+                            </div>
+                            <div style="min-width: 0;">
+                                <div id="transferProofFileName" style="font-size: 12px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+                                <div id="transferProofFileSize" style="font-size: 11px; color: var(--text-muted);"></div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="clearTransferProof()" style="background: #fee2e2; color: #dc2626; border: none; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 700; cursor: pointer; flex-shrink: 0;">
+                            <i class="fa-solid fa-trash-can"></i> Hapus
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Catatan Penting -->
             <div class="notes-card">
                 <div class="notes-title">
@@ -782,13 +856,28 @@
         </div>
         <h2 style="font-size: 22px; font-weight: 800; color: #0f172a;">Form Booking Berhasil Terkirim!</h2>
         <p style="font-size: 13px; color: var(--text-muted); margin-top: 8px; line-height: 1.6;">
-            Terima kasih Kak <b id="displayClientName" style="color: #0f172a;"></b>, data booking Anda telah tersimpan rapi di sistem kami. Silakan klik tombol di bawah untuk konfirmasi dan melampirkan bukti transfer DP langsung ke WhatsApp Admin Penapict.
+            Terima kasih Kak <b id="displayClientName" style="color: #0f172a;"></b>, data booking Anda telah tersimpan di database kami. Silakan lanjutkan konfirmasi ke WhatsApp resmi Studio (<b id="displayStudioWa" style="color: #0f172a;">-</b>).
         </p>
+
+        <div id="successAutoWaBadge" style="display: none; margin: 12px auto 0; max-width: 420px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 10px 14px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+            <i class="fa-solid fa-circle-check"></i> Notifikasi &amp; bukti transfer telah dikirim otomatis ke WhatsApp Studio!
+        </div>
+
+        <div id="successProofSummary" style="display: none; margin: 14px auto 0; max-width: 360px; background: #f8fafc; border: 1px solid var(--border-color); border-radius: 14px; padding: 12px;">
+            <div style="font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 8px;">Bukti Transfer Tersimpan di Database:</div>
+            <img id="successProofImg" src="" alt="Bukti Transfer" style="display: none; width: 100%; max-height: 200px; object-fit: contain; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e2e8f0;">
+            <a id="successProofLink" href="#" target="_blank" style="font-size: 12px; font-weight: 700; color: var(--primary); text-decoration: none;">
+                <i class="fa-solid fa-up-right-from-square"></i> Lihat File Bukti Transfer
+            </a>
+        </div>
 
         <a id="btnWaConfirmation" href="#" target="_blank" class="btn-wa-confirm">
             <i class="fa-brands fa-whatsapp" style="font-size: 20px;"></i>
-            <span>Kirim Bukti Transfer ke WhatsApp</span>
+            <span>Kirim Konfirmasi &amp; Bukti ke WhatsApp Studio</span>
         </a>
+        <p id="missingStudioWaNotice" style="display: none; margin-top: 14px; font-size: 12px; color: #b45309; background: #fffbeb; padding: 10px 12px; border-radius: 10px; border: 1px solid #fde68a;">
+            Nomor WhatsApp Studio belum diatur pada menu Pengaturan → Profil Studio.
+        </p>
     </div>
 </div>
 
@@ -831,6 +920,66 @@
         });
     }
 
+    function handleTransferProofSelect(input) {
+        const file = input.files && input.files[0];
+        if (!file) {
+            clearTransferProof();
+            return;
+        }
+
+        const maxBytes = 5 * 1024 * 1024;
+        if (file.size > maxBytes) {
+            alert('Ukuran file bukti transfer maksimal 5MB.');
+            clearTransferProof();
+            return;
+        }
+
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+        if (file.type && !allowedTypes.includes(file.type)) {
+            alert('Format file harus JPG, PNG, WEBP, atau PDF.');
+            clearTransferProof();
+            return;
+        }
+
+        const previewWrap = document.getElementById('transferProofPreviewWrap');
+        const thumbImg = document.getElementById('transferProofThumb');
+        const pdfIcon = document.getElementById('transferProofPdfIcon');
+        const fileNameEl = document.getElementById('transferProofFileName');
+        const fileSizeEl = document.getElementById('transferProofFileSize');
+
+        fileNameEl.textContent = file.name;
+        fileSizeEl.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+
+        if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+            thumbImg.style.display = 'none';
+            thumbImg.src = '';
+            pdfIcon.style.display = 'flex';
+        } else {
+            pdfIcon.style.display = 'none';
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                thumbImg.src = evt.target.result;
+                thumbImg.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+        previewWrap.style.display = 'flex';
+    }
+
+    function clearTransferProof() {
+        const input = document.getElementById('inputTransferProof');
+        const previewWrap = document.getElementById('transferProofPreviewWrap');
+        const thumbImg = document.getElementById('transferProofThumb');
+        const pdfIcon = document.getElementById('transferProofPdfIcon');
+        if (input) input.value = '';
+        if (thumbImg) {
+            thumbImg.src = '';
+            thumbImg.style.display = 'none';
+        }
+        if (pdfIcon) pdfIcon.style.display = 'none';
+        if (previewWrap) previewWrap.style.display = 'none';
+    }
+
     async function submitPenapictBooking(e) {
         e.preventDefault();
         const btn = document.getElementById('btnSubmitForm');
@@ -839,36 +988,42 @@
 
         const photoSortRadio = document.querySelector('input[name="photo_sort"]:checked');
         const photoSortValue = photoSortRadio ? photoSortRadio.value : 'Diserahkan Tim Penapict';
+        const groomName = document.getElementById('inputGroomName').value;
+        const brideName = document.getElementById('inputBrideName').value;
 
-        const payload = {
-            paket: document.getElementById('inputPaket').value,
-            package_price: parseFloat(document.getElementById('packagePrice').value || 0),
-            groom_name: document.getElementById('inputGroomName').value,
-            bride_name: document.getElementById('inputBrideName').value,
-            parents_name: document.getElementById('inputParentsName').value,
-            event_date: document.getElementById('inputEventDate').value,
-            akad_time: document.getElementById('inputAkadTime').value,
-            reception_time: document.getElementById('inputReceptionTime').value,
-            event_address: document.getElementById('inputEventAddress').value,
-            maps_link: document.getElementById('inputMapsLink').value,
-            client_wa_number: document.getElementById('inputWhatsApp').value,
-            whatsapp: document.getElementById('inputWhatsApp').value,
-            client_phone: document.getElementById('inputWhatsApp').value,
-            email: document.getElementById('inputEmail').value,
-            instagram: document.getElementById('inputInstagram').value,
-            website_url: document.getElementById('inputWebsiteUrl')?.value || '',
-            captcha_answer: document.getElementById('inputCaptchaAnswer')?.value || '',
-            vendor_mua: document.getElementById('vendorMua').value,
-            vendor_henna: document.getElementById('vendorHenna').value,
-            vendor_busana: document.getElementById('vendorBusana').value,
-            vendor_hiburan: document.getElementById('vendorHiburan').value,
-            vendor_mc: document.getElementById('vendorMc').value,
-            vendor_dekorasi: document.getElementById('vendorDekorasi').value,
-            vendor_wo: document.getElementById('vendorWo').value,
-            special_request: document.getElementById('inputSpecialRequest').value,
-            photo_sort_option: photoSortValue,
-            lead_source: document.getElementById('inputLeadSource') ? document.getElementById('inputLeadSource').value : ''
-        };
+        const formData = new FormData();
+        formData.append('paket', document.getElementById('inputPaket').value);
+        formData.append('package_price', parseFloat(document.getElementById('packagePrice').value || 0));
+        formData.append('groom_name', groomName);
+        formData.append('bride_name', brideName);
+        formData.append('parents_name', document.getElementById('inputParentsName').value);
+        formData.append('event_date', document.getElementById('inputEventDate').value);
+        formData.append('akad_time', document.getElementById('inputAkadTime').value);
+        formData.append('reception_time', document.getElementById('inputReceptionTime').value);
+        formData.append('event_address', document.getElementById('inputEventAddress').value);
+        formData.append('maps_link', document.getElementById('inputMapsLink').value);
+        formData.append('client_wa_number', document.getElementById('inputWhatsApp').value);
+        formData.append('whatsapp', document.getElementById('inputWhatsApp').value);
+        formData.append('client_phone', document.getElementById('inputWhatsApp').value);
+        formData.append('email', document.getElementById('inputEmail').value);
+        formData.append('instagram', document.getElementById('inputInstagram').value);
+        formData.append('website_url', document.getElementById('inputWebsiteUrl')?.value || '');
+        formData.append('captcha_answer', document.getElementById('inputCaptchaAnswer')?.value || '');
+        formData.append('vendor_mua', document.getElementById('vendorMua').value);
+        formData.append('vendor_henna', document.getElementById('vendorHenna').value);
+        formData.append('vendor_busana', document.getElementById('vendorBusana').value);
+        formData.append('vendor_hiburan', document.getElementById('vendorHiburan').value);
+        formData.append('vendor_mc', document.getElementById('vendorMc').value);
+        formData.append('vendor_dekorasi', document.getElementById('vendorDekorasi').value);
+        formData.append('vendor_wo', document.getElementById('vendorWo').value);
+        formData.append('special_request', document.getElementById('inputSpecialRequest').value);
+        formData.append('photo_sort_option', photoSortValue);
+        formData.append('lead_source', document.getElementById('inputLeadSource') ? document.getElementById('inputLeadSource').value : '');
+
+        const proofInput = document.getElementById('inputTransferProof');
+        if (proofInput && proofInput.files && proofInput.files[0]) {
+            formData.append('transfer_proof', proofInput.files[0]);
+        }
 
         try {
             const token = '{{ $token }}';
@@ -876,20 +1031,45 @@
             const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify(payload)
+                body: formData
             });
 
             const json = await res.json();
             if (res.ok && json.success) {
                 document.getElementById('bookingFormContainer').style.display = 'none';
                 document.getElementById('bookingSuccessBox').style.display = 'block';
-                document.getElementById('displayClientName').innerText = `${payload.groom_name} & ${payload.bride_name}`;
+                document.getElementById('displayClientName').innerText = `${groomName} & ${brideName}`;
+                document.getElementById('displayStudioWa').innerText = json.studio_wa_number ? `+${json.studio_wa_number}` : 'Belum Diatur';
+
+                if (json.wa_sent_auto) {
+                    document.getElementById('successAutoWaBadge').style.display = 'block';
+                }
+
+                if (json.dp_proof_url) {
+                    const proofBox = document.getElementById('successProofSummary');
+                    const proofImg = document.getElementById('successProofImg');
+                    const proofLink = document.getElementById('successProofLink');
+                    proofBox.style.display = 'block';
+                    proofLink.href = json.dp_proof_url;
+                    if (!json.dp_proof_url.toLowerCase().endsWith('.pdf')) {
+                        proofImg.src = json.dp_proof_url;
+                        proofImg.style.display = 'block';
+                    }
+                }
+
+                const btnWa = document.getElementById('btnWaConfirmation');
+                const missingNotice = document.getElementById('missingStudioWaNotice');
                 if (json.wa_url) {
-                    document.getElementById('btnWaConfirmation').href = json.wa_url;
+                    btnWa.href = json.wa_url;
+                    btnWa.style.display = 'inline-flex';
+                    missingNotice.style.display = 'none';
+                    window.open(json.wa_url, '_blank');
+                } else {
+                    btnWa.style.display = 'none';
+                    missingNotice.style.display = 'block';
                 }
             } else {
                 let errMsg = json.message || 'Mohon lengkapi semua field yang wajib diisi.';

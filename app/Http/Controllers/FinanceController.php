@@ -1656,6 +1656,7 @@ class FinanceController extends Controller
                 'package_price' => $pkgPrice,
                 'paid_amount' => $paid,
                 'dp_required' => (float) ($b->dp_required ?: $b->dp_amount ?: 0),
+                'dp_proof_url' => $b->dp_proof_url,
                 'payment_status' => $b->payment_status ?: 'Menunggu DP',
                 'remaining' => $rem,
                 'due_status' => $dueStatus,

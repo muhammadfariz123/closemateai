@@ -784,6 +784,24 @@
                         verifyBtnModal.dataset.bookingId = b.id;
                         verifyBtnModal.dataset.dpAmount = Number(b.dp_required || b.dp_amount || 0);
                     }
+                    const proofBoxModal = document.getElementById('b_dp_proof_container');
+                    const proofImgModal = document.getElementById('b_dp_proof_img');
+                    const proofLinkModal = document.getElementById('b_dp_proof_link');
+                    if (proofBoxModal && b.dp_proof_url) {
+                        proofBoxModal.style.display = 'block';
+                        if (proofLinkModal) proofLinkModal.href = b.dp_proof_url;
+                        if (proofImgModal) {
+                            if (!String(b.dp_proof_url).toLowerCase().endsWith('.pdf')) {
+                                proofImgModal.src = b.dp_proof_url;
+                                proofImgModal.style.display = 'block';
+                            } else {
+                                proofImgModal.style.display = 'none';
+                            }
+                        }
+                    } else if (proofBoxModal) {
+                        proofBoxModal.style.display = 'none';
+                        if (proofImgModal) { proofImgModal.src = ''; proofImgModal.style.display = 'none'; }
+                    }
                     
                     // Production Status Custom Logic
                     const stdOptions = ['Pre-Event', 'Hari H', 'Proses Edit', 'Revisi', 'Selesai & Terkirim'];
@@ -911,6 +929,8 @@
                 document.getElementById('b_production_status').value = 'Pre-Event';
                 const verifyBtnModalReset = document.getElementById('btnVerifyDpModal');
                 if (verifyBtnModalReset) verifyBtnModalReset.style.display = 'none';
+                const proofBoxReset = document.getElementById('b_dp_proof_container');
+                if (proofBoxReset) proofBoxReset.style.display = 'none';
                 document.getElementById('b_custom_status_container').style.display = 'none';
                 document.getElementById('b_production_status').style.display = 'block';
                 document.getElementById('b_custom_status_input').value = '';
@@ -1987,6 +2007,9 @@
                 const verifyDpBtn = (canVerifyDp && b.payment_status === 'Menunggu DP')
                     ? `<button type="button" class="btn" style="padding:3px 8px;font-size:11px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;border-radius:6px;margin-right:4px;" onclick="verifyBookingDp(${b.id}, ${Number(b.dp_required || b.dp_amount || 0)})" title="Verifikasi bukti transfer DP">Verifikasi DP</button>`
                     : '';
+                const proofBadge = b.dp_proof_url
+                    ? `<a href="${window.escapeHtml(b.dp_proof_url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;font-size:11px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:6px;text-decoration:none;margin-right:4px;" title="Lihat Bukti Transfer DP"><i class="fa-solid fa-receipt"></i> Bukti TF</a>`
+                    : '';
 
                 html += `
                 <tr>
@@ -2007,6 +2030,7 @@
                     <td>${resultLinkHtml}</td>
                     <td>
                         <div class="action-icons">
+                            ${proofBadge}
                             ${verifyDpBtn}
                             <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${window.escapeHtml(b.public_review_token || b.uuid)}')" style="cursor: pointer; color: #f59e0b;"></i>
                             <i class="fa-regular fa-folder" title="Buka event workspace" onclick="openWorkspace('${b.id}')"></i>

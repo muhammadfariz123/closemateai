@@ -3283,6 +3283,10 @@
                                                 <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #15803d; border-color: #86efac;" onclick="window.open('https://wa.me/${phoneNum}?text=${waMsg}', '_blank')" title="Kirim Reminder WA">
                                                     <i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> WA
                                                 </button>
+                                                ${u.dp_proof_url ? `
+                                                <a href="${window.escapeHtml(u.dp_proof_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #1d4ed8; border-color: #93c5fd; background: #eff6ff; text-decoration: none;" title="Lihat Bukti Transfer">
+                                                    <i class="fa-solid fa-receipt"></i> Bukti TF
+                                                </a>` : ''}
                                                 ${(Number(u.paid_amount || 0) <= 0 || u.payment_status === 'Menunggu DP') ? `
                                                 <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #059669; border-color: #6ee7b7; background: #ecfdf5;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-dp-required="${Number(u.dp_required || 0)}" onclick="verifyBookingDpFinance(this.dataset.bookingId, this.dataset.dpRequired, this.dataset.clientName)" title="Verifikasi DP Transfer">
                                                     <i class="fa-solid fa-circle-check"></i> Verifikasi DP

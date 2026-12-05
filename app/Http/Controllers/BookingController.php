@@ -371,7 +371,7 @@ class BookingController extends Controller
         $method = strip_tags((string) $request->input('method', 'Transfer Bank'));
 
         DB::transaction(function () use ($user, $actor, $booking, $amount, $method) {
-            Payment::create([
+            $paymentPayload = [
                 'user_id' => $user->id,
                 'booking_id' => $booking->id,
                 'amount' => $amount,
@@ -379,7 +379,11 @@ class BookingController extends Controller
                 'method' => $method,
                 'note' => 'Verifikasi DP Transfer Klien',
                 'recorded_by' => $actor->name,
-            ]);
+            ];
+            if (Schema::hasColumn('payments', 'proof_url') && !empty($booking->dp_proof_url)) {
+                $paymentPayload['proof_url'] = $booking->dp_proof_url;
+            }
+            Payment::create($paymentPayload);
             StudioHelper::syncPaymentsForBooking($user->id, $booking->id);
         });
 

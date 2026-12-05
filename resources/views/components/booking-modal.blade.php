@@ -400,6 +400,21 @@
                     </div>
                 </div>
                 
+                <div id="b_dp_proof_container" style="display: none; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <img id="b_dp_proof_img" src="" alt="Bukti Transfer DP" style="display: none; width: 52px; height: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #cbd5e1;">
+                            <div>
+                                <div style="font-size: 12px; font-weight: 700; color: #0f172a;">Bukti Transfer DP Klien (Tersimpan di Database)</div>
+                                <div id="b_dp_proof_time" style="font-size: 11px; color: var(--text-muted);">Diunggah melalui Form Booking</div>
+                            </div>
+                        </div>
+                        <a id="b_dp_proof_link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 6px 12px; font-size: 12px; text-decoration: none;">
+                            <i class="fa-solid fa-image"></i> Lihat Bukti Transfer
+                        </a>
+                    </div>
+                </div>
+
                 <div>
                     <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Tanggal Bayar</label>
                     <input type="date" id="b_payment_date" class="form-control">

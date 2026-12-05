@@ -14,6 +14,7 @@ class Payment extends Model
         'payment_date',
         'method',
         'note',
+        'proof_url',
         'recorded_by',
     ];
 

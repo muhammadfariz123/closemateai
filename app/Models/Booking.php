@@ -29,6 +29,7 @@ class Booking extends Model
         'total_dp' => 'float',
         'is_sample' => 'boolean',
         'wa_form_filled_at' => 'datetime',
+        'dp_proof_uploaded_at' => 'datetime',
         // Financial Breakdown Fields
         'cost_crew_foto' => 'float',
         'cost_cetak_4r' => 'float',
