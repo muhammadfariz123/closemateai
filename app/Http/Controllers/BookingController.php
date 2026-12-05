@@ -441,4 +441,118 @@ class BookingController extends Controller
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
+
+    public function getPackages()
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'data' => []], 401);
+        }
+        $packages = StudioPackage::where('user_id', $user->id)
+            ->orderBy('name', 'asc')
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'price' => (float) $p->price,
+                'category' => $p->category,
+            ]);
+        return response()->json(['success' => true, 'data' => $packages]);
+    }
+
+    public function savePackage(Request $request)
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        }
+        $name = strip_tags(trim((string) $request->input('name', '')));
+        $price = max(0, (float) $request->input('price', 0));
+        if ($name === '') {
+            return response()->json(['success' => false, 'error' => 'Nama paket wajib diisi.'], 422);
+        }
+
+        $pkg = StudioPackage::where('user_id', $user->id)
+            ->whereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->first();
+
+        if ($pkg) {
+            $pkg->price = $price;
+            $pkg->name = $name;
+            $pkg->save();
+        } else {
+            $pkg = StudioPackage::create([
+                'user_id' => $user->id,
+                'name' => $name,
+                'category' => 'Studio',
+                'price' => $price,
+                'status' => 'aktif',
+            ]);
+        }
+
+        return response()->json(['success' => true, 'data' => $pkg]);
+    }
+
+    public function deletePackage($id)
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        }
+        $pkg = StudioPackage::where('user_id', $user->id)->find($id);
+        if (!$pkg) {
+            return response()->json(['success' => false, 'error' => 'Paket tidak ditemukan.'], 404);
+        }
+        $pkg->delete();
+        return response()->json(['success' => true]);
+    }
+
+    public function getHppTemplates()
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'data' => []], 401);
+        }
+        $settings = \App\Models\StudioOperationalSetting::where('user_id', $user->id)->first();
+        $templates = ($settings && is_array($settings->hpp_templates)) ? $settings->hpp_templates : [];
+        return response()->json(['success' => true, 'data' => $templates]);
+    }
+
+    public function saveHppTemplates(Request $request)
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
+        }
+        $templates = $request->input('templates', []);
+        if (!is_array($templates)) {
+            $templates = [];
+        }
+
+        $sanitized = [];
+        foreach ($templates as $t) {
+            $tName = strip_tags(trim((string) ($t['name'] ?? '')));
+            if ($tName === '') {
+                continue;
+            }
+            $sanitized[] = [
+                'name' => $tName,
+                'items' => is_array($t['items'] ?? null) ? array_values($t['items']) : [],
+            ];
+        }
+
+        $settings = \App\Models\StudioOperationalSetting::firstOrCreate(
+            ['user_id' => $user->id],
+            [
+                'daily_quota_sessions' => 2,
+                'open_hour' => '08:00',
+                'close_hour' => '21:00',
+                'slot_duration_hours' => 4.0,
+            ]
+        );
+        $settings->hpp_templates = $sanitized;
+        $settings->save();
+
+        return response()->json(['success' => true, 'data' => $sanitized]);
+    }
 }

@@ -1311,55 +1311,79 @@
         const packageDropdown = document.getElementById('package_dropdown');
         const packagePriceInput = document.getElementById('b_package_price');
         
+        let masterSavedPackages = [];
+        let masterHppTemplates = [];
+
         function getSavedPackages() {
-            try {
-                return JSON.parse(localStorage.getItem('savedPackages')) || [];
-            } catch (e) {
-                return [];
-            }
+            return masterSavedPackages;
         }
 
         async function fetchMasterPackages() {
             try {
-                const res = await fetch('/api/finance/packages');
+                // One-time cleanup/migration of legacy localStorage packages
+                let legacyPkgs = [];
+                try {
+                    legacyPkgs = JSON.parse(localStorage.getItem('savedPackages')) || [];
+                } catch (e) { legacyPkgs = []; }
+
+                const res = await fetch('/api/bookings/packages');
                 if (res.ok) {
                     const json = await res.json();
-                    if (json && json.success && Array.isArray(json.data) && json.data.length > 0) {
-                        let localPkgs = getSavedPackages();
-                        json.data.forEach(p => {
-                            const idx = localPkgs.findIndex(lp => lp.name.toLowerCase() === p.name.toLowerCase());
-                            if (idx >= 0) {
-                                localPkgs[idx].price = p.price;
-                            } else {
-                                localPkgs.push({ name: p.name, price: p.price });
-                            }
-                        });
-                        localStorage.setItem('savedPackages', JSON.stringify(localPkgs));
+                    if (json && json.success && Array.isArray(json.data)) {
+                        masterSavedPackages = json.data;
                     }
                 }
+
+                if (Array.isArray(legacyPkgs) && legacyPkgs.length > 0 && masterSavedPackages.length === 0) {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    for (const lp of legacyPkgs) {
+                        if (lp && lp.name) {
+                            await fetch('/api/bookings/packages', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                                body: JSON.stringify({ name: lp.name, price: Number(lp.price || 0) })
+                            });
+                        }
+                    }
+                    const res2 = await fetch('/api/bookings/packages');
+                    if (res2.ok) {
+                        const j2 = await res2.json();
+                        if (j2 && j2.success && Array.isArray(j2.data)) masterSavedPackages = j2.data;
+                    }
+                }
+                localStorage.removeItem('savedPackages');
             } catch (e) {
                 console.warn('Failed to fetch master packages:', e);
             }
         }
-        document.addEventListener('DOMContentLoaded', fetchMasterPackages);
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchMasterPackages();
+            fetchHppTemplates();
+        });
         
-        function savePackageToLocal() {
+        async function savePackageToLocal() {
             const name = packageInput.value.trim();
             const price = parseRupiah(packagePriceInput.value) || 0;
             if (!name) return;
-            
-            let packages = getSavedPackages();
-            const existingIndex = packages.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
-            
-            if (existingIndex >= 0) {
-                packages[existingIndex].price = price; // Update price
-            } else {
-                packages.push({ name, price });
+
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            try {
+                const res = await fetch('/api/bookings/packages', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                    body: JSON.stringify({ name, price })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json.success) {
+                    await fetchMasterPackages();
+                    showToast('Paket & harga tersimpan ke database');
+                    packageDropdown.style.display = 'none';
+                } else {
+                    showToast(json.error || 'Gagal menyimpan paket ke database', 'error');
+                }
+            } catch (e) {
+                showToast('Gagal menyimpan paket ke database', 'error');
             }
-            
-            localStorage.setItem('savedPackages', JSON.stringify(packages));
-            showToast('Paket & harga disimpan');
-            packageDropdown.style.display = 'none'; // Hide dropdown
         }
         
         function checkPackagePrice() {
@@ -1387,15 +1411,16 @@
                 return;
             }
             
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             let html = '';
             filteredPackages.forEach(pkg => {
                 html += `
                 <div class="package-dropdown-item" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-                    <div onclick="selectPackage('${pkg.name}', ${pkg.price})" style="cursor: pointer; flex: 1;">
-                        <div style="font-size: 13px; font-weight: 600;">${pkg.name}</div>
+                    <div data-pkg-name="${esc(pkg.name)}" data-pkg-price="${Number(pkg.price || 0)}" onclick="selectPackage(this.dataset.pkgName, Number(this.dataset.pkgPrice))" style="cursor: pointer; flex: 1;">
+                        <div style="font-size: 13px; font-weight: 600;">${esc(pkg.name)}</div>
                         <div style="font-size: 12px; color: rgba(255,255,255,0.7);">${formatRupiah(pkg.price)}</div>
                     </div>
-                    <button onclick="deleteSavedPackage(event, '${pkg.name}')" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 14px; padding: 4px;"><i class="fa-regular fa-trash-can"></i></button>
+                    <button type="button" data-pkg-id="${pkg.id || ''}" data-pkg-name="${esc(pkg.name)}" onclick="deleteSavedPackage(event, this.dataset.pkgName, this.dataset.pkgId)" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 14px; padding: 4px;"><i class="fa-regular fa-trash-can"></i></button>
                 </div>`;
             });
             
@@ -1410,14 +1435,25 @@
             calculateBooking();
         }
         
-        function deleteSavedPackage(event, name) {
+        async function deleteSavedPackage(event, name, pkgId) {
             event.stopPropagation();
-            let packages = getSavedPackages();
-            packages = packages.filter(p => p.name.toLowerCase() !== name.toLowerCase());
-            localStorage.setItem('savedPackages', JSON.stringify(packages));
-            renderPackageDropdown(packages);
-            if(packages.length === 0) {
-                packageDropdown.style.display = 'none';
+            if (!pkgId) return;
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            try {
+                const res = await fetch(`/api/bookings/packages/${pkgId}`, {
+                    method: 'DELETE',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken }
+                });
+                if (res.ok) {
+                    masterSavedPackages = masterSavedPackages.filter(p => String(p.id) !== String(pkgId));
+                    renderPackageDropdown(masterSavedPackages);
+                    if (masterSavedPackages.length === 0) {
+                        packageDropdown.style.display = 'none';
+                    }
+                    showToast('Paket dihapus dari database');
+                }
+            } catch (e) {
+                console.error(e);
             }
         }
         
@@ -1461,25 +1497,68 @@
             }
         });
         
-        // --- HPP TEMPLATE LOGIC ---
+        // --- HPP TEMPLATE LOGIC (Database-backed via StudioOperationalSetting.hpp_templates) ---
         function getHppTemplates() {
+            return masterHppTemplates;
+        }
+
+        async function fetchHppTemplates() {
             try {
-                return JSON.parse(localStorage.getItem('hppTemplates')) || [];
+                let legacyHpp = [];
+                try {
+                    legacyHpp = JSON.parse(localStorage.getItem('hppTemplates')) || [];
+                } catch (e) { legacyHpp = []; }
+
+                const res = await fetch('/api/bookings/hpp-templates');
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json && json.success && Array.isArray(json.data)) {
+                        masterHppTemplates = json.data;
+                    }
+                }
+
+                if (Array.isArray(legacyHpp) && legacyHpp.length > 0 && masterHppTemplates.length === 0) {
+                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+                    await fetch('/api/bookings/hpp-templates', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                        body: JSON.stringify({ templates: legacyHpp })
+                    });
+                    masterHppTemplates = legacyHpp;
+                }
+                localStorage.removeItem('hppTemplates');
+                refreshHppTemplateDropdown();
             } catch (e) {
-                return [];
+                console.warn('Failed to fetch HPP templates:', e);
             }
+        }
+
+        async function persistHppTemplatesToServer(templates) {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const res = await fetch('/api/bookings/hpp-templates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ templates })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json.success) {
+                masterHppTemplates = Array.isArray(json.data) ? json.data : templates;
+                return true;
+            }
+            return false;
         }
         
         function refreshHppTemplateDropdown() {
             const select = document.getElementById('b_hpp_template');
             const templates = getHppTemplates();
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             if (templates.length === 0) {
                 select.innerHTML = '<option value="">Belum ada template HPP</option>';
             } else {
                 let html = '<option value="">Pilih Template HPP...</option>';
                 templates.forEach(t => {
                     const itemCount = t.items ? t.items.length : 0;
-                    html += `<option value="${t.name}">${t.name} (${itemCount} item)</option>`;
+                    html += `<option value="${esc(t.name)}">${esc(t.name)} (${itemCount} item)</option>`;
                 });
                 select.innerHTML = html;
             }
@@ -1514,7 +1593,7 @@
             }
         }
         
-        function saveHppTemplate() {
+        async function saveHppTemplate() {
             const name = document.getElementById('b_hpp_template_name').value.trim();
             if (!name) {
                 showToast('Masukkan nama template', 'error');
@@ -1525,20 +1604,24 @@
                 return;
             }
             
-            let templates = getHppTemplates();
+            let templates = [...getHppTemplates()];
             const existingIndex = templates.findIndex(t => t.name.toLowerCase() === name.toLowerCase());
             
             if (existingIndex >= 0) {
-                templates[existingIndex].items = [...costsData];
+                templates[existingIndex] = { name, items: [...costsData] };
             } else {
                 templates.push({ name, items: [...costsData] });
             }
             
-            localStorage.setItem('hppTemplates', JSON.stringify(templates));
-            showToast('Template HPP disimpan');
-            document.getElementById('b_hpp_template_name').value = '';
-            toggleSaveHppInput(); // Hide input, show btn again
-            refreshHppTemplateDropdown();
+            const ok = await persistHppTemplatesToServer(templates);
+            if (ok) {
+                showToast('Template HPP disimpan ke database');
+                document.getElementById('b_hpp_template_name').value = '';
+                toggleSaveHppInput();
+                refreshHppTemplateDropdown();
+            } else {
+                showToast('Gagal menyimpan template HPP', 'error');
+            }
         }
         
         function applyHppTemplate() {
@@ -1549,29 +1632,36 @@
             const templates = getHppTemplates();
             const template = templates.find(t => t.name === name);
             if (template) {
-                // Deep copy
-                costsData = JSON.parse(JSON.stringify(template.items));
+                costsData = JSON.parse(JSON.stringify(template.items || []));
                 renderCosts();
                 calculateBooking();
                 const itemCount = template.items ? template.items.length : 0;
                 showToast(`Template "${template.name}" diterapkan (${itemCount} item)`);
             }
-            // Reset select
             select.value = '';
             onHppTemplateChange();
         }
         
-        function deleteHppTemplate() {
+        async function deleteHppTemplate() {
             const select = document.getElementById('b_hpp_template');
             const name = select.value;
             if (!name) return;
             
-            if (confirm(`Hapus template HPP "${name}"?`)) {
-                let templates = getHppTemplates();
-                templates = templates.filter(t => t.name !== name);
-                localStorage.setItem('hppTemplates', JSON.stringify(templates));
-                showToast(`Template "${name}" dihapus`);
+            const confirmed = await window.confirmModal({
+                title: 'Hapus Template HPP?',
+                message: `Hapus template HPP "${name}" dari database?`,
+                confirmText: 'Ya, Hapus',
+                cancelText: 'Batal'
+            });
+            if (!confirmed) return;
+
+            const remaining = getHppTemplates().filter(t => t.name !== name);
+            const ok = await persistHppTemplatesToServer(remaining);
+            if (ok) {
+                showToast(`Template "${name}" dihapus dari database`);
                 refreshHppTemplateDropdown();
+            } else {
+                showToast('Gagal menghapus template HPP', 'error');
             }
         }
         

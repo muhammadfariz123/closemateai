@@ -285,6 +285,20 @@ class AuditVerificationTest extends TestCase
 
         $this->assertDatabaseMissing('bookings', ['id' => $bSample->id]);
         $this->assertDatabaseHas('bookings', ['id' => $bReal->id]);
+
+        // Booking packages & HPP templates persist strictly in DB
+        $this->postJson('/api/bookings/packages', ['name' => 'Paket Cinematic', 'price' => 12500000])
+            ->assertOk()->assertJson(['success' => true]);
+        $this->getJson('/api/bookings/packages')
+            ->assertOk()->assertJsonFragment(['name' => 'Paket Cinematic', 'price' => 12500000]);
+
+        $this->postJson('/api/bookings/hpp-templates', [
+            'templates' => [
+                ['name' => 'Template Wedding Full', 'items' => [['name' => 'Kru Foto', 'qty' => 2, 'price' => 500000]]],
+            ],
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->getJson('/api/bookings/hpp-templates')
+            ->assertOk()->assertJsonFragment(['name' => 'Template Wedding Full']);
     }
 
     public function test_rbac_matrix_team_invites_session_revocation_rate_limit_and_public_booking_security(): void

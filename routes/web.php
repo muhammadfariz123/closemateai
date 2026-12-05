@@ -94,6 +94,11 @@ Route::middleware(['auth', 'web_console'])->group(function () {
     // Booking & Production Views
     Route::get('/booking', function () { return view('booking'); })->middleware('role:owner,admin_cs,production,finance');
     Route::get('/api/bookings', [BookingController::class, 'getBookings'])->middleware('role:owner,admin_cs,production,finance');
+    Route::get('/api/bookings/packages', [BookingController::class, 'getPackages'])->middleware('role:owner,admin_cs,production,finance');
+    Route::post('/api/bookings/packages', [BookingController::class, 'savePackage'])->middleware('role:owner,admin_cs,finance');
+    Route::delete('/api/bookings/packages/{id}', [BookingController::class, 'deletePackage'])->middleware('role:owner,admin_cs,finance');
+    Route::get('/api/bookings/hpp-templates', [BookingController::class, 'getHppTemplates'])->middleware('role:owner,admin_cs,production,finance');
+    Route::post('/api/bookings/hpp-templates', [BookingController::class, 'saveHppTemplates'])->middleware('role:owner,admin_cs,finance');
     Route::post('/api/bookings', [BookingController::class, 'addBooking'])->middleware('role:owner,admin_cs,production');
     Route::delete('/api/bookings/{id}', [BookingController::class, 'deleteBooking'])->middleware('role:owner,admin_cs');
     Route::post('/api/bookings/{id}/verify-dp', [BookingController::class, 'verifyDp'])->middleware('role:owner,finance');

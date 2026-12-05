@@ -18,11 +18,13 @@ class StudioOperationalSetting extends Model
         'close_hour',
         'slot_duration_hours',
         'notes',
+        'hpp_templates',
     ];
 
     protected $casts = [
         'daily_quota_sessions' => 'integer',
         'slot_duration_hours' => 'float',
+        'hpp_templates' => 'array',
     ];
 
     public function user()

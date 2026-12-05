@@ -1783,13 +1783,17 @@
             }
         }
 
+        let globalExpensesFinance = [];
+
         async function fetchExpensesFinance() {
             try {
+                localStorage.removeItem('f_expenses');
+                localStorage.removeItem('b_events');
                 const res = await fetch('/api/finance/expenses');
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && data.success && Array.isArray(data.data) && data.data.length > 0) {
-                        const mapped = data.data.map(e => ({
+                    if (data && data.success && Array.isArray(data.data)) {
+                        globalExpensesFinance = data.data.map(e => ({
                             id: e.id,
                             acaraId: e.booking_id || '',
                             kategori: e.category || 'Operasional',
@@ -1798,7 +1802,6 @@
                             nominal: Number(e.amount) || 0,
                             catatan: e.description || ''
                         }));
-                        localStorage.setItem('f_expenses', JSON.stringify(mapped));
                         calculateFinance();
                     }
                 }
@@ -2356,13 +2359,12 @@
         }
 
         function openExpenseModal() {
-            const bookings = (Array.isArray(globalBookingsFinance) && globalBookingsFinance.length > 0)
-                ? globalBookingsFinance
-                : (JSON.parse(localStorage.getItem('b_events')) || []);
+            const bookings = Array.isArray(globalBookingsFinance) ? globalBookingsFinance : [];
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             const select = document.getElementById('exp_acara');
             let html = `<option value="">— Pengeluaran umum —</option>`;
             bookings.forEach(b => {
-                html += `<option value="${b.id}">${b.client_name || 'Klien'} · ${b.event_date || '-'}</option>`;
+                html += `<option value="${b.id}">${esc(b.client_name || 'Klien')} · ${esc(b.event_date || '-')}</option>`;
             });
             select.innerHTML = html;
             
@@ -2382,7 +2384,7 @@
             document.getElementById('expenseModal').style.display = 'none';
         }
 
-        function saveExpense() {
+        async function saveExpense() {
             const id = document.getElementById('exp_id').value;
             const acaraId = document.getElementById('exp_acara').value;
             const kategori = document.getElementById('exp_kategori').value;
@@ -2392,61 +2394,42 @@
             const catatan = document.getElementById('exp_catatan').value;
             
             if (!judul || !nominal || isNaN(nominal)) {
-                alert("Judul dan nominal wajib diisi!");
+                showToast("Judul dan nominal wajib diisi!", "error");
                 return;
             }
-            
-            let expenses = [];
-            try {
-                expenses = JSON.parse(localStorage.getItem('f_expenses')) || [];
-                if (!Array.isArray(expenses)) expenses = [];
-            } catch(e) {
-                expenses = [];
-            }
-            
-            if (id) {
-                const index = expenses.findIndex(e => e.id === id);
-                if (index > -1) {
-                    expenses[index] = { ...expenses[index], acaraId, kategori, tanggal, judul, nominal: cleanNumber(nominal), catatan };
-                    showToast('Pengeluaran diperbarui');
-                }
-            } else {
-                const exp = {
-                    id: 'exp_' + Date.now(),
-                    acaraId, kategori, tanggal, judul, nominal: cleanNumber(nominal), catatan
-                };
-                expenses.push(exp);
-                showToast('Pengeluaran dicatat');
-            }
-            
-            localStorage.setItem('f_expenses', JSON.stringify(expenses));
-            
-            // Sync to backend API
-            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-            fetch('/api/finance/expenses', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken || ''
-                },
-                body: JSON.stringify({
-                    id: (id && !String(id).startsWith('exp_')) ? id : null,
-                    name: judul,
-                    amount: cleanNumber(nominal),
-                    date: tanggal || new Date().toISOString().split('T')[0],
-                    category: kategori,
-                    description: catatan,
-                    booking_id: acaraId ? parseInt(acaraId) : null
-                })
-            }).catch(e => console.warn('Could not sync expense to server:', e));
 
-            if(window.logSysActivity && !id) {
-                window.logSysActivity('Handler', 'Penapict', 'Mencatat pengeluaran', judul + ' (Rp ' + formatRupiah(nominal) + ')', 'fa-money-bill-wave', 'grey');
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            try {
+                const res = await fetch('/api/finance/expenses', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken || ''
+                    },
+                    body: JSON.stringify({
+                        id: (id && !String(id).startsWith('exp_')) ? id : null,
+                        name: judul,
+                        amount: cleanNumber(nominal),
+                        date: tanggal || window.formatLocalDateYmd(new Date()),
+                        category: kategori,
+                        description: catatan,
+                        booking_id: acaraId ? parseInt(acaraId) : null
+                    })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json.success) {
+                    showToast(id ? 'Pengeluaran diperbarui di database' : 'Pengeluaran disimpan ke database');
+                    closeExpenseModal();
+                    await fetchExpensesFinance();
+                    if (typeof loadAnalyticsData === 'function') loadAnalyticsData();
+                } else {
+                    showToast(json.message || 'Gagal menyimpan pengeluaran', 'error');
+                }
+            } catch (e) {
+                console.warn('Could not sync expense to server:', e);
+                showToast('Gagal menyimpan pengeluaran ke server', 'error');
             }
-            
-            closeExpenseModal();
-            calculateFinance();
         }
 
         function switchReportTab(tab) {
@@ -3863,13 +3846,7 @@
 
         function calculateFinance() {
             let allBookings = Array.isArray(globalBookingsFinance) ? globalBookingsFinance : [];
-            let allExpenses = [];
-            try {
-                allExpenses = JSON.parse(localStorage.getItem('f_expenses')) || [];
-                if (!Array.isArray(allExpenses)) allExpenses = [];
-            } catch(e) {
-                allExpenses = [];
-            }
+            let allExpenses = Array.isArray(globalExpensesFinance) ? globalExpensesFinance : [];
             
             // Filter by date
             const filterStart = currentFilterStart ? new Date(currentFilterStart) : null;
@@ -4079,21 +4056,16 @@
         }
 
         function editExpense(id) {
-            let expenses = [];
-            try {
-                expenses = JSON.parse(localStorage.getItem('f_expenses')) || [];
-                if (!Array.isArray(expenses)) expenses = [];
-            } catch(e) { expenses = []; }
-            const e = expenses.find(x => x.id === id);
+            const expenses = Array.isArray(globalExpensesFinance) ? globalExpensesFinance : [];
+            const e = expenses.find(x => String(x.id) === String(id));
             if (!e) return;
             
-            const bookings = (Array.isArray(globalBookingsFinance) && globalBookingsFinance.length > 0)
-                ? globalBookingsFinance 
-                : (JSON.parse(localStorage.getItem('b_events')) || []);
+            const bookings = Array.isArray(globalBookingsFinance) ? globalBookingsFinance : [];
+            const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
             const select = document.getElementById('exp_acara');
             let html = `<option value="">— Pengeluaran umum —</option>`;
             bookings.forEach(b => {
-                html += `<option value="${b.id}">${b.client_name || 'Klien'} · ${b.event_date || '-'}</option>`;
+                html += `<option value="${b.id}">${esc(b.client_name || 'Klien')} · ${esc(b.event_date || '-')}</option>`;
             });
             select.innerHTML = html;
             
@@ -4109,30 +4081,34 @@
             document.getElementById('expenseModal').style.display = 'flex';
         }
         
-        function deleteExpense(id) {
-            if(confirm("Apakah Anda yakin ingin menghapus pengeluaran ini?")) {
-                let expenses = [];
-                try {
-                    expenses = JSON.parse(localStorage.getItem('f_expenses')) || [];
-                    if (!Array.isArray(expenses)) expenses = [];
-                } catch(e) { expenses = []; }
-                expenses = expenses.filter(e => e.id !== id);
-                localStorage.setItem('f_expenses', JSON.stringify(expenses));
-                
-                // Also delete from server if numeric ID
-                if (id && !String(id).startsWith('exp_')) {
-                    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
-                    fetch('/api/finance/expenses/' + id, {
-                        method: 'DELETE',
-                        headers: {
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken || ''
-                        }
-                    }).catch(e => console.warn('Could not delete from server:', e));
-                }
+        async function deleteExpense(id) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Pengeluaran?',
+                message: 'Pengeluaran ini akan dihapus secara permanen dari database.',
+                confirmText: 'Ya, Hapus',
+                cancelText: 'Batal'
+            });
+            if (!ok) return;
 
-                showToast("Pengeluaran dihapus");
-                calculateFinance();
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            try {
+                const res = await fetch('/api/finance/expenses/' + id, {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken || ''
+                    }
+                });
+                if (res.ok) {
+                    showToast("Pengeluaran dihapus dari database");
+                    await fetchExpensesFinance();
+                    if (typeof loadAnalyticsData === 'function') loadAnalyticsData();
+                } else {
+                    showToast("Gagal menghapus pengeluaran dari server", "error");
+                }
+            } catch (e) {
+                console.warn('Could not delete from server:', e);
+                showToast("Gagal menghapus pengeluaran dari server", "error");
             }
         }
 
