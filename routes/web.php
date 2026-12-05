@@ -267,6 +267,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/hris/recap/print', [\App\Http\Controllers\HrisController::class, 'printRecap']);
 });
 
+Route::get('/api/hris/csrf-token', function () {
+    return response()->json(['csrf_token' => csrf_token()]);
+});
 Route::post('/api/hris/auth/login', [\App\Http\Controllers\HrisController::class, 'login']);
 Route::post('/api/hris/auth/register', [\App\Http\Controllers\HrisController::class, 'register']);
 Route::post('/api/hris/auth/logout', [\App\Http\Controllers\HrisController::class, 'logout']);

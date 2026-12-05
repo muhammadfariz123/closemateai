@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Carbon\Carbon;
 use App\Models\HrisSetting;
@@ -276,6 +277,7 @@ class HrisController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Berhasil masuk aplikasi!',
+            'csrf_token' => csrf_token(),
             'user' => $user,
             'employee' => $employee,
             'role' => $isOwnerOrAdmin ? 'owner' : 'karyawan',
@@ -301,7 +303,11 @@ class HrisController extends Controller
     {
         Auth::logout();
         session()->forget(['hris_user_id', 'hris_active_emp_id']);
-        return response()->json(['success' => true, 'message' => 'Berhasil keluar aplikasi.']);
+        return response()->json([
+            'success' => true,
+            'csrf_token' => csrf_token(),
+            'message' => 'Berhasil keluar aplikasi.',
+        ]);
     }
 
     /**
@@ -367,6 +373,7 @@ class HrisController extends Controller
         return response()->json([
             'success' => true,
             'is_logged_in' => true,
+            'csrf_token' => csrf_token(),
             'settings' => $settings,
             'employee' => $employee,
             'employees' => $employees,
@@ -980,9 +987,14 @@ class HrisController extends Controller
         $ownerUser = User::find($ownerId);
         $id = $request->input('id');
 
+        $name = strip_tags(trim((string) $request->input('name')));
+        if (!$name) {
+            return response()->json(['success' => false, 'message' => 'Nama lengkap karyawan wajib diisi.'], 422);
+        }
+
         $email = strtolower(trim((string) $request->input('email')));
-        if (!$email) {
-            return response()->json(['success' => false, 'message' => 'Email login karyawan wajib diisi.'], 422);
+        if (!$email || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return response()->json(['success' => false, 'message' => 'Email login karyawan yang valid wajib diisi.'], 422);
         }
 
         $rawRole = strtolower(trim((string) $request->input('role', 'karyawan')));
@@ -998,84 +1010,124 @@ class HrisController extends Controller
             $normalizedRole = 'admin';
         }
 
-        $division = $request->input('division', 'Fotografer');
-        $code = $request->input('employee_code');
+        $division = strip_tags(trim((string) $request->input('division', 'Fotografer'))) ?: 'Fotografer';
+        $code = trim((string) $request->input('employee_code'));
         if (!$code) {
             $nextNum = HrisEmployee::where('user_id', $ownerId)->count() + 1;
             $code = 'EMP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+            while (HrisEmployee::where('user_id', $ownerId)->where('employee_code', $code)->exists()) {
+                $nextNum++;
+                $code = 'EMP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+            }
+        } elseif (!$id) {
+            $dupCode = HrisEmployee::where('user_id', $ownerId)->where('employee_code', $code)->exists();
+            if ($dupCode) {
+                $nextNum = HrisEmployee::where('user_id', $ownerId)->count() + 1;
+                do {
+                    $code = 'EMP-' . str_pad($nextNum, 3, '0', STR_PAD_LEFT);
+                    $nextNum++;
+                } while (HrisEmployee::where('user_id', $ownerId)->where('employee_code', $code)->exists());
+            }
         }
 
-        // Create/link User so employee can login with email + password
-        $authUserId = null;
         $existingUser = User::whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existingUser && !$existingUser->isOwner() && $existingUser->owner_id && (int) $existingUser->owner_id !== (int) $ownerId) {
+            return response()->json(['success' => false, 'message' => 'Email tersebut sudah terdaftar di akun studio lain.'], 422);
+        }
+
         if ($existingUser) {
-            $authUserId = $existingUser->id;
-            $updateData = ['name' => $request->input('name', $existingUser->name)];
-            if ($request->filled('password')) {
-                if (strlen((string) $request->input('password')) < 6) {
-                    return response()->json(['success' => false, 'message' => 'Password minimal 6 karakter.'], 422);
-                }
-                $updateData['password'] = Hash::make($request->input('password'));
+            if ($request->filled('password') && strlen((string) $request->input('password')) < 6) {
+                return response()->json(['success' => false, 'message' => 'Password minimal 6 karakter.'], 422);
             }
-            if (!$existingUser->isOwner() && $existingUser->owner_id == $ownerId) {
-                if (!in_array($existingUser->role, ['admin_cs', 'production', 'divisi_produksi'])) {
-                    $updateData['role'] = $normalizedRole;
-                }
-            }
-            $existingUser->update($updateData);
         } else {
             $password = (string) $request->input('password');
             if (!$id && strlen($password) < 6) {
                 return response()->json(['success' => false, 'message' => 'Password awal login minimal 6 karakter.'], 422);
             }
-            $createdUser = User::create([
-                'name' => $request->input('name', 'Karyawan'),
+        }
+
+        $birthDateRaw = trim((string) $request->input('birth_date', ''));
+        $birthDate = $birthDateRaw !== '' ? $birthDateRaw : null;
+
+        $employee = DB::transaction(function () use (
+            $request,
+            $ownerId,
+            $ownerUser,
+            $id,
+            $name,
+            $email,
+            $normalizedRole,
+            $division,
+            $code,
+            $existingUser,
+            $birthDate
+        ) {
+            // Create/link User so employee can login with email + password
+            $authUserId = null;
+            if ($existingUser) {
+                $authUserId = $existingUser->id;
+                $updateData = ['name' => $name ?: $existingUser->name];
+                if ($request->filled('password')) {
+                    $updateData['password'] = Hash::make((string) $request->input('password'));
+                }
+                if (!$existingUser->isOwner() && $existingUser->owner_id == $ownerId) {
+                    if (!in_array($existingUser->role, ['admin_cs', 'production', 'divisi_produksi'])) {
+                        $updateData['role'] = $normalizedRole;
+                    }
+                }
+                $existingUser->update($updateData);
+            } else {
+                $password = (string) $request->input('password');
+                $createdUser = User::create([
+                    'name' => $name,
+                    'email' => $email,
+                    'password' => Hash::make($password ?: 'Penapict123!'),
+                    'role' => $normalizedRole,
+                    'owner_id' => $ownerId,
+                    'business_name' => $ownerUser ? $ownerUser->business_name : 'Penapict Studio',
+                    'email_verified_at' => now(),
+                ]);
+                $authUserId = $createdUser->id;
+            }
+
+            $data = [
+                'user_id' => $ownerId,
+                'employee_code' => $code,
+                'name' => $name,
                 'email' => $email,
-                'password' => Hash::make($password ?: 'Penapict123!'),
+                'nik' => $request->input('nik') ?: null,
+                'phone' => $request->input('phone') ?: null,
+                'gender' => $request->input('gender', 'Laki-laki') ?: 'Laki-laki',
+                'birth_date' => $birthDate,
+                'address' => $request->input('address') ?: null,
+                'division' => $division,
+                'position' => strip_tags(trim((string) $request->input('position', 'Staff'))) ?: 'Staff',
+                'shift' => $request->input('shift', 'Shift Pagi (08:00 - 17:00 WIB)') ?: 'Shift Pagi (08:00 - 17:00 WIB)',
                 'role' => $normalizedRole,
-                'owner_id' => $ownerId,
-                'business_name' => $ownerUser ? $ownerUser->business_name : 'Penapict Studio',
-                'email_verified_at' => now(),
-            ]);
-            $authUserId = $createdUser->id;
-        }
+                'base_salary' => floatval($request->input('base_salary', 4500000)),
+                'allowance' => floatval($request->input('allowance', 500000)),
+                'meal_rate' => floatval($request->input('meal_rate', 50000)),
+                'overtime_rate' => floatval($request->input('overtime_rate', 75000)),
+                'bonus_rate' => floatval($request->input('bonus_rate', 100000)),
+                'bank_name' => $request->input('bank_name', 'BCA') ?: 'BCA',
+                'bank_account' => $request->input('bank_account') ?: null,
+                'leave_balance' => intval($request->input('leave_balance', 12)),
+                'status' => $request->input('status', 'active') ?: 'active',
+                'avatar_url' => $request->input('avatar_url') ?: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+            ];
 
-        $data = [
-            'user_id' => $ownerId,
-            'employee_code' => $code,
-            'name' => $request->input('name'),
-            'email' => $email,
-            'nik' => $request->input('nik'),
-            'phone' => $request->input('phone'),
-            'gender' => $request->input('gender', 'Laki-laki'),
-            'birth_date' => $request->input('birth_date'),
-            'address' => $request->input('address'),
-            'division' => $division,
-            'position' => $request->input('position', 'Staff'),
-            'shift' => $request->input('shift', 'Shift Pagi (08:00 - 17:00 WIB)'),
-            'role' => $normalizedRole,
-            'base_salary' => floatval($request->input('base_salary', 4500000)),
-            'allowance' => floatval($request->input('allowance', 500000)),
-            'meal_rate' => floatval($request->input('meal_rate', 50000)),
-            'overtime_rate' => floatval($request->input('overtime_rate', 75000)),
-            'bonus_rate' => floatval($request->input('bonus_rate', 100000)),
-            'bank_name' => $request->input('bank_name', 'BCA'),
-            'bank_account' => $request->input('bank_account'),
-            'leave_balance' => intval($request->input('leave_balance', 12)),
-            'status' => $request->input('status', 'active'),
-            'avatar_url' => $request->input('avatar_url') ?: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-        ];
+            if ($authUserId) {
+                $data['auth_user_id'] = $authUserId;
+            }
 
-        if ($authUserId) {
-            $data['auth_user_id'] = $authUserId;
-        }
+            if ($id) {
+                $emp = HrisEmployee::where('user_id', $ownerId)->findOrFail($id);
+                $emp->update($data);
+                return $emp;
+            }
 
-        if ($id) {
-            $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($id);
-            $employee->update($data);
-        } else {
-            $employee = HrisEmployee::create($data);
-        }
+            return HrisEmployee::create($data);
+        });
 
         return response()->json([
             'success' => true,

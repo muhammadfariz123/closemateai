@@ -69,17 +69,24 @@ class AuthAccessControlTest extends TestCase
         $webLogin->assertRedirect('/dashboard');
         $this->assertAuthenticated();
 
-        // Owner adds a karyawan via HRIS
+        // Verify HRIS dynamic CSRF endpoint works
+        $this->getJson('/api/hris/csrf-token')->assertOk()->assertJsonStructure(['csrf_token']);
+
+        // Owner adds a karyawan via HRIS (including blank birth_date as HTML form sends '')
         $empRes = $this->postJson('/api/hris/admin/employees', [
+            'employee_code' => 'EMP-002',
             'name' => 'Raka Fotografer',
             'email' => 'raka@penapict.my.id',
             'password' => 'RakaPass123!',
+            'birth_date' => '',
             'division' => 'Fotografer',
             'position' => 'Lead Photographer',
             'role' => 'EMPLOYEE',
             'status' => 'active',
         ]);
         $empRes->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseHas('users', ['email' => 'raka@penapict.my.id', 'role' => 'karyawan']);
+        $this->assertDatabaseHas('hris_employees', ['email' => 'raka@penapict.my.id', 'birth_date' => null, 'status' => 'active']);
 
         // Logout owner
         $this->postJson('/api/hris/auth/logout')->assertOk();

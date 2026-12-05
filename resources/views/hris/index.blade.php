@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -2743,6 +2744,59 @@
         }
     }
 
+    // Dynamic CSRF management + auto-retry on 419 across all HRIS fetch calls
+    window.__hrisCsrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+    function getHrisCsrfToken() {
+        return window.__hrisCsrfToken || document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    }
+    function setHrisCsrfToken(token) {
+        if (!token) return;
+        window.__hrisCsrfToken = token;
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta) meta.setAttribute('content', token);
+    }
+    (function installHrisCsrfFetchWrapper() {
+        if (typeof window.fetch !== 'function' || window.__hrisFetchWrapped) return;
+        const nativeFetch = window.fetch.bind(window);
+        window.__hrisFetchWrapped = true;
+        window.fetch = async function(input, init = {}) {
+            const urlStr = typeof input === 'string' ? input : (input?.url || '');
+            const method = String(init?.method || 'GET').toUpperCase();
+            const isSameOrigin = urlStr.startsWith('/') || urlStr.startsWith(window.location.origin);
+
+            if (isSameOrigin && method !== 'GET' && method !== 'HEAD') {
+                const headers = new Headers(init.headers || {});
+                headers.set('X-CSRF-TOKEN', getHrisCsrfToken());
+                if (!headers.has('Accept')) headers.set('Accept', 'application/json');
+                init = { ...init, credentials: init.credentials || 'same-origin', headers };
+            }
+
+            let response = await nativeFetch(input, init);
+
+            if (response.status === 419 && isSameOrigin && method !== 'GET' && method !== 'HEAD') {
+                try {
+                    const tokenRes = await nativeFetch('/api/hris/csrf-token', {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json' },
+                    });
+                    if (tokenRes.ok) {
+                        const tokenJson = await tokenRes.json().catch(() => ({}));
+                        if (tokenJson.csrf_token) {
+                            setHrisCsrfToken(tokenJson.csrf_token);
+                            const retryHeaders = new Headers(init.headers || {});
+                            retryHeaders.set('X-CSRF-TOKEN', tokenJson.csrf_token);
+                            response = await nativeFetch(input, { ...init, headers: retryHeaders });
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Failed to refresh CSRF token:', e);
+                }
+            }
+            return response;
+        };
+    })();
+
     // On Load
     document.addEventListener('DOMContentLoaded', () => {
         startLiveClock();
@@ -2773,7 +2827,15 @@
     async function loadInitialData() {
         try {
             const res = await fetch('/api/hris/initial-data');
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
+            if (data.csrf_token) {
+                setHrisCsrfToken(data.csrf_token);
+            }
+            if (res.status === 401) {
+                state.isLoggedIn = false;
+                showScreen('login');
+                return;
+            }
             if (data.success) {
                 state.settings = data.settings || {};
                 if (state.settings.theme_color) {
@@ -2874,10 +2936,13 @@
         try {
             const res = await fetch('/api/hris/auth/login', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': getHrisCsrfToken() },
                 body: JSON.stringify(payload)
             });
             const json = await res.json();
+            if (json.csrf_token) {
+                setHrisCsrfToken(json.csrf_token);
+            }
             if (json.success) {
                 state.isLoggedIn = true;
                 state.employee = json.employee;
@@ -2974,7 +3039,9 @@
 
     async function handleLogout() {
         if (!confirm('Yakin ingin keluar dari aplikasi?')) return;
-        await fetch('/api/hris/auth/logout', { method: 'POST', headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
+        const res = await fetch('/api/hris/auth/logout', { method: 'POST', headers: { 'X-CSRF-TOKEN': getHrisCsrfToken() } });
+        const json = await res.json().catch(() => ({}));
+        if (json.csrf_token) setHrisCsrfToken(json.csrf_token);
         state.isLoggedIn = false;
         showScreen('login');
     }
@@ -3993,8 +4060,18 @@
         document.getElementById('modalEmpFormTitle').innerText = 'Tambah Karyawan Studio Baru';
         document.getElementById('adminEmpId').value = '';
         
-        // Auto generate next sequence EMP-00X
-        const nextNum = (state.employees ? state.employees.length : 0) + 1;
+        // Auto generate next sequence EMP-00X beyond highest existing code
+        let maxNum = (state.employees ? state.employees.length : 0);
+        if (Array.isArray(state.employees)) {
+            state.employees.forEach(emp => {
+                const m = String(emp.employee_code || '').match(/(\d+)$/);
+                if (m) {
+                    const n = parseInt(m[1], 10);
+                    if (n > maxNum) maxNum = n;
+                }
+            });
+        }
+        const nextNum = maxNum + 1;
         document.getElementById('admEmpCode').value = 'EMP-' + String(nextNum).padStart(3, '0');
         
         document.getElementById('admEmpName').value = '';
@@ -4094,17 +4171,18 @@
                 headers: { 
                     'Content-Type': 'application/json', 
                     'Accept': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}' 
+                    'X-CSRF-TOKEN': getHrisCsrfToken() 
                 },
                 body: JSON.stringify(payload)
             });
-            const json = await res.json();
-            if (json.success) {
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json.success) {
                 alert(`✅ ${json.message}`);
                 closeModal('modalAdminEmployee');
                 await loadInitialData();
             } else {
-                alert(`❌ ${json.message || 'Gagal menyimpan data'}`);
+                const errMsg = json.message || json.error || (json.errors ? Object.values(json.errors).flat().join('\n') : `Gagal menyimpan data (${res.status})`);
+                alert(`❌ ${errMsg}`);
             }
         } catch (err) {
             console.error(err);
