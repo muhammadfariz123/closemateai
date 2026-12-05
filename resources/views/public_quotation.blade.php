@@ -277,7 +277,7 @@
             <div class="doc-sig-box">
                 <p>Disetujui oleh,</p>
                 <div class="sig-line"></div>
-                <div class="sig-name">{{ $quotation->client }}</div>
+                <div class="sig-name">{{ $quotation->approved_by_name ?: $quotation->client }}</div>
             </div>
         </div>
         
@@ -298,7 +298,7 @@
         @endif
         
         @php
-            $owner = \App\Models\User::first();
+            $owner = $owner ?? \App\Models\User::first();
             $ownerName = $owner ? ($owner->business_name ?? $owner->name) : 'Penapict';
             $waPhone = $owner ? ($owner->business_wa_number ?? $owner->wa_number ?? '6281234567890') : '6281234567890';
             // clean up number just in case
@@ -325,8 +325,8 @@
                 <div id="approveErrorMsg" style="display: none; color: #dc2626; font-size: 12px; margin-top: 6px;"></div>
             </div>
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                <button type="button" onclick="closeApproveModal()" style="padding: 10px 16px; border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 8px; font-weight: 600; cursor: pointer;">Batal</button>
-                <button type="button" id="btnConfirmApproveModal" onclick="submitApprove()" style="padding: 10px 18px; border: none; background: var(--primary, #4472c4); color: #fff; border-radius: 8px; font-weight: 600; cursor: pointer;">Ya, Setujui Sekarang</button>
+                <button type="button" onclick="closeApproveModal()" style="padding: 10px 16px; border: 1px solid #d1d5db; background: #ffffff; color: #374151; border-radius: 8px; font-weight: 600; cursor: pointer;">Batal</button>
+                <button type="button" id="btnConfirmApproveModal" onclick="submitApprove()" style="padding: 10px 18px; border: none; background: var(--primary, #1b365d); color: #ffffff; border-radius: 8px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">Ya, Setujui Sekarang</button>
             </div>
         </div>
     </div>
@@ -390,7 +390,7 @@
                 if (res.ok && (json.success !== false)) {
                     window.location.reload();
                 } else {
-                    errBox.textContent = json.message || 'Gagal menyetujui penawaran.';
+                    errBox.textContent = json.message || json.error || 'Gagal menyetujui penawaran.';
                     errBox.style.display = 'block';
                     modalBtn.disabled = false;
                     modalBtn.textContent = 'Ya, Setujui Sekarang';
