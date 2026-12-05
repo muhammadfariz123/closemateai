@@ -462,5 +462,86 @@ class AuditVerificationTest extends TestCase
         $this->assertEquals(9000000, (float) $createdPubBooking->package_price); // server price enforced
         $this->assertEquals(2700000, (float) $createdPubBooking->dp_required); // 30% server DP
         $this->assertEquals(0, (float) $createdPubBooking->paid_amount); // always 0 until verified
+        $this->assertEquals('Menunggu DP', $createdPubBooking->payment_status);
+
+        // BUG-04: Before verify-dp, Finance cash_inflow for Dec 2026 excludes unverified public booking DP
+        $this->actingAs($finUser);
+        $finBefore = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(0, (float) $finBefore->json('data.operations.cash_inflow'));
+
+        // Finance clicks Verifikasi DP -> Payment row created, booking DP 1, cash_inflow updates
+        $this->postJson("/api/bookings/{$createdPubBooking->id}/verify-dp", ['amount' => 2700000])
+            ->assertOk()->assertJson(['success' => true]);
+        $createdPubBooking->refresh();
+        $this->assertEquals(2700000, (float) $createdPubBooking->paid_amount);
+        $this->assertEquals('DP 1', $createdPubBooking->payment_status);
+
+        $finAfter = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(2700000, (float) $finAfter->json('data.operations.cash_inflow'));
+
+        // BUG-25: Crew (non-manager) GPS validation on Clock In & Clock Out + session-bound employee_id
+        $crewUser = User::create([
+            'name' => 'Kru Editing',
+            'email' => 'kru@penapict.my.id',
+            'password' => Hash::make('CrewPass123!'),
+            'role' => 'production',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+        $crewEmp = HrisEmployee::create([
+            'user_id' => $owner->id,
+            'auth_user_id' => $crewUser->id,
+            'employee_code' => 'KRY-099',
+            'name' => 'Kru Editing',
+            'email' => 'kru@penapict.my.id',
+            'division' => 'Editing',
+            'role' => 'karyawan',
+            'status' => 'active',
+        ]);
+        \App\Models\HrisSetting::updateOrCreate(
+            ['user_id' => $owner->id],
+            [
+                'studio_name' => 'PENAPICT Studio',
+                'studio_lat' => -7.672585,
+                'studio_lng' => 109.649065,
+                'radius_meters' => 100,
+                'work_start_time' => '08:00',
+                'work_end_time' => '17:00',
+            ]
+        );
+
+        $this->actingAs($crewUser);
+        // Outside studio radius (>100m away) rejected 422
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'employee_id' => 1, // attempted spoof of owner's employee_id
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+            'lat' => -6.200000,
+            'lng' => 106.800000,
+            'accuracy' => 25,
+        ])->assertStatus(422);
+
+        // Inside studio radius succeeds for crewEmp (ignores spoofed employee_id=1)
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'employee_id' => 1,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+            'lat' => -7.672585,
+            'lng' => 109.649065,
+            'accuracy' => 12,
+        ])->assertOk()->assertJson([
+            'success' => true,
+            'location_status' => 'inside_radius',
+        ]);
+
+        $this->assertDatabaseHas('hris_attendances', [
+            'employee_id' => $crewEmp->id,
+            'location_status' => 'inside_radius',
+        ]);
+
+        // Clock Out outside studio radius rejected 422
+        $this->postJson('/api/hris/attendance/clock-out', [
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+            'lat' => -6.200000,
+            'lng' => 106.800000,
+        ])->assertStatus(422);
     }
 }

@@ -3228,11 +3228,19 @@
     }
 
     function detectGpsLocation() {
-        if (!navigator.geolocation) return;
+        if (!navigator.geolocation) {
+            state.currentLat = null;
+            state.currentLng = null;
+            state.currentAccuracy = null;
+            const distEl = document.getElementById('geofenceDistanceText');
+            if (distEl) distEl.innerText = 'GPS tidak didukung perangkat ini';
+            return;
+        }
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 state.currentLat = pos.coords.latitude;
                 state.currentLng = pos.coords.longitude;
+                state.currentAccuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
 
                 const studioLat = parseFloat(state.settings.studio_lat || -6.175392);
                 const studioLng = parseFloat(state.settings.studio_lng || 106.827153);
@@ -3243,23 +3251,27 @@
 
                 const isMarketing = (state.employee && state.employee.division || '').toLowerCase() === 'marketing';
                 const distEl = document.getElementById('geofenceDistanceText');
-                if (distEl) distEl.innerText = `${dist} m dari Studio`;
+                if (distEl) distEl.innerText = `${dist} m dari Studio` + (state.currentAccuracy ? ` (±${state.currentAccuracy}m)` : '');
 
                 const mktBadge = document.getElementById('marketingBypassBadge');
                 if (mktBadge) mktBadge.style.display = isMarketing ? 'inline-flex' : 'none';
             },
             (err) => {
                 console.warn('GPS notice:', err.message || err);
+                state.currentLat = null;
+                state.currentLng = null;
+                state.currentAccuracy = null;
                 const isMarketing = (state.employee && state.employee.division || '').toLowerCase() === 'marketing';
                 const distEl = document.getElementById('geofenceDistanceText');
-                if (distEl) distEl.innerText = isMarketing ? 'Bebas Radius (Marketing)' : 'Area Studio';
+                if (distEl) distEl.innerText = isMarketing ? 'GPS tidak aktif (aktifkan izin lokasi)' : 'GPS tidak aktif — Aktifkan izin lokasi';
             },
-            { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
         );
     }
 
     // 6. Camera & Attendance Flow
     async function openCameraModal(type) {
+        detectGpsLocation();
         state.cameraClockType = type;
         document.getElementById('camModalTitle').innerText = type === 'in' ? 'Clock In — Selfie & GPS' : 'Clock Out — Selfie & GPS';
         document.getElementById('modalCamera').classList.add('active');

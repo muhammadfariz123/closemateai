@@ -770,12 +770,19 @@
                     let currentPayStatus = b.payment_status || 'DP 1';
                     if (currentPayStatus === 'Termin 2' || currentPayStatus === 'DP 2') {
                         currentPayStatus = 'DP 2';
-                    } else if (currentPayStatus !== 'Lunas') {
+                    } else if (currentPayStatus !== 'Lunas' && currentPayStatus !== 'Menunggu DP') {
                         currentPayStatus = 'DP 1';
                     }
                     document.getElementById('b_payment_status').value = currentPayStatus;
                     if (!document.getElementById('b_payment_status').value) {
                         document.getElementById('b_payment_status').value = 'DP 1';
+                    }
+                    const canVerifyDpModal = {{ in_array(auth()->user()?->getNormalizedRole(), ['owner', 'finance'], true) ? 'true' : 'false' }};
+                    const verifyBtnModal = document.getElementById('btnVerifyDpModal');
+                    if (verifyBtnModal) {
+                        verifyBtnModal.style.display = (canVerifyDpModal && currentPayStatus === 'Menunggu DP') ? 'inline-flex' : 'none';
+                        verifyBtnModal.dataset.bookingId = b.id;
+                        verifyBtnModal.dataset.dpAmount = Number(b.dp_required || b.dp_amount || 0);
                     }
                     
                     // Production Status Custom Logic
@@ -902,6 +909,8 @@
                 document.getElementById('b_payment_date').value = '';
                 document.getElementById('b_payment_status').value = 'DP 1';
                 document.getElementById('b_production_status').value = 'Pre-Event';
+                const verifyBtnModalReset = document.getElementById('btnVerifyDpModal');
+                if (verifyBtnModalReset) verifyBtnModalReset.style.display = 'none';
                 document.getElementById('b_custom_status_container').style.display = 'none';
                 document.getElementById('b_production_status').style.display = 'block';
                 document.getElementById('b_custom_status_input').value = '';
@@ -2064,6 +2073,15 @@
                 dd.style.display = 'none';
             }
         });
+
+        window.verifyBookingDpFromModal = async function() {
+            const btn = document.getElementById('btnVerifyDpModal');
+            const bookingId = btn?.dataset?.bookingId;
+            const dpAmount = Number(btn?.dataset?.dpAmount || 0);
+            if (!bookingId) return;
+            await window.verifyBookingDp(bookingId, dpAmount);
+            closeBookingModal();
+        };
 
         window.verifyBookingDp = async function(bookingId, dpAmount) {
             const ok = await window.confirmModal({

@@ -3283,6 +3283,10 @@
                                                 <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #15803d; border-color: #86efac;" onclick="window.open('https://wa.me/${phoneNum}?text=${waMsg}', '_blank')" title="Kirim Reminder WA">
                                                     <i class="fa-brands fa-whatsapp" style="color: #10b981;"></i> WA
                                                 </button>
+                                                ${(Number(u.paid_amount || 0) <= 0 || u.payment_status === 'Menunggu DP') ? `
+                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #059669; border-color: #6ee7b7; background: #ecfdf5;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-dp-required="${Number(u.dp_required || 0)}" onclick="verifyBookingDpFinance(this.dataset.bookingId, this.dataset.dpRequired, this.dataset.clientName)" title="Verifikasi DP Transfer">
+                                                    <i class="fa-solid fa-circle-check"></i> Verifikasi DP
+                                                </button>` : ''}
                                                 <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" onclick="settleClientPayment(this.dataset.bookingId, this.dataset.clientName)" title="Catat Pelunasan Tagihan Sekarang">
                                                     <i class="fa-solid fa-check"></i> Lunasi
                                                 </button>
@@ -3372,6 +3376,40 @@
                 btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Pengaturan';
             }
         }
+
+        window.verifyBookingDpFinance = async function(bookingId, dpRequired, clientName) {
+            const nominal = Number(dpRequired || 0);
+            const confirmed = await window.confirmModal({
+                title: 'Verifikasi Transfer DP',
+                message: `Apakah bukti transfer DP untuk "${clientName}"${nominal > 0 ? ' (Rp ' + new Intl.NumberFormat('id-ID').format(nominal) + ')' : ''} sudah masuk ke rekening studio?`,
+                confirmText: 'Ya, Verifikasi DP'
+            });
+            if (!confirmed) return;
+
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+            try {
+                const res = await fetch(`/api/bookings/${bookingId}/verify-dp`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken || ''
+                    },
+                    body: JSON.stringify(nominal > 0 ? { amount: nominal } : {})
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json.success) {
+                    showToast(`DP klien "${clientName}" berhasil diverifikasi dan tercatat di payments!`, 'fa-circle-check');
+                    await fetchBookingsFinance();
+                    await loadAnalyticsData();
+                } else {
+                    showToast(json.error || 'Gagal memverifikasi DP', 'error');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Gagal terhubung ke server', 'error');
+            }
+        };
 
         async function settleClientPayment(bookingId, clientName) {
             const ok = await window.confirmModal({

@@ -409,6 +409,7 @@
                     <div>
                         <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Status Pembayaran</label>
                         <select id="b_payment_status" class="form-control">
+                            <option value="Menunggu DP">Menunggu DP</option>
                             <option value="DP 1">DP 1</option>
                             <option value="DP 2">DP 2</option>
                             <option value="Termin 2">Termin 2</option>
@@ -453,7 +454,8 @@
                 </div>
             </div>
             
-            <div style="padding: 20px 24px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 12px;">
+            <div style="padding: 20px 24px; border-top: 1px solid var(--border-color); display: flex; justify-content: flex-end; gap: 12px; flex-wrap: wrap;">
+                <button type="button" id="btnVerifyDpModal" class="btn" style="display: none; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-weight: 600;" onclick="verifyBookingDpFromModal()"><i class="fa-solid fa-circle-check"></i> Verifikasi DP</button>
                 <button onclick="closeBookingModal()" class="btn btn-secondary">Batal</button>
                 <button onclick="saveBooking()" class="btn btn-primary" id="btnSaveBooking">Simpan Booking</button>
             </div>

@@ -104,9 +104,12 @@ class FinanceController extends Controller
             fputcsv($out, ['Waktu Unduh', date('d-m-Y H:i:s')]);
             fputcsv($out, []);
 
-            // 1. Ringkasan Eksekutif Keuangan
+            // 1. Ringkasan Eksekutif Keuangan (Uang Masuk strictly from single-source Payment records when present)
             $totalOmset = $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
-            $uangMasuk = $bookings->sum('paid_amount');
+            $bookingIds = $bookings->pluck('id')->all();
+            $uangMasuk = !empty($bookingIds)
+                ? (float) \App\Models\Payment::where('user_id', $ownerId)->whereIn('booking_id', $bookingIds)->sum('amount')
+                : 0.0;
             $sisaPiutang = max(0, $totalOmset - $uangMasuk);
             $pengeluaranOps = $bookings->sum('total_operational_cost');
             $pengeluaranLain = $expenses->sum('amount');
@@ -1578,9 +1581,17 @@ class FinanceController extends Controller
             ];
         }
 
-        // Cash Flow (Pendapatan Kotor, Uang Masuk, Operasional + Pengeluaran + HRIS Payroll, Kas Bersih)
+        // Cash Flow (Pendapatan Kotor, Uang Masuk strictly from payments, Operasional + Pengeluaran + HRIS Payroll, Kas Bersih)
         $grossRevenue = (float) $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
-        $cashInflow = (float) $bookings->sum('paid_amount');
+        $bookingIdsArr = $bookings->pluck('id')->all();
+        $paymentsByBooking = !empty($bookingIdsArr)
+            ? \App\Models\Payment::whereIn('user_id', $ownerIds)
+                ->whereIn('booking_id', $bookingIdsArr)
+                ->selectRaw('booking_id, SUM(amount) as total_paid')
+                ->groupBy('booking_id')
+                ->pluck('total_paid', 'booking_id')
+            : collect();
+        $cashInflow = (float) $paymentsByBooking->sum();
         $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
 
         $expenseFilterQuery = \App\Models\FinancialExpense::whereIn('user_id', $ownerIds);
@@ -1604,13 +1615,13 @@ class FinanceController extends Controller
         $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
 
         // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days)
-        $unpaidClients = $bookings->filter(function($b) {
+        $unpaidClients = $bookings->filter(function($b) use ($paymentsByBooking) {
             $contractTotal = \App\Services\StudioHelper::getBookingContractTotal($b);
-            $paid = (float) ($b->paid_amount ?: 0);
+            $paid = (float) ($paymentsByBooking[$b->id] ?? 0);
             return ($contractTotal > 0 && $paid < $contractTotal) || $b->payment_status !== 'Lunas';
-        })->map(function($b) use ($pelunasanDays) {
+        })->map(function($b) use ($pelunasanDays, $paymentsByBooking) {
             $pkgPrice = \App\Services\StudioHelper::getBookingContractTotal($b);
-            $paid = (float) ($b->paid_amount ?: 0);
+            $paid = (float) ($paymentsByBooking[$b->id] ?? 0);
             $rem = max(0, $pkgPrice - $paid);
 
             $dueStatus = 'Belum Ditentukan';
@@ -1644,6 +1655,8 @@ class FinanceController extends Controller
                 'package_name' => $b->package_name ?: 'Paket Studio',
                 'package_price' => $pkgPrice,
                 'paid_amount' => $paid,
+                'dp_required' => (float) ($b->dp_required ?: $b->dp_amount ?: 0),
+                'payment_status' => $b->payment_status ?: 'Menunggu DP',
                 'remaining' => $rem,
                 'due_status' => $dueStatus,
                 'lead_source' => $b->lead_source ?: $b->source ?: 'Chat WhatsApp',

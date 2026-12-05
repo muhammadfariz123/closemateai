@@ -556,19 +556,45 @@ class HrisController extends Controller
 
         $lat = (float) $rawLat;
         $lng = (float) $rawLng;
+        $accuracy = is_numeric($request->input('accuracy')) ? (float) $request->input('accuracy') : $attendance->accuracy;
         $photo = $request->input('photo');
+
+        $settings = HrisSetting::where('user_id', $ownerId)->first();
+        $studioLat = $settings ? floatval($settings->studio_lat) : -6.175392;
+        $studioLng = $settings ? floatval($settings->studio_lng) : 106.827153;
+        $radiusAllowed = $settings ? intval($settings->radius_meters) : 100;
+
+        $outDistance = round($this->calculateDistance($lat, $lng, $studioLat, $studioLng), 1);
+        $isMarketing = $employee->isMarketing();
+        $isBypass = $isMarketing || $employee->canManage();
+        $isInsideRadius = $radiusAllowed <= 0 || $outDistance <= $radiusAllowed;
+        $locationStatus = $isInsideRadius ? 'inside_radius' : 'outside_radius';
+
+        if (!$isBypass && !$isInsideRadius) {
+            return response()->json([
+                'success' => false,
+                'message' => "Di Luar Radius Studio: Lokasi Clock Out Anda berjarak {$outDistance}m dari Studio (Maksimal {$radiusAllowed}m).",
+                'distance' => $outDistance,
+                'allowed_radius' => $radiusAllowed,
+                'location_status' => 'outside_radius',
+            ], 422);
+        }
 
         $now = Carbon::now('Asia/Jakarta');
         $attendance->clock_out = $now;
         if ($photo) $attendance->clock_out_photo = $photo;
         $attendance->clock_out_lat = $lat;
         $attendance->clock_out_lng = $lng;
+        if ($accuracy !== null) $attendance->accuracy = $accuracy;
+        $attendance->location_status = $locationStatus;
         $attendance->save();
 
         return response()->json([
             'success' => true,
             'message' => 'Clock Out berhasil dicatat! Terima kasih atas dedikasi Anda hari ini.',
             'attendance' => $attendance,
+            'distance' => $outDistance,
+            'location_status' => $locationStatus,
         ]);
     }
 
