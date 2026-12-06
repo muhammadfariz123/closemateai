@@ -98,7 +98,7 @@ class WebhookController extends Controller
                 $booking = $this->saveWaBooking($user, $chat, $parsed, $sender, $name);
                 
                 // Kirim konfirmasi ke customer
-                $confirmMsg = $this->buildBookingConfirmation($parsed, $booking);
+                $confirmMsg = $this->buildBookingConfirmation($parsed, $booking, $user);
                 Message::create([
                     'chat_id' => $chat->id,
                     'sender' => 'ai',
@@ -553,13 +553,24 @@ class WebhookController extends Controller
         return \App\Services\AiBrainService::getBookingFormTemplate($businessName, $user);
     }
 
-    private function buildBookingConfirmation(array $parsed, Booking $booking): string
+    private function buildBookingConfirmation(array $parsed, Booking $booking, $owner = null): string
     {
         $groomName = $parsed['groom_name'] ?? '-';
         $brideName = $parsed['bride_name'] ?? '-';
         $eventDate = $parsed['event_date_raw'] ?? '-';
         $package   = $parsed['package'] ?? '-';
         $totalDp   = $parsed['total_dp'] ?? '-';
+
+        $bankLines = [];
+        if ($owner && !empty($owner->bank_account_number)) {
+            $bankLines[] = "• " . ($owner->bank_name ?: 'BANK') . ": {$owner->bank_account_number} (a.n. " . ($owner->bank_account_name ?: $owner->name) . ")";
+        }
+        if ($owner && !empty($owner->bank_account_number_2)) {
+            $bankLines[] = "• " . ($owner->bank_name_2 ?: 'BANK') . ": {$owner->bank_account_number_2} (a.n. " . ($owner->bank_account_name_2 ?: $owner->bank_account_name) . ")";
+        }
+        $bankSection = !empty($bankLines)
+            ? "Rekening transfer:\n" . implode("\n", $bankLines) . "\n\n"
+            : '';
 
         return "✅ *Form Booking Diterima!*\n\n"
             . "Halo Kak, form booking untuk *{$groomName} & {$brideName}* sudah kami terima dan tersimpan di sistem kami ya! 🎉\n\n"
@@ -569,16 +580,13 @@ class WebhookController extends Controller
             . "• Total DP   : {$totalDp}\n\n"
             . "📌 *Langkah Selanjutnya:*\n"
             . "Mohon segera kirimkan *bukti transfer DP* ke nomor ini ya Kak, supaya tanggal acara Kakak bisa langsung kami amankan di kalender. 📅\n\n"
-            . "Rekening transfer:\n"
-            . "• BNI: 0431063867 (a.n. Umi Salamah)\n"
-            . "• BRI: 003201028500532 (a.n. Umi Salamah)\n\n"
+            . $bankSection
             . "Terima kasih sudah mempercayakan momen spesial ke kami Kak! ✨🫶";
     }
 
     private function generateAiReply($user, $chat, $incomingMessage)
     {
         $clientName = $chat->client_name ?: 'Klien';
-        $systemPrompt = \App\Services\AiBrainService::buildSystemPrompt($user, $clientName);
 
         // Ambil 15 pesan terakhir agar AI mengingat konteks percakapan (BUG-28)
         $messages = Message::where('chat_id', $chat->id)
@@ -588,27 +596,21 @@ class WebhookController extends Controller
             ->get()
             ->reverse()
             ->values();
-        $apiMessages = [['role' => 'system', 'content' => $systemPrompt]];
 
+        $history = [];
         foreach ($messages as $msg) {
-            $role = $msg->sender === 'client' ? 'user' : 'assistant';
-            $apiMessages[] = ['role' => $role, 'content' => $msg->message];
+            $history[] = [
+                'role' => $msg->sender === 'client' ? 'user' : 'assistant',
+                'content' => (string) $msg->message,
+            ];
         }
 
-        if (!env('GROQ_API_KEY') && !env('GEMINI_API_KEY')) {
-            return "Maaf, API AI belum dikonfigurasi.";
+        $result = \App\Services\AiBrainService::generateReply($user, $clientName, $history, (string) $incomingMessage);
+        if (!($result['success'] ?? false)) {
+            return null;
         }
 
-        $result = \App\Services\AiBrainService::completeWithAi(
-            $user,
-            $apiMessages,
-            $systemPrompt,
-            (string) $incomingMessage,
-            [],
-            0.8
-        );
-
-        return !empty($result['success']) ? $result['reply'] : null;
+        return $result['raw_reply'] ?? ($result['reply'] ?? null);
     }
 
     private function sendFonnteMessage($token, $target, $message)

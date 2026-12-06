@@ -75,12 +75,8 @@ class FinanceController extends Controller
 
         if ($startDate && $endDate) {
             try {
-                $sDate = preg_match('/^\d{4}-\d{2}$/', (string) $startDate)
-                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $startDate, 'Asia/Jakarta')->startOfMonth()->format('Y-m-d')
-                    : \Carbon\Carbon::parse((string) $startDate, 'Asia/Jakarta')->format('Y-m-d');
-                $eDate = preg_match('/^\d{4}-\d{2}$/', (string) $endDate)
-                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $endDate, 'Asia/Jakarta')->endOfMonth()->format('Y-m-d')
-                    : \Carbon\Carbon::parse((string) $endDate, 'Asia/Jakarta')->format('Y-m-d');
+                $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
                 $bookingQuery->whereDate('event_date', '>=', $sDate)->whereDate('event_date', '<=', $eDate);
                 $expenseQuery->whereDate('date', '>=', $sDate)->whereDate('date', '<=', $eDate);
             } catch (\Throwable $e) {
@@ -111,14 +107,9 @@ class FinanceController extends Controller
             // 1. Ringkasan Eksekutif Keuangan (Uang Masuk strictly from single-source Payment records when present)
             $totalOmset = $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
             $bookingIds = $bookings->pluck('id')->all();
-            $paymentsByBooking = !empty($bookingIds)
-                ? \App\Models\Payment::where('user_id', $ownerId)
-                    ->whereIn('booking_id', $bookingIds)
-                    ->selectRaw('booking_id, SUM(amount) as total')
-                    ->groupBy('booking_id')
-                    ->pluck('total', 'booking_id')
-                : collect();
-            $uangMasuk = (float) $paymentsByBooking->sum();
+            $uangMasuk = !empty($bookingIds)
+                ? (float) \App\Models\Payment::where('user_id', $ownerId)->whereIn('booking_id', $bookingIds)->sum('amount')
+                : 0.0;
             $sisaPiutang = max(0, $totalOmset - $uangMasuk);
             $pengeluaranOps = $bookings->sum('total_operational_cost');
             $pengeluaranLain = $expenses->sum('amount');
@@ -142,20 +133,29 @@ class FinanceController extends Controller
             fputcsv($out, ['2. PROFITABILITAS PER EVENT / ACARA']);
             fputcsv($out, ['No', 'Tanggal Acara', 'Nama Klien', 'Paket Layanan', 'Alamat / Lokasi', 'No WhatsApp', 'Marketing', 'Harga Paket', 'Uang Diterima', 'Status Bayar', 'Biaya Operasional', 'Laba Bersih Acara', 'Margin %']);
             $no = 1;
+            $paymentsByBooking = !empty($bookingIds)
+                ? \App\Models\Payment::where('user_id', $ownerId)
+                    ->whereIn('booking_id', $bookingIds)
+                    ->selectRaw('booking_id, SUM(amount) as total_paid')
+                    ->groupBy('booking_id')
+                    ->pluck('total_paid', 'booking_id')
+                : collect();
+
             foreach ($bookings as $b) {
                 $bIncome = \App\Services\StudioHelper::getBookingContractTotal($b);
-                $bPaid = (float) ($paymentsByBooking[$b->id] ?? 0);
+                $bPaid = (float) ($paymentsByBooking[$b->id] ?? ($b->paid_amount ?? 0));
                 $bCost = $b->total_operational_cost ?: 0;
                 $bProfit = $bIncome - $bCost;
                 $bMargin = $bIncome > 0 ? round(($bProfit / $bIncome) * 100, 1) . '%' : '0%';
+                $bDateStr = $b->event_date ? \Carbon\Carbon::parse($b->event_date)->format('Y-m-d') : '-';
                 fputcsv($out, [
                     $no++,
-                    $b->event_date ?? '-',
+                    $bDateStr,
                     $b->client_name ?? '-',
                     $b->package_name ?? '-',
-                    $b->location ?? '-',
-                    $b->client_phone ?? '-',
-                    $b->marketing ?? $b->marketing_name ?? 'Danu',
+                    $b->event_address ?: ($b->client_address ?: '-'),
+                    $b->client_wa_number ?: '-',
+                    $b->marketing_name ?: ($b->marketing ?? 'Danu'),
                     $bIncome,
                     $bPaid,
                     $b->payment_status ?? 'Menunggu DP',

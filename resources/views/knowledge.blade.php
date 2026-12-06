@@ -705,11 +705,11 @@
                 
                 @php
                     $kbDpPct = (int) ($user->dp_percentage ?? 20);
-                    $kbPelunasan = (int) ($user->pelunasan_days ?? 7);
-                    $kbReschMax = (int) ($user->reschedule_max ?? 1);
-                    $kbReschDays = (int) ($user->reschedule_days ?? 60);
-                    $kbTransport = trim((string) ($user->transport_rule ?? '')) ?: 'Biaya akomodasi & transport luar kota dibebankan ke klien sesuai jarak & kesepakatan.';
-                    $kbDefaultTermsFallback = "1. Booking tanggal dianggap sah setelah DP {$kbDpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$kbPelunasan} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$kbReschMax}x reschedule (maks. H-{$kbReschDays}).\n4. Biaya transport & akomodasi: {$kbTransport}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
+                    $kbPelDays = (int) ($user->pelunasan_days ?? 7);
+                    $kbResMax = (int) ($user->reschedule_max ?? 1);
+                    $kbResDays = (int) ($user->reschedule_days ?? 60);
+                    $kbTransport = trim((string) ($user->transport_rule ?? '')) ?: 'Biaya transport & akomodasi tim di luar area studio ditanggung klien.';
+                    $kbDefaultTermsFallback = "1. Booking tanggal dianggap sah setelah DP {$kbDpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$kbPelDays} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$kbResMax}x reschedule (maks. H-{$kbResDays}).\n4. {$kbTransport}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
                 @endphp
                 <textarea id="default_terms_input" class="form-control" style="background: white; border: 1px solid #e1e1e4; margin-bottom: 16px; min-height: 180px;">{{ is_array($user->default_terms) ? implode("\n", $user->default_terms) : ($user->default_terms ?? $kbDefaultTermsFallback) }}</textarea>
 
@@ -738,12 +738,6 @@
                     </div>
                 </div>
                 
-                <div class="form-group" style="margin-bottom: 16px;">
-                    <label style="font-weight: 600; font-size: 14px; margin-bottom: 6px; display: block; color: var(--text-dark);">Nama Persona Asisten Virtual (Bukan Nama Pemilik)</label>
-                    <input type="text" id="ai_persona_name_kb" class="form-control" style="background: white; border: 1px solid #e1e1e4; max-width: 420px;" value="{{ $user->ai_persona_name ?? 'Asisten ' . ($user->business_name ?: 'PENAPICT') }}" placeholder="Contoh: Asisten {{ $user->business_name ?: 'PENAPICT' }}">
-                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Jika ditanya &ldquo;Kamu bot ya?&rdquo;, AI akan mengaku jujur sebagai asisten virtual resmi studio dan menawarkan bantuan admin.</div>
-                </div>
-
                 <div style="font-weight: 600; font-size: 14px; margin-bottom: 12px; color: var(--text-dark);">Special Instructions</div>
                 <textarea id="ai-prompt-textarea" class="form-control" style="background: white; border: 1px solid #e1e1e4; margin-bottom: 16px; min-height: 280px;">{{ $user->ai_prompt ?: \App\Services\AiBrainService::getDefaultPrompt($curType) }}</textarea>
                 
@@ -767,7 +761,7 @@
                 </div>
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label style="font-size: 13px; font-weight: 600; color: #181c32; display: block; margin-bottom: 8px;">Answer</label>
-                    <textarea id="faq_answer" class="form-control" style="min-height: 100px;" placeholder="DP sebesar 30% dari total paket untuk mengunci tanggal acara." required></textarea>
+                    <textarea id="faq_answer" class="form-control" style="min-height: 100px;" placeholder="DP sebesar {{ $user->dp_percentage ?? 20 }}% dari total paket untuk mengunci tanggal acara." required></textarea>
                 </div>
                 <div class="form-group" style="margin-bottom: 24px;">
                     <label style="font-size: 13px; font-weight: 600; color: #181c32; display: block; margin-bottom: 8px;">Category</label>
@@ -850,7 +844,7 @@
 - Jenis Jasa :
 
 [PERAN & PERSONA]
-- Kamu adalah [NAMA KAMU], asisten virtual otomatis resmi dari [NAMA BRAND ANDA] yang membantu calon klien di WhatsApp.
+- Kamu adalah {{ $user->ai_persona_name ?? 'Asisten PENAPICT' }}, asisten virtual otomatis resmi dari [NAMA BRAND ANDA] yang membantu calon klien di WhatsApp.
 - Karakter: Ramah, santai, profesional, sangat membantu, dan jelas menyampaikan informasi.
 - Gaya Ketikan: Rapi, mudah dibaca di WhatsApp, bahasa Indonesia yang sopan dan natural tanpa singkatan alay.
 
@@ -1162,16 +1156,11 @@ Gaya Tulisan & Format:
 
         function saveAiPrompt() {
             const promptText = document.getElementById('ai-prompt-textarea').value;
-            const personaName = document.getElementById('ai_persona_name_kb')?.value || '';
             $.post('/knowledge/save-ai-prompt', {
                 ai_prompt: promptText,
-                ai_personality_type: currentActivePromptType,
-                ai_persona_name: personaName
+                ai_personality_type: currentActivePromptType
             }, function(res) {
                 if(res.success) {
-                    if (res.ai_persona_name && document.getElementById('ai_persona_name_kb')) {
-                        document.getElementById('ai_persona_name_kb').value = res.ai_persona_name;
-                    }
                     showToast(res.message);
                 } else {
                     alert(res.message);

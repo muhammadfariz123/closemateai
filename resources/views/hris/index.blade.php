@@ -2797,9 +2797,12 @@
         };
     })();
 
-    function formatHrisLocalDate(d) {
-        if (!(d instanceof Date)) d = new Date(d || Date.now());
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    function formatHrisLocalDate(d = new Date()) {
+        const dt = d instanceof Date ? d : new Date(d);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const day = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
     }
 
     // On Load
@@ -2808,12 +2811,12 @@
         loadInitialData();
         detectGpsLocation();
 
-        const nowLocal = new Date();
-        const currentMonth = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}`;
+        const todayLocal = new Date();
+        const currentMonth = `${todayLocal.getFullYear()}-${String(todayLocal.getMonth() + 1).padStart(2, '0')}`;
         if (document.getElementById('slipMonthPicker')) document.getElementById('slipMonthPicker').value = currentMonth;
         if (document.getElementById('admPayrollMonth')) document.getElementById('admPayrollMonth').value = currentMonth;
         if (document.getElementById('rekapMonthInput')) document.getElementById('rekapMonthInput').value = currentMonth;
-        if (document.getElementById('formOtDate')) document.getElementById('formOtDate').value = formatHrisLocalDate(nowLocal);
+        if (document.getElementById('formOtDate')) document.getElementById('formOtDate').value = formatHrisLocalDate(todayLocal);
     });
 
     // 1. Live Digital Clock

@@ -13,18 +13,15 @@ use Illuminate\Support\Facades\Http;
 
 class KnowledgeFileController extends Controller
 {
-    private function getEffectiveOwnerUser(): ?\App\Models\User
+    private function getStudioUser()
     {
-        $user = auth()->user();
-        if ($user) {
-            return method_exists($user, 'getEffectiveOwner') ? $user->getEffectiveOwner() : $user;
-        }
-        return \App\Models\User::where('role', 'owner')->first() ?: \App\Models\User::first();
+        $user = $this->getStudioUser();
+        return $user ? $user->getEffectiveOwner() : null;
     }
 
     public function index()
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return redirect('/');
         }
@@ -35,9 +32,9 @@ class KnowledgeFileController extends Controller
         $rescheduleMax = (int) ($user->reschedule_max ?? 1);
         $rescheduleDays = (int) ($user->reschedule_days ?? 60);
         $transportRule = trim((string) ($user->transport_rule ?? ''))
-            ?: 'Biaya akomodasi & transport luar kota dibebankan ke klien sesuai jarak & kesepakatan.';
+            ?: 'Biaya transport & akomodasi tim di luar area studio ditanggung klien sesuai kesepakatan.';
 
-        // Seed default FAQs dynamically using unified Settings rules (BUG-27)
+        // Seed default FAQs if user has none (synced to Settings values in DB)
         if ($user->faqs()->count() === 0) {
             $defaultFaqs = [
                 [
@@ -73,7 +70,7 @@ class KnowledgeFileController extends Controller
         $faqs = $user->faqs()->get();
 
         if (empty($user->default_terms)) {
-            $defaultTerms = "1. Booking tanggal dianggap sah setelah DP {$dpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$pelunasanDays} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$rescheduleMax}x reschedule (maks. H-{$rescheduleDays}).\n4. Biaya transport & akomodasi: {$transportRule}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
+            $defaultTerms = "1. Booking tanggal dianggap sah setelah DP {$dpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$pelunasanDays} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$rescheduleMax}x reschedule (maks. H-{$rescheduleDays}).\n4. {$transportRule}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
             try {
                 $user->default_terms = $defaultTerms;
                 $user->save();
@@ -104,7 +101,7 @@ class KnowledgeFileController extends Controller
 
     public function saveCalendar(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -122,7 +119,7 @@ class KnowledgeFileController extends Controller
 
     public function getFaqs()
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -133,7 +130,7 @@ class KnowledgeFileController extends Controller
 
     public function storeFaq(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -160,7 +157,7 @@ class KnowledgeFileController extends Controller
 
     public function updateFaq(Request $request, $id)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -190,7 +187,7 @@ class KnowledgeFileController extends Controller
 
     public function destroyFaq($id)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -210,7 +207,7 @@ class KnowledgeFileController extends Controller
 
     public function saveTerms(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -237,33 +234,21 @@ class KnowledgeFileController extends Controller
 
     public function saveAiPrompt(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
         $user->ai_prompt = $request->input('ai_prompt');
         $user->ai_personality_type = $request->input('ai_personality_type', 'casual');
-        if ($request->has('ai_persona_name')) {
-            $businessName = $user->business_name ?: 'PENAPICT';
-            $personaInput = strip_tags(trim((string) $request->input('ai_persona_name')));
-            if ($personaInput === '' || (strcasecmp($personaInput, (string) $user->name) === 0 && strcasecmp((string) $user->name, $businessName) !== 0)) {
-                $personaInput = "Asisten {$businessName}";
-            }
-            $user->ai_persona_name = $personaInput;
-        }
         $user->save();
 
-        return response()->json([
-            'success' => true,
-            'ai_persona_name' => $user->ai_persona_name,
-            'message' => 'Pengaturan AI berhasil disimpan ke database',
-        ]);
+        return response()->json(['success' => true, 'message' => 'Pengaturan AI berhasil disimpan']);
     }
 
     public function saveAiLimits(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -291,7 +276,7 @@ class KnowledgeFileController extends Controller
 
     public function saveLinks(Request $request)
     {
-        $user = $this->getEffectiveOwnerUser();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -315,7 +300,7 @@ class KnowledgeFileController extends Controller
             'file' => 'required|mimes:pdf,jpg,jpeg,png,webp|max:10240', // 10MB
         ]);
 
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -450,7 +435,7 @@ class KnowledgeFileController extends Controller
 
     public function updateText(Request $request)
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -468,7 +453,7 @@ class KnowledgeFileController extends Controller
 
     public function destroy()
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -489,7 +474,7 @@ class KnowledgeFileController extends Controller
 
     public function reExtract()
     {
-        $user = auth()->user() ?? \App\Models\User::first();
+        $user = $this->getStudioUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
@@ -639,44 +624,15 @@ class KnowledgeFileController extends Controller
                 $history = [];
             }
 
-            $apiKey = env('GEMINI_API_KEY');
-            $groqApiKey = env('GROQ_API_KEY');
-            if (!$apiKey && !$groqApiKey) {
-                return response()->json(['success' => false, 'message' => 'API Key belum diatur di .env']);
-            }
-
-            $systemPrompt = AiBrainService::buildSystemPrompt($owner, $clientName);
-
-            // BUG-28: Build multi-turn messages array (up to last 20 history messages + current message)
-            $apiMessages = [['role' => 'system', 'content' => $systemPrompt]];
-            foreach (array_slice($history, -20) as $turn) {
-                $role = ($turn['role'] ?? 'user') === 'assistant' ? 'assistant' : 'user';
-                $content = trim((string) ($turn['content'] ?? ''));
-                if ($content === '') {
-                    continue;
-                }
-                $apiMessages[] = ['role' => $role, 'content' => $content];
-            }
-            $apiMessages[] = ['role' => 'user', 'content' => $message];
-
-            // BUG-26 & BUG-27: Unified completion with live DB date check & Groq tool-calling
-            $result = AiBrainService::completeWithAi($owner, $apiMessages, $systemPrompt, $message, $history, 0.7);
-
-            if (!empty($result['success']) && $result['reply'] !== null) {
-                $rawReply = $result['reply'];
-                $businessName = $owner->business_name ?: 'PENAPICT';
-                $detection = AiBrainService::extractBookingFormIntent($rawReply);
-                $finalReply = $detection['should_send_form']
-                    ? trim($detection['clean_reply']) . "\n\n" . AiBrainService::getBookingFormTemplate($businessName, $owner)
-                    : $rawReply;
-
+            $result = AiBrainService::generateReply($owner, $clientName, $history, $message);
+            if ($result['success']) {
                 return response()->json([
                     'success' => true,
-                    'reply' => $finalReply,
+                    'reply' => $result['reply'],
                 ]);
             }
 
-            throw new \Exception((string) ($result['error'] ?? 'Gagal mendapatkan balasan dari AI.'));
+            throw new \Exception((string) ($result['message'] ?? 'Gagal mendapatkan balasan dari AI.'));
 
         } catch (\Throwable $e) {
             $msg = $e->getMessage();

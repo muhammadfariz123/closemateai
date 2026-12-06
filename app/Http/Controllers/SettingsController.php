@@ -269,8 +269,15 @@ class SettingsController extends Controller
             $owner->transport_rule = $user->transport_rule;
         }
         if ($request->has('ai_persona_name')) {
-            $user->ai_persona_name = strip_tags((string) $request->input('ai_persona_name'));
-            $owner->ai_persona_name = $user->ai_persona_name;
+            $personaRaw = strip_tags(trim((string) $request->input('ai_persona_name')));
+            $ownerPersonal = trim((string) ($owner->name ?? ''));
+            $bizName = $owner->business_name ?: 'PENAPICT';
+            // BUG-26: Avoid using personal owner name as AI persona name
+            if ($personaRaw === '' || ($ownerPersonal !== '' && strcasecmp($personaRaw, $ownerPersonal) === 0 && strcasecmp($ownerPersonal, $bizName) !== 0)) {
+                $personaRaw = "Asisten {$bizName}";
+            }
+            $user->ai_persona_name = $personaRaw;
+            $owner->ai_persona_name = $personaRaw;
         }
         if ($request->has('two_factor_enabled')) {
             $user->two_factor_enabled = $request->boolean('two_factor_enabled');

@@ -23,17 +23,13 @@ class SpreadsheetMLReportService
 
     public function generateXml(): string
     {
-        // 1. Fetch data
+        // 1. Fetch data with inclusive whereDate filtering (BUG-29)
         $bookingQuery = Booking::where('user_id', $this->userId)->orderBy('id', 'asc');
         $expenseQuery = FinancialExpense::where('user_id', $this->userId)->orderBy('date', 'asc');
         if ($this->filterStart && $this->filterEnd) {
             try {
-                $sDate = preg_match('/^\d{4}-\d{2}$/', (string) $this->filterStart)
-                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $this->filterStart, 'Asia/Jakarta')->startOfMonth()->format('Y-m-d')
-                    : \Carbon\Carbon::parse((string) $this->filterStart, 'Asia/Jakarta')->format('Y-m-d');
-                $eDate = preg_match('/^\d{4}-\d{2}$/', (string) $this->filterEnd)
-                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $this->filterEnd, 'Asia/Jakarta')->endOfMonth()->format('Y-m-d')
-                    : \Carbon\Carbon::parse((string) $this->filterEnd, 'Asia/Jakarta')->format('Y-m-d');
+                $sDate = \Carbon\Carbon::parse($this->filterStart, 'Asia/Jakarta')->format('Y-m-d');
+                $eDate = \Carbon\Carbon::parse($this->filterEnd, 'Asia/Jakarta')->format('Y-m-d');
                 $bookingQuery->whereDate('event_date', '>=', $sDate)->whereDate('event_date', '<=', $eDate);
                 $expenseQuery->whereDate('date', '>=', $sDate)->whereDate('date', '<=', $eDate);
             } catch (\Throwable $e) {
@@ -73,7 +69,7 @@ class SpreadsheetMLReportService
         $xml .= '  <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">' . "\r\n";
         $xml .= '    <Author>Penapict / CloseMate AI</Author>' . "\r\n";
         $xml .= '    <LastAuthor>Penapict</LastAuthor>' . "\r\n";
-        $xml .= '    <Created>' . date('Y-m-d\TH:i:s') . '</Created>' . "\r\n";
+        $xml .= '    <Created>' . \Carbon\Carbon::now('Asia/Jakarta')->format('Y-m-d\TH:i:s') . '</Created>' . "\r\n";
         $xml .= '    <Company>Penapict</Company>' . "\r\n";
         $xml .= '  </DocumentProperties>' . "\r\n";
 
