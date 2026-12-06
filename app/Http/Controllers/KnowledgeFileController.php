@@ -608,6 +608,31 @@ class KnowledgeFileController extends Controller
         }
     }
 
+    public function saveSimulatorClientName(Request $request)
+    {
+        $owner = $this->getStudioUser();
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
+        }
+
+        $clientName = strip_tags(trim((string) $request->input('client_name', '')));
+        if ($clientName === '') {
+            $clientName = 'Kak Dinda';
+        }
+        $clientName = mb_substr($clientName, 0, 120);
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'sim_client_name')) {
+            $owner->sim_client_name = $clientName;
+            $owner->save();
+        }
+
+        return response()->json([
+            'success' => true,
+            'client_name' => $clientName,
+            'message' => 'Nama klien simulasi tersimpan ke database',
+        ]);
+    }
+
     public function simulateChat(Request $request)
     {
         try {
@@ -618,7 +643,12 @@ class KnowledgeFileController extends Controller
             $owner = $user->getEffectiveOwner();
 
             $message = (string) $request->input('message', '');
-            $clientName = strip_tags((string) $request->input('client_name', 'Klien'));
+            $requestedClientName = strip_tags(trim((string) $request->input('client_name', '')));
+            if ($requestedClientName !== '' && \Illuminate\Support\Facades\Schema::hasColumn('users', 'sim_client_name') && $owner->sim_client_name !== $requestedClientName) {
+                $owner->sim_client_name = mb_substr($requestedClientName, 0, 120);
+                $owner->save();
+            }
+            $clientName = $requestedClientName ?: ($owner->sim_client_name ?: 'Kak Dinda');
             $history = $request->input('history', []);
             if (!is_array($history)) {
                 $history = [];

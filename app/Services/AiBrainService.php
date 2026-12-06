@@ -385,13 +385,19 @@ PROMPT;
             $basePrompt = preg_replace('/\b' . preg_quote($ownerPersonalName, '/') . '\b/iu', $aiPersonaName, $basePrompt);
         }
 
+        $trimmedClient = trim($clientName) ?: 'Klien';
+        $salutation = preg_match('/^(kak|kakak|mas|mbak|pak|bu|bapak|ibu)\b/i', $trimmedClient)
+            ? $trimmedClient
+            : "Kak {$trimmedClient}";
+
         // Replace all placeholders (AMB-08)
         $replacements = [
             '[NAMA KAMU]' => $aiPersonaName,
             '[Nama AI]' => $aiPersonaName,
             '[NAMA BRAND ANDA]' => $businessName,
             '[Nama Brand/Perusahaan]' => $businessName,
-            '[Nama Klien]' => $clientName,
+            'Kak [Nama Klien]' => $salutation,
+            '[Nama Klien]' => $salutation,
             '[Nama Bisnis/Vendor]' => $businessName,
             '[Alamat Lengkap]' => $vendorAddress,
             '[Jenis Jasa]' => $vendorCategory,
@@ -550,7 +556,7 @@ PROMPT;
             . $termsSection
             . $bookingFormSection . "\n"
             . "=== INSTRUKSI AKHIR ===\n"
-            . "1. Jawablah pesan dari Kak {$clientName} secara konsisten dengan Aturan Bisnis Resmi (DP {$dpPct}%), Daftar Paket, Jadwal Real-Time Database, dan Riwayat Percakapan sebelumnya.\n"
+            . "1. Sapa dan panggil calon klien dengan nama \"{$salutation}\" (misalnya \"Halo {$salutation}!\") dan jawablah secara konsisten dengan Aturan Bisnis Resmi (DP {$dpPct}%), Daftar Paket, Jadwal Real-Time Database, serta Riwayat Percakapan sebelumnya.\n"
             . "2. Jangan ulangi pertanyaan yang sudah dijawab klien di pesan sebelumnya.\n"
             . "3. Jika klien menanyakan tanggal yang belum bisa dipastikan atau negosiasi khusus, arahkan dengan ramah ke tim admin manusia.\n";
     }

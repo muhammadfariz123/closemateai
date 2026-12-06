@@ -107,6 +107,7 @@ class User extends Authenticatable
         'reschedule_days',
         'transport_rule',
         'ai_persona_name',
+        'sim_client_name',
         'dp_percentage',
         'two_factor_enabled',
         'two_factor_code',

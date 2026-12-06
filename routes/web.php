@@ -231,6 +231,7 @@ Route::middleware(['auth', 'web_console'])->group(function () {
         Route::post('/knowledge/save-terms', [KnowledgeFileController::class, 'saveTerms']);
         Route::post('/knowledge/save-ai-prompt', [KnowledgeFileController::class, 'saveAiPrompt']);
         Route::post('/api/simulator/chat', [KnowledgeFileController::class, 'simulateChat']);
+        Route::post('/api/simulator/client-name', [KnowledgeFileController::class, 'saveSimulatorClientName']);
 
         Route::post('/api/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);
         Route::post('/finance/reset-sample-data', [\App\Http\Controllers\FinanceController::class, 'resetSampleData']);

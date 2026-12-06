@@ -667,7 +667,17 @@ class AuditVerificationTest extends TestCase
 
         $owner->refresh();
         $this->assertEquals('Asisten PENAPICT', $owner->ai_persona_name);
-        $this->get('/knowledge')->assertOk();
+
+        // Simulator client_name auto-saves to DB and renders on /knowledge without Kak-duplication
+        $this->postJson('/api/simulator/client-name', ['client_name' => 'Kak Rina'])
+            ->assertOk()
+            ->assertJson(['success' => true, 'client_name' => 'Kak Rina']);
+        $this->assertDatabaseHas('users', ['id' => $owner->id, 'sim_client_name' => 'Kak Rina']);
+        $this->get('/knowledge')->assertOk()->assertSee('value="Kak Rina"', false);
+
+        $promptWithKak = \App\Services\AiBrainService::buildSystemPrompt($owner->fresh(), 'Kak Rina', 'Halo');
+        $this->assertStringContainsString('Kak Rina', $promptWithKak);
+        $this->assertStringNotContainsString('Kak Kak Rina', $promptWithKak);
 
         // BUG-27: Real booking on 2026-12-20 vs open 2026-12-21
         Booking::create([

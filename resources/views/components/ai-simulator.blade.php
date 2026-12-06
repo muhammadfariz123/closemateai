@@ -63,8 +63,11 @@
     
     <div class="ai-drawer-body">
         <div class="simulator-settings">
-            <label>Nama Klien Simulasi</label>
-            <input type="text" class="form-control" id="simClientName" value="Kak Dinda">
+            <label for="simClientName" style="display:flex;align-items:center;justify-content:space-between;">
+                <span>Nama Klien Simulasi</span>
+                <span id="simClientNameStatus" style="font-size:11px;color:#059669;font-weight:600;">Tersimpan di database</span>
+            </label>
+            <input type="text" class="form-control" id="simClientName" value="{{ ($user->sim_client_name ?? null) ?: 'Kak Dinda' }}" placeholder="Contoh: Rina atau Kak Dinda">
             
             <div class="simulator-stats">
                 <span id="simCounterText">Balasan AI: 0/3</span>
@@ -111,7 +114,67 @@ document.addEventListener('DOMContentLoaded', function() {
     
     let replyCount = 0;
     let simHistory = [];
+    let lastSavedClientName = (clientNameInput?.value || '').trim() || 'Kak Dinda';
+    const clientNameStatusEl = document.getElementById('simClientNameStatus');
     const MAX_REPLIES = 3;
+
+    async function saveSimClientNameToDb(force = false) {
+        if (!clientNameInput) return;
+        const val = clientNameInput.value.trim() || 'Kak Dinda';
+        if (!force && val === lastSavedClientName) return;
+
+        if (clientNameStatusEl) {
+            clientNameStatusEl.style.color = '#64748b';
+            clientNameStatusEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...';
+        }
+
+        try {
+            const res = await fetch('/api/simulator/client-name', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''
+                },
+                body: JSON.stringify({ client_name: val })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json.success) {
+                lastSavedClientName = json.client_name || val;
+                clientNameInput.value = lastSavedClientName;
+                if (clientNameStatusEl) {
+                    clientNameStatusEl.style.color = '#059669';
+                    clientNameStatusEl.innerHTML = '<i class="fa-solid fa-check"></i> Tersimpan di database';
+                }
+            } else if (clientNameStatusEl) {
+                clientNameStatusEl.style.color = '#dc2626';
+                clientNameStatusEl.textContent = 'Gagal menyimpan';
+            }
+        } catch (err) {
+            console.error('Save simulator client name error:', err);
+            if (clientNameStatusEl) {
+                clientNameStatusEl.style.color = '#dc2626';
+                clientNameStatusEl.textContent = 'Gagal menyimpan';
+            }
+        }
+    }
+
+    if (clientNameInput) {
+        clientNameInput.addEventListener('input', () => {
+            if (clientNameStatusEl) {
+                clientNameStatusEl.style.color = '#d97706';
+                clientNameStatusEl.textContent = 'Belum disimpan...';
+            }
+        });
+        clientNameInput.addEventListener('blur', () => saveSimClientNameToDb(false));
+        clientNameInput.addEventListener('change', () => saveSimClientNameToDb(false));
+        clientNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clientNameInput.blur();
+            }
+        });
+    }
     
     // Open Simulator
     if (btnOpen) {
@@ -232,7 +295,8 @@ document.addEventListener('DOMContentLoaded', function() {
         btnSend.disabled = true;
         scrollToBottom();
         
-        const clientName = clientNameInput.value.trim() || 'Klien';
+        const clientName = clientNameInput.value.trim() || 'Kak Dinda';
+        await saveSimClientNameToDb(false);
         const startTime = Date.now();
         
         try {
