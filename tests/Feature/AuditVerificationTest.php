@@ -667,6 +667,7 @@ class AuditVerificationTest extends TestCase
 
         $owner->refresh();
         $this->assertEquals('Asisten PENAPICT', $owner->ai_persona_name);
+        $this->get('/knowledge')->assertOk();
 
         // BUG-27: Real booking on 2026-12-20 vs open 2026-12-21
         Booking::create([

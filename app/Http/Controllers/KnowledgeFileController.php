@@ -15,7 +15,7 @@ class KnowledgeFileController extends Controller
 {
     private function getStudioUser()
     {
-        $user = $this->getStudioUser();
+        $user = auth()->user() ?? \App\Models\User::first();
         return $user ? $user->getEffectiveOwner() : null;
     }
 
