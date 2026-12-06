@@ -2797,17 +2797,23 @@
         };
     })();
 
+    function formatHrisLocalDate(d) {
+        if (!(d instanceof Date)) d = new Date(d || Date.now());
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
     // On Load
     document.addEventListener('DOMContentLoaded', () => {
         startLiveClock();
         loadInitialData();
         detectGpsLocation();
 
-        const currentMonth = new Date().toISOString().slice(0, 7);
+        const nowLocal = new Date();
+        const currentMonth = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}`;
         if (document.getElementById('slipMonthPicker')) document.getElementById('slipMonthPicker').value = currentMonth;
         if (document.getElementById('admPayrollMonth')) document.getElementById('admPayrollMonth').value = currentMonth;
         if (document.getElementById('rekapMonthInput')) document.getElementById('rekapMonthInput').value = currentMonth;
-        if (document.getElementById('formOtDate')) document.getElementById('formOtDate').value = new Date().toISOString().split('T')[0];
+        if (document.getElementById('formOtDate')) document.getElementById('formOtDate').value = formatHrisLocalDate(nowLocal);
     });
 
     // 1. Live Digital Clock
@@ -3511,8 +3517,8 @@
         const end = new Date(today);
         end.setDate(today.getDate() + endDays);
 
-        document.getElementById('formLeaveStart').value = start.toISOString().split('T')[0];
-        document.getElementById('formLeaveEnd').value = end.toISOString().split('T')[0];
+        document.getElementById('formLeaveStart').value = formatHrisLocalDate(start);
+        document.getElementById('formLeaveEnd').value = formatHrisLocalDate(end);
     }
 
     async function submitLeave(e) {
@@ -4571,8 +4577,8 @@
             start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
             end = new Date(today.getFullYear(), today.getMonth(), 0);
         }
-        document.getElementById('rekapStartDateInput').value = start.toISOString().split('T')[0];
-        document.getElementById('rekapEndDateInput').value = end.toISOString().split('T')[0];
+        document.getElementById('rekapStartDateInput').value = formatHrisLocalDate(start);
+        document.getElementById('rekapEndDateInput').value = formatHrisLocalDate(end);
         fetchAndRenderRecap();
     }
 

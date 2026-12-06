@@ -634,4 +634,165 @@ class AuditVerificationTest extends TestCase
             }
         }
     }
+
+    public function test_bug26_bug27_bug29_ai_honesty_business_rules_tool_calling_and_export_dates(): void
+    {
+        $owner = $this->createOwner();
+        $owner->update([
+            'name' => 'Dian Permata',
+            'business_name' => 'PENAPICT',
+            'ai_persona_name' => 'Dian Permata', // attempt to set owner personal name
+            'ai_prompt' => 'Kamu harus mengobrol seperti admin manusia asli (bukan bot otomatis). Jangan mengaku bot.',
+            'dp_percentage' => 20,
+            'pelunasan_days' => 7,
+            'reschedule_max' => 1,
+            'reschedule_days' => 60,
+            'transport_rule' => 'Gratis area Jabodetabek, luar kota (termasuk Purwokerto) dikenakan biaya transport.',
+        ]);
+
+        // BUG-26: System prompt never uses personal owner name or anti-bot claims
+        $prompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Kak Rina');
+        $this->assertStringContainsString("BERNAMA 'Asisten PENAPICT'", $prompt);
+        $this->assertStringNotContainsString('bukan bot otomatis', strtolower($prompt));
+        $this->assertStringContainsString('asisten virtual otomatis', strtolower($prompt));
+
+        // Saving Knowledge Base AI persona via API persists to database and rejects owner personal name impersonation
+        $this->actingAs($owner);
+        $this->postJson('/knowledge/save-ai-prompt', [
+            'ai_personality_type' => 'casual',
+            'ai_persona_name' => 'Dian Permata',
+            'ai_prompt' => 'Halo Kak, aku siap membantu info paket.',
+        ])->assertOk()->assertJson([
+            'success' => true,
+            'ai_persona_name' => 'Asisten PENAPICT',
+        ]);
+        $this->assertDatabaseHas('users', [
+            'id' => $owner->id,
+            'ai_persona_name' => 'Asisten PENAPICT',
+            'ai_prompt' => 'Halo Kak, aku siap membantu info paket.',
+        ]);
+
+        // BUG-27: Unified Settings rules injected + Live DB booking availability + Groq tool calling
+        $this->assertStringContainsString('Minimal 20%', $prompt);
+        $this->assertStringContainsString('Maksimal H-7', $prompt);
+        $this->assertStringContainsString('Purwokerto', $prompt);
+
+        Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien Tanggal 20',
+            'event_date' => '2026-12-20',
+            'package_name' => 'Paket Gold',
+            'package_price' => 8000000,
+            'payment_status' => 'DP 1',
+            'paid_amount' => 1600000,
+        ]);
+
+        $avail20 = \App\Services\AiBrainService::checkBookingAvailability($owner, '2026-12-20');
+        $avail21 = \App\Services\AiBrainService::checkBookingAvailability($owner, '2026-12-21');
+        $this->assertFalse($avail20['is_available']);
+        $this->assertEquals(1, $avail20['booking_count']);
+        $this->assertTrue($avail21['is_available']);
+
+        $liveCtx = \App\Services\AiBrainService::buildLiveDateCheckContext($owner, 'Tanggal 20 Desember 2026 masih kosong?');
+        $this->assertStringContainsString('2026-12-20', $liveCtx);
+        $this->assertStringContainsString('SUDAH TERISI', $liveCtx);
+
+        // Simulator Groq tool_call roundtrip -> executes check_booking_availability and returns final response
+        $prevGroqKey = getenv('GROQ_API_KEY');
+        putenv('GROQ_API_KEY=test-groq-key');
+        try {
+            Http::fake([
+                'https://api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                    ->push([
+                        'choices' => [[
+                            'message' => [
+                                'role' => 'assistant',
+                                'content' => null,
+                                'tool_calls' => [[
+                                    'id' => 'call_avail_1',
+                                    'type' => 'function',
+                                    'function' => [
+                                        'name' => 'check_booking_availability',
+                                        'arguments' => json_encode(['date' => '2026-12-20']),
+                                    ],
+                                ]],
+                            ],
+                        ]],
+                    ], 200)
+                    ->push([
+                        'choices' => [[
+                            'message' => [
+                                'role' => 'assistant',
+                                'content' => 'Halo Kak, setelah saya cek jadwal 20 Desember 2026 sudah terisi di sistem kami.',
+                            ],
+                        ]],
+                    ], 200),
+            ]);
+
+            $simRes = $this->postJson('/api/simulator/chat', [
+                'message' => 'Tanggal 20 Desember 2026 masih kosong?',
+                'client_name' => 'Kak Dinda',
+                'history' => [],
+            ])->assertOk()->assertJson(['success' => true]);
+
+            $this->assertStringContainsString('20 Desember 2026 sudah terisi', (string) $simRes->json('reply'));
+        } finally {
+            putenv($prevGroqKey !== false ? "GROQ_API_KEY={$prevGroqKey}" : 'GROQ_API_KEY');
+        }
+
+        // BUG-29: Export inclusive date filtering + Asia/Jakarta timezone + no shift on boundary dates
+        $this->assertEquals('Asia/Jakarta', config('app.timezone'));
+
+        $bNov = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien 30 Nov',
+            'event_date' => '2026-11-30',
+            'package_name' => 'Paket Nov',
+            'package_price' => 4000000,
+        ]);
+        $bDec31 = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien 31 Des',
+            'event_date' => '2026-12-31',
+            'package_name' => 'Paket Des',
+            'package_price' => 5000000,
+        ]);
+        Payment::create([
+            'user_id' => $owner->id,
+            'booking_id' => $bDec31->id,
+            'amount' => 5000000,
+            'payment_date' => '2026-12-31',
+            'method' => 'Transfer Bank',
+        ]);
+        FinancialExpense::create([
+            'user_id' => $owner->id,
+            'name' => 'Beban Nov',
+            'category' => 'Operasional',
+            'amount' => 111000,
+            'date' => '2026-11-30',
+        ]);
+        FinancialExpense::create([
+            'user_id' => $owner->id,
+            'name' => 'Beban 31 Des',
+            'category' => 'Transport',
+            'amount' => 222000,
+            'date' => '2026-12-31',
+        ]);
+
+        // CSV Export for Dec 1 - Dec 31 excludes Nov 30 and includes Dec 31
+        $csvRes = $this->get('/api/finance/export/csv?start=2026-12-01&end=2026-12-31')->assertOk();
+        $csvBody = $csvRes->streamedContent();
+        $this->assertStringContainsString('Klien 31 Des', $csvBody);
+        $this->assertStringContainsString('Beban 31 Des', $csvBody);
+        $this->assertStringNotContainsString('Klien 30 Nov', $csvBody);
+        $this->assertStringNotContainsString('Beban Nov', $csvBody);
+
+        // Excel XML service with both YYYY-MM-DD and YYYY-MM inclusive filters matches exact range
+        $xmlService = new \App\Services\SpreadsheetMLReportService($owner->id, '2026-12', '2026-12');
+        $xml = $xmlService->generateXml();
+        $this->assertStringContainsString('Klien 31 Des', $xml);
+        $this->assertStringContainsString('Beban 31 Des', $xml);
+        $this->assertStringNotContainsString('Klien 30 Nov', $xml);
+        $this->assertStringNotContainsString('Beban Nov', $xml);
+    }
 }

@@ -589,77 +589,26 @@ class WebhookController extends Controller
             ->reverse()
             ->values();
         $apiMessages = [['role' => 'system', 'content' => $systemPrompt]];
-        
+
         foreach ($messages as $msg) {
             $role = $msg->sender === 'client' ? 'user' : 'assistant';
             $apiMessages[] = ['role' => $role, 'content' => $msg->message];
         }
 
-        $groqApiKey = env('GROQ_API_KEY');
-        $geminiApiKey = env('GEMINI_API_KEY');
-        
-        if (!$groqApiKey && !$geminiApiKey) {
+        if (!env('GROQ_API_KEY') && !env('GEMINI_API_KEY')) {
             return "Maaf, API AI belum dikonfigurasi.";
         }
 
-        // ==== OPSI 1: JIKA MENGGUNAKAN GROQ ====
-        if ($groqApiKey) {
-            $groqModels = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'llama-3.1-70b-versatile', 'llama-3.1-8b-instant'];
-            foreach ($groqModels as $model) {
-                try {
-                    $response = Http::withToken($groqApiKey)
-                        ->timeout(15)
-                        ->post('https://api.groq.com/openai/v1/chat/completions', [
-                            'model' => $model,
-                            'messages' => $apiMessages,
-                            'temperature' => 0.8,
-                            'max_tokens' => 800,
-                        ]);
+        $result = \App\Services\AiBrainService::completeWithAi(
+            $user,
+            $apiMessages,
+            $systemPrompt,
+            (string) $incomingMessage,
+            [],
+            0.8
+        );
 
-                    if ($response->successful() && isset($response->json()['choices'][0]['message']['content'])) {
-                        return trim($response->json()['choices'][0]['message']['content']);
-                    }
-                } catch (\Exception $e) {
-                    Log::error("Groq Error ($model): " . $e->getMessage());
-                }
-            }
-        }
-
-        // ==== OPSI 2: JIKA MENGGUNAKAN GEMINI (LAMA) ====
-        if ($geminiApiKey) {
-            $finalPrompt = "INSTRUKSI SISTEM:\n" . $systemPrompt;
-            foreach ($apiMessages as $msg) {
-                if ($msg['role'] !== 'system') {
-                    $finalPrompt .= "\n\n" . ($msg['role'] == 'user' ? 'KLIEN' : 'AI') . ": " . $msg['content'];
-                }
-            }
-            
-            $geminiModels = ['gemini-1.5-flash', 'gemini-1.5-flash-latest', 'gemini-1.5-pro', 'gemini-3.8-flash', 'gemini-3.7-flash'];
-            foreach ($geminiModels as $model) {
-                try {
-                    $response = Http::timeout(15)->post('https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent?key=' . $geminiApiKey, [
-                        'contents' => [
-                            [
-                                'role' => 'user',
-                                'parts' => [['text' => $finalPrompt]]
-                            ]
-                        ],
-                        'generationConfig' => [
-                            'temperature' => 0.8,
-                            'maxOutputTokens' => 800,
-                        ]
-                    ]);
-
-                    if ($response->successful() && isset($response->json()['candidates'][0]['content']['parts'][0]['text'])) {
-                        return trim($response->json()['candidates'][0]['content']['parts'][0]['text']);
-                    }
-                } catch (\Exception $e) {
-                    Log::error("Gemini Error ($model): " . $e->getMessage());
-                }
-            }
-        }
-
-        return null;
+        return !empty($result['success']) ? $result['reply'] : null;
     }
 
     private function sendFonnteMessage($token, $target, $message)

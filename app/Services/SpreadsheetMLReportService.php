@@ -25,11 +25,17 @@ class SpreadsheetMLReportService
     {
         // 1. Fetch data
         $bookingQuery = Booking::where('user_id', $this->userId)->orderBy('id', 'asc');
+        $expenseQuery = FinancialExpense::where('user_id', $this->userId)->orderBy('date', 'asc');
         if ($this->filterStart && $this->filterEnd) {
             try {
-                $sDate = \Carbon\Carbon::parse($this->filterStart)->format('Y-m-d');
-                $eDate = \Carbon\Carbon::parse($this->filterEnd)->format('Y-m-d');
-                $bookingQuery->whereBetween('event_date', [$sDate, $eDate]);
+                $sDate = preg_match('/^\d{4}-\d{2}$/', (string) $this->filterStart)
+                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $this->filterStart, 'Asia/Jakarta')->startOfMonth()->format('Y-m-d')
+                    : \Carbon\Carbon::parse((string) $this->filterStart, 'Asia/Jakarta')->format('Y-m-d');
+                $eDate = preg_match('/^\d{4}-\d{2}$/', (string) $this->filterEnd)
+                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $this->filterEnd, 'Asia/Jakarta')->endOfMonth()->format('Y-m-d')
+                    : \Carbon\Carbon::parse((string) $this->filterEnd, 'Asia/Jakarta')->format('Y-m-d');
+                $bookingQuery->whereDate('event_date', '>=', $sDate)->whereDate('event_date', '<=', $eDate);
+                $expenseQuery->whereDate('date', '>=', $sDate)->whereDate('date', '<=', $eDate);
             } catch (\Throwable $e) {
                 // Ignore invalid date format
             }
@@ -39,7 +45,7 @@ class SpreadsheetMLReportService
         $studioSalaries = FinancialMasterSalary::where('user_id', $this->userId)->where('division', 'studio')->get();
         $sosmedSalaries = FinancialMasterSalary::where('user_id', $this->userId)->where('division', 'sosmed')->get();
         $monthlyOps = FinancialMonthlyOperation::where('user_id', $this->userId)->get();
-        $expenses = FinancialExpense::where('user_id', $this->userId)->orderBy('date', 'asc')->get();
+        $expenses = $expenseQuery->get();
         $albums = StockItem::where('user_id', $this->userId)->where('category', 'Album')->get();
 
         // If no albums found under category Album, fallback to all stock items
@@ -67,7 +73,7 @@ class SpreadsheetMLReportService
         $xml .= '  <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">' . "\r\n";
         $xml .= '    <Author>Penapict / CloseMate AI</Author>' . "\r\n";
         $xml .= '    <LastAuthor>Penapict</LastAuthor>' . "\r\n";
-        $xml .= '    <Created>' . date('Y-m-d\TH:i:s\Z') . '</Created>' . "\r\n";
+        $xml .= '    <Created>' . date('Y-m-d\TH:i:s') . '</Created>' . "\r\n";
         $xml .= '    <Company>Penapict</Company>' . "\r\n";
         $xml .= '  </DocumentProperties>' . "\r\n";
 

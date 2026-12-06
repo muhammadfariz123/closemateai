@@ -75,8 +75,12 @@ class FinanceController extends Controller
 
         if ($startDate && $endDate) {
             try {
-                $sDate = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
-                $eDate = \Carbon\Carbon::parse($endDate)->format('Y-m-d');
+                $sDate = preg_match('/^\d{4}-\d{2}$/', (string) $startDate)
+                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $startDate, 'Asia/Jakarta')->startOfMonth()->format('Y-m-d')
+                    : \Carbon\Carbon::parse((string) $startDate, 'Asia/Jakarta')->format('Y-m-d');
+                $eDate = preg_match('/^\d{4}-\d{2}$/', (string) $endDate)
+                    ? \Carbon\Carbon::createFromFormat('Y-m', (string) $endDate, 'Asia/Jakarta')->endOfMonth()->format('Y-m-d')
+                    : \Carbon\Carbon::parse((string) $endDate, 'Asia/Jakarta')->format('Y-m-d');
                 $bookingQuery->whereDate('event_date', '>=', $sDate)->whereDate('event_date', '<=', $eDate);
                 $expenseQuery->whereDate('date', '>=', $sDate)->whereDate('date', '<=', $eDate);
             } catch (\Throwable $e) {
@@ -107,9 +111,14 @@ class FinanceController extends Controller
             // 1. Ringkasan Eksekutif Keuangan (Uang Masuk strictly from single-source Payment records when present)
             $totalOmset = $bookings->sum(fn($b) => \App\Services\StudioHelper::getBookingContractTotal($b));
             $bookingIds = $bookings->pluck('id')->all();
-            $uangMasuk = !empty($bookingIds)
-                ? (float) \App\Models\Payment::where('user_id', $ownerId)->whereIn('booking_id', $bookingIds)->sum('amount')
-                : 0.0;
+            $paymentsByBooking = !empty($bookingIds)
+                ? \App\Models\Payment::where('user_id', $ownerId)
+                    ->whereIn('booking_id', $bookingIds)
+                    ->selectRaw('booking_id, SUM(amount) as total')
+                    ->groupBy('booking_id')
+                    ->pluck('total', 'booking_id')
+                : collect();
+            $uangMasuk = (float) $paymentsByBooking->sum();
             $sisaPiutang = max(0, $totalOmset - $uangMasuk);
             $pengeluaranOps = $bookings->sum('total_operational_cost');
             $pengeluaranLain = $expenses->sum('amount');
@@ -134,7 +143,8 @@ class FinanceController extends Controller
             fputcsv($out, ['No', 'Tanggal Acara', 'Nama Klien', 'Paket Layanan', 'Alamat / Lokasi', 'No WhatsApp', 'Marketing', 'Harga Paket', 'Uang Diterima', 'Status Bayar', 'Biaya Operasional', 'Laba Bersih Acara', 'Margin %']);
             $no = 1;
             foreach ($bookings as $b) {
-                $bIncome = $b->total_income ?: $b->package_price;
+                $bIncome = \App\Services\StudioHelper::getBookingContractTotal($b);
+                $bPaid = (float) ($paymentsByBooking[$b->id] ?? 0);
                 $bCost = $b->total_operational_cost ?: 0;
                 $bProfit = $bIncome - $bCost;
                 $bMargin = $bIncome > 0 ? round(($bProfit / $bIncome) * 100, 1) . '%' : '0%';
@@ -147,8 +157,8 @@ class FinanceController extends Controller
                     $b->client_phone ?? '-',
                     $b->marketing ?? $b->marketing_name ?? 'Danu',
                     $bIncome,
-                    $b->paid_amount ?? 0,
-                    $b->payment_status ?? 'DP',
+                    $bPaid,
+                    $b->payment_status ?? 'Menunggu DP',
                     $bCost,
                     $bProfit,
                     $bMargin
