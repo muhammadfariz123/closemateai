@@ -2967,8 +2967,10 @@
                                         <div>• Bingkai: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_bingkai || 0)}</div>
                                         <div>• Album: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_album || 0)}</div>
                                         <div>• Kru: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_kru || 0)}</div>
+                                        ${Number(p.ops_cost || 0) > 0 ? `<div>• Ops Booking: Rp ${new Intl.NumberFormat('id-ID').format(p.ops_cost)}</div>` : ''}
+                                        ${Number(p.linked_expenses || 0) > 0 ? `<div style="color:#d97706;">• Biaya Acara: Rp ${new Intl.NumberFormat('id-ID').format(p.linked_expenses)}</div>` : ''}
                                     </td>
-                                    <td style="font-weight:700; color:#d97706;">Rp ${new Intl.NumberFormat('id-ID').format(p.hpp)}</td>
+                                    <td style="font-weight:700; color:#d97706;">Rp ${new Intl.NumberFormat('id-ID').format(p.sold > 0 ? (p.total_hpp ?? p.hpp ?? 0) : (p.hpp ?? 0))}</td>
                                     <td style="text-align: center;"><span class="badge" style="background:#f8fafc; border:1px solid #e2e8f0; font-weight:700;">${p.sold}x</span></td>
                                     <td>Rp ${new Intl.NumberFormat('id-ID').format(p.omset)}</td>
                                     <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(p.profit)}</td>
