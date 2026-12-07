@@ -787,8 +787,8 @@
             
             document.getElementById('editLeadName').value = lead.client_name || '';
             document.getElementById('editLeadWa').value = lead.client_wa_number || '';
-            document.getElementById('editLeadWa').readOnly = true;
-            document.getElementById('editLeadWa').style.background = '#f8f9fa';
+            document.getElementById('editLeadWa').readOnly = false;
+            document.getElementById('editLeadWa').style.background = 'white';
             updateLeadWaHint(lead.client_wa_number || '');
             
             document.getElementById('editLeadEventDate').value = formatLeadDateForInput(lead.event_date);

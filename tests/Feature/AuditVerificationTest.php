@@ -947,6 +947,21 @@ class AuditVerificationTest extends TestCase
             'event_date' => '2026-12-26',
         ]);
 
+        // Edit Lead allows updating client_wa_number & event_date cleanly to DB
+        $editChat = \App\Models\Chat::where('client_wa_number', '6285878067645')->firstOrFail();
+        $this->postJson("/api/chats/{$editChat->id}/edit", [
+            'client_name' => 'TES Sari Updated',
+            'client_wa_number' => '081122334455',
+            'event_date' => '2026-12-30',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('chats', [
+            'id' => $editChat->id,
+            'client_name' => 'TES Sari Updated',
+            'client_wa_number' => '6281122334455',
+            'event_date' => '2026-12-30',
+        ]);
+
         $this->assertEquals('6285878067644', \App\Services\StudioHelper::normalizePhone('+62 0858-7806-7644'));
         $this->assertTrue(\App\Services\StudioHelper::isValidPhone('085878067644'));
         $this->assertTrue(\App\Services\StudioHelper::isValidPhone('+6285878067644'));
