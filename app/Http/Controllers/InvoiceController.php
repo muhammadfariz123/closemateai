@@ -35,26 +35,54 @@ class InvoiceController extends Controller
     protected function generateInvoiceNumberLocked(int $ownerId, ?string $invoiceDate = null, ?string $format = null): string
     {
         return DB::transaction(function () use ($ownerId, $invoiceDate, $format) {
-            $dt = $invoiceDate ? Carbon::parse($invoiceDate, 'Asia/Jakarta') : Carbon::now('Asia/Jakarta');
+            try {
+                $dt = $invoiceDate ? Carbon::parse($invoiceDate, 'Asia/Jakarta') : Carbon::now('Asia/Jakarta');
+            } catch (\Throwable $e) {
+                $dt = Carbon::now('Asia/Jakarta');
+            }
             $yyyy = $dt->format('Y');
+            $yy = $dt->format('y');
             $mm = $dt->format('m');
-            $prefix = "INV-{$yyyy}{$mm}-";
+            $dd = $dt->format('d');
 
+            $fmt = trim((string) ($format ?: 'INV-{YYYY}{MM}-{SEQ3}'));
+            if (!preg_match('/\{SEQ[0-9]*\}/', $fmt)) {
+                $fmt = 'INV-{YYYY}{MM}-{SEQ3}';
+            }
+
+            $baseWithTokens = str_replace(
+                ['{YYYY}', '{YY}', '{MM}', '{DD}'],
+                [$yyyy, $yy, $mm, $dd],
+                $fmt
+            );
+
+            preg_match('/\{SEQ([0-9]*)\}/', $baseWithTokens, $seqMatch);
+            $padWidth = !empty($seqMatch[1]) ? max(1, (int) $seqMatch[1]) : 3;
+            $seqPlaceholder = '__SEQ_TOKEN__';
+            $template = preg_replace('/\{SEQ[0-9]*\}/', $seqPlaceholder, $baseWithTokens, 1);
+
+            $prefixBeforeSeq = explode($seqPlaceholder, $template)[0];
             $existing = Invoice::where('user_id', $ownerId)
-                ->where('invoice_number', 'like', $prefix . '%')
+                ->where('invoice_number', 'like', $prefixBeforeSeq . '%')
                 ->lockForUpdate()
                 ->pluck('invoice_number');
 
+            $regexPattern = '/^' . str_replace($seqPlaceholder, '(\d+)', preg_quote($template, '/')) . '$/';
             $maxSeq = 0;
             foreach ($existing as $num) {
-                $parts = explode('-', (string) $num);
-                $tail = end($parts);
-                if (is_numeric($tail)) {
-                    $maxSeq = max($maxSeq, (int) $tail);
+                if (preg_match($regexPattern, (string) $num, $m)) {
+                    $maxSeq = max($maxSeq, (int) $m[1]);
+                } else {
+                    $parts = explode('-', (string) $num);
+                    $tail = end($parts);
+                    if (is_numeric($tail)) {
+                        $maxSeq = max($maxSeq, (int) $tail);
+                    }
                 }
             }
 
-            return $prefix . str_pad((string) ($maxSeq + 1), 3, '0', STR_PAD_LEFT);
+            $nextSeq = str_pad((string) ($maxSeq + 1), $padWidth, '0', STR_PAD_LEFT);
+            return str_replace($seqPlaceholder, $nextSeq, $template);
         });
     }
 
@@ -461,7 +489,14 @@ class InvoiceController extends Controller
             }
 
             DB::transaction(function () use ($user, $actor, $invoice) {
-                $hydrated = $this->hydrateInvoicePaymentState($invoice);
+                if ($invoice->booking_id) {
+                    $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
+                    if ($booking) {
+                        StudioHelper::ensureLegacyBookingPaymentSeeded($user->id, $booking, $actor->name);
+                    }
+                }
+
+                $hydrated = $this->hydrateInvoicePaymentState($invoice->fresh());
                 $grandTotal = (float) ($invoice->grand_total ?? 0);
                 $alreadyPaid = (float) ($hydrated->total_dp ?? 0);
                 $remaining = max(0, $grandTotal - $alreadyPaid);
@@ -480,7 +515,7 @@ class InvoiceController extends Controller
                 }
 
                 if ($invoice->booking_id) {
-                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id, true);
                 }
 
                 $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
@@ -547,7 +582,7 @@ class InvoiceController extends Controller
                 }
 
                 if ($invoice->booking_id) {
-                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id, true);
                 }
 
                 $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
@@ -610,6 +645,13 @@ class InvoiceController extends Controller
             $note = strip_tags((string) $request->input('note', 'Pembayaran Termin'));
 
             DB::transaction(function () use ($user, $actor, $invoice, $amount, $date, $method, $note) {
+                if ($invoice->booking_id) {
+                    $booking = Booking::where('user_id', $user->id)->find($invoice->booking_id);
+                    if ($booking) {
+                        StudioHelper::ensureLegacyBookingPaymentSeeded($user->id, $booking, $actor->name);
+                    }
+                }
+
                 Payment::create([
                     'user_id' => $user->id,
                     'booking_id' => $invoice->booking_id,
@@ -622,7 +664,7 @@ class InvoiceController extends Controller
                 ]);
 
                 if ($invoice->booking_id) {
-                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id, true);
                 }
 
                 $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
@@ -684,7 +726,7 @@ class InvoiceController extends Controller
                 }
 
                 if ($invoice->booking_id) {
-                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id);
+                    StudioHelper::syncPaymentsForBooking($user->id, (int) $invoice->booking_id, true);
                 }
 
                 $updated = $this->hydrateInvoicePaymentState($invoice->fresh());
@@ -925,12 +967,12 @@ class InvoiceController extends Controller
         }
     }
 
-    public function getSettings()
+    public function getSettings(Request $request)
     {
         $this->ensureSchemaReady();
         try {
             $user = $this->getUser();
-            $today = Carbon::now('Asia/Jakarta')->toDateString();
+            $targetDate = $this->parseDate($request->query('invoice_date')) ?: Carbon::now('Asia/Jakarta')->toDateString();
 
             if ($user) {
                 $count = Invoice::where('user_id', $user->id)->count();
@@ -956,9 +998,10 @@ class InvoiceController extends Controller
                     'bank_account_name' => $user->bank_account_name ?: '',
                     'default_terms' => $defaultTerms,
                     'vendor_name' => $user->business_name ?: 'PENAPICT',
+                    'business_name' => $user->business_name ?: 'PENAPICT',
                     'vendor_address' => $user->vendor_address ?: '',
                     'invoice_format' => $user->invoice_format ?: 'INV-{YYYY}{MM}-{SEQ3}',
-                    'next_invoice_number' => $this->generateInvoiceNumberLocked($user->id, $today, $user->invoice_format),
+                    'next_invoice_number' => $this->generateInvoiceNumberLocked($user->id, $targetDate, $user->invoice_format),
                     'dp_percentage' => $dpPct,
                     'pelunasan_days' => $pelunasanDays,
                     'reschedule_max' => $rescheduleMax,
@@ -976,7 +1019,7 @@ class InvoiceController extends Controller
                 'vendor_name' => 'PENAPICT',
                 'vendor_address' => '',
                 'invoice_format' => 'INV-{YYYY}{MM}-{SEQ3}',
-                'next_invoice_number' => 'INV-' . Carbon::now('Asia/Jakarta')->format('Ym') . '-001',
+                'next_invoice_number' => 'INV-' . Carbon::parse($targetDate, 'Asia/Jakarta')->format('Ym') . '-001',
                 'saved_count' => 0,
             ]);
         } catch (\Throwable $e) {

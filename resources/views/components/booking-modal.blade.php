@@ -13,7 +13,7 @@
                     <div style="position: relative;">
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Nama Klien</label>
                         <input type="hidden" id="b_lead_id" value="">
-                        <input type="text" id="b_client_name" class="form-control" placeholder="Pilih lead atau ketik" autocomplete="off" oninput="toggleHandlerBadge(); searchLeadsDropdown(this.value);" onfocus="searchLeadsDropdown(this.value)">
+                        <input type="text" id="b_client_name" class="form-control" placeholder="Pilih lead atau ketik" autocomplete="off" oninput="if(document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value=''; toggleHandlerBadge(); searchLeadsDropdown(this.value);" onfocus="searchLeadsDropdown(this.value, true)">
                         <div id="b_lead_dropdown" style="display: none; position: absolute; top: 100%; left: 0; width: 100%; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; margin-top: 4px; z-index: 50; max-height: 200px; overflow-y: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.12);"></div>
                         <div id="b_handler_badge" style="display: none; margin-top: 6px; padding: 3px 8px; background: rgba(107, 92, 216, 0.1); color: #6b5cd8; border-radius: 20px; font-size: 10px;">
                             <i class="fa-regular fa-user"></i> Handler: <span id="b_handler_name">{{ auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT') }}</span>

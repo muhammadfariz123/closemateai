@@ -82,8 +82,19 @@ class ProcessFollowUps extends Command
             }
 
             foreach ($levels as $level => $config) {
-                // Get chats that are due for follow-up
-                $dueChats = \App\Models\Chat::where('status', $config['from'])
+                // BUG-09: Scoped to user, skip Booked / Booking / Lost and any lead linked to a booking
+                $dueChats = \App\Models\Chat::where('user_id', $user->id)
+                    ->where('status', $config['from'])
+                    ->whereNotIn('status', ['Booking', 'Booked', 'booking', 'booked', 'Lost'])
+                    ->whereNotExists(function ($sub) use ($user) {
+                        $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                            ->from('bookings')
+                            ->where('bookings.user_id', $user->id)
+                            ->where(function ($link) {
+                                $link->whereColumn('bookings.lead_id', 'chats.id')
+                                     ->orWhereColumn('bookings.chat_id', 'chats.id');
+                            });
+                    })
                     ->where('updated_at', '<=', now()->subDays($config['days']))
                     ->get();
                 

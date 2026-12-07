@@ -33,31 +33,53 @@ class WebhookController extends Controller
         Log::info('Fonnte Webhook Received for User ID ' . $user->id, $data);
 
         // 2. Extract payload dari Fonnte
-        $sender = $data['sender'] ?? null;
+        $rawSender = $data['sender'] ?? null;
         $messageText = $data['message'] ?? null;
+        $sender = \App\Services\StudioHelper::normalizePhone($rawSender) ?: $rawSender;
         $name = $data['name'] ?? $sender;
-        
+
         // Fonnte mengirim pesan dari diri sendiri dengan parameter 'sender' yang merupakan nomor Fonnte atau berisi status
         // Kita hanya proses pesan masuk, biasanya Fonnte mengirim parameter 'device' juga
-        if (!$sender || !$messageText || $sender == $user->wa_number || strpos($sender, '-') !== false) {
+        $ownerNormWa = \App\Services\StudioHelper::normalizePhone($user->wa_number);
+        if (!$rawSender || !$messageText || ($ownerNormWa !== '' && $sender === $ownerNormWa) || $rawSender == $user->wa_number || strpos((string) $rawSender, '-') !== false) {
             return response()->json(['status' => true, 'message' => 'Not a valid incoming message']);
         }
 
-        // 3. Find or Create Chat
+        // 3. Find or Create Chat (using normalized 62xxxxxxxxxx phone number)
+        $findChatByPhone = function () use ($user, $sender, $rawSender, $name) {
+            $local08 = str_starts_with((string) $sender, '62') ? '0' . substr((string) $sender, 2) : $sender;
+            $existing = Chat::where('user_id', $user->id)
+                ->where(function ($q) use ($sender, $rawSender, $local08) {
+                    $q->where('client_wa_number', $sender)
+                      ->orWhere('client_wa_number', $rawSender)
+                      ->orWhere('client_wa_number', $local08);
+                })
+                ->first();
+            if ($existing) {
+                if ($sender !== '' && $existing->client_wa_number !== $sender) {
+                    $existing->client_wa_number = $sender;
+                    $existing->save();
+                }
+                return $existing;
+            }
+            return Chat::create([
+                'user_id' => $user->id,
+                'client_wa_number' => $sender,
+                'client_name' => $name,
+                'status' => 'New Inquiry',
+                'ai_reply_count' => 0,
+                'is_human_takeover' => false,
+            ]);
+        };
+
         try {
-            $chat = Chat::firstOrCreate(
-                ['user_id' => $user->id, 'client_wa_number' => $sender],
-                ['client_name' => $name, 'status' => 'New Inquiry', 'ai_reply_count' => 0, 'is_human_takeover' => false]
-            );
+            $chat = $findChatByPhone();
         } catch (\Illuminate\Database\QueryException $e) {
             // Jika tabel tidak ditemukan (biasanya karena migrasi belum jalan di server gratisan Render)
             \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-            
+
             // Coba lagi setelah migrasi
-            $chat = Chat::firstOrCreate(
-                ['user_id' => $user->id, 'client_wa_number' => $sender],
-                ['client_name' => $name, 'status' => 'New Inquiry', 'ai_reply_count' => 0, 'is_human_takeover' => false]
-            );
+            $chat = $findChatByPhone();
         }
 
         // Update nama jika belum ada
@@ -504,7 +526,7 @@ class WebhookController extends Controller
             'groom_name'       => $groomName,
             'bride_name'       => $brideName,
             'parents_name'     => $parsed['parents_name'] ?? null,
-            'client_wa_number' => $parsed['client_wa'] ?? $senderWa,
+            'client_wa_number' => \App\Services\StudioHelper::normalizePhone($parsed['client_wa'] ?? $senderWa) ?: $senderWa,
             'client_email'     => $parsed['client_email'] ?? null,
             'client_instagram' => $parsed['client_instagram'] ?? null,
             'event_date'       => $eventDate,
@@ -535,7 +557,7 @@ class WebhookController extends Controller
         \App\Services\StudioHelper::syncLeadForBooking($user->id, $booking);
 
         // Update status chat
-        $chat->status = 'Booking';
+        $chat->status = 'Booked';
         $chat->save();
 
         return $booking;

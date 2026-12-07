@@ -88,9 +88,38 @@ class StudioHelper
     }
 
     /**
+     * Seed an initial Payment row if a legacy booking has paid_amount > 0 but no Payment rows yet.
+     */
+    public static function ensureLegacyBookingPaymentSeeded(int $ownerId, Booking $booking, ?string $actorName = null): float
+    {
+        if (!Schema::hasTable('payments')) {
+            return (float) ($booking->paid_amount ?? 0);
+        }
+
+        $alreadyPaid = (float) Payment::where('user_id', $ownerId)
+            ->where('booking_id', $booking->id)
+            ->sum('amount');
+
+        if ($alreadyPaid <= 0 && (float) ($booking->paid_amount ?? 0) > 0) {
+            Payment::create([
+                'user_id' => $ownerId,
+                'booking_id' => $booking->id,
+                'amount' => (float) $booking->paid_amount,
+                'payment_date' => $booking->payment_date ?: now('Asia/Jakarta')->format('Y-m-d'),
+                'method' => 'Transfer Bank',
+                'note' => 'DP Sebelumnya',
+                'recorded_by' => $actorName ?: 'Admin',
+            ]);
+            return (float) $booking->paid_amount;
+        }
+
+        return $alreadyPaid;
+    }
+
+    /**
      * Sync booking & linked invoices from single-source Payment rows.
      */
-    public static function syncPaymentsForBooking(int $ownerId, int $bookingId): ?Booking
+    public static function syncPaymentsForBooking(int $ownerId, int $bookingId, bool $forceFromPayments = false): ?Booking
     {
         $booking = Booking::where('user_id', $ownerId)->find($bookingId);
         if (!$booking) {
@@ -110,6 +139,30 @@ class StudioHelper
         $totalPaid = (float) $payments->sum('amount');
         $gross = self::getBookingContractTotal($booking);
         $paymentCount = $payments->count();
+
+        if ($paymentCount === 0 && !$forceFromPayments && (float) ($booking->paid_amount ?? 0) > 0) {
+            // Legacy booking without Payment rows yet: preserve paid_amount and keep linked invoices synced
+            $invPaid = (float) $booking->paid_amount;
+            $bookingStatus = ($gross > 0 && $invPaid >= $gross) ? 'Lunas' : 'DP 1';
+            if ($booking->payment_status !== $bookingStatus) {
+                $booking->payment_status = $bookingStatus;
+                $booking->save();
+            }
+
+            if (Schema::hasTable('invoices')) {
+                foreach (Invoice::where('user_id', $ownerId)->where('booking_id', $booking->id)->get() as $inv) {
+                    $invGrand = (float) $inv->grand_total;
+                    $invRem = max(0, $invGrand - $invPaid);
+                    $inv->dp1_amount = $invPaid;
+                    $inv->dp2_amount = 0.0;
+                    $inv->total_dp = $invPaid;
+                    $inv->remaining_balance = $invRem;
+                    $inv->payment_status = ($invPaid > 0 && $invRem <= 0 && $invGrand > 0) ? 'Lunas' : 'Terbayar Sebagian';
+                    $inv->save();
+                }
+            }
+            return $booking;
+        }
 
         if ($totalPaid <= 0) {
             $bookingStatus = 'Menunggu DP';
@@ -166,19 +219,6 @@ class StudioHelper
                 $inv->payment_status = $invStatus;
                 $inv->save();
             }
-        } elseif ($totalPaid <= 0 && (float) ($booking->paid_amount ?? 0) > 0) {
-            // No payment rows yet (legacy booking): still keep invoice status synced cleanly without overwriting booking
-            $invPaid = (float) $booking->paid_amount;
-            if (Schema::hasTable('invoices')) {
-                foreach (Invoice::where('user_id', $ownerId)->where('booking_id', $booking->id)->get() as $inv) {
-                    $invGrand = (float) $inv->grand_total;
-                    $invRem = max(0, $invGrand - $invPaid);
-                    $inv->total_dp = $invPaid;
-                    $inv->remaining_balance = $invRem;
-                    $inv->payment_status = ($invPaid > 0 && $invRem <= 0 && $invGrand > 0) ? 'Lunas' : 'Terbayar Sebagian';
-                    $inv->save();
-                }
-            }
         }
 
         return $booking;
@@ -203,31 +243,39 @@ class StudioHelper
             $chat = Chat::where('user_id', $ownerId)->find($booking->chat_id);
         }
         if (!$chat && $normalizedPhone !== '') {
+            $local08 = str_starts_with($normalizedPhone, '62') ? '0' . substr($normalizedPhone, 2) : $normalizedPhone;
+            $plus62 = '+' . $normalizedPhone;
             $chat = Chat::where('user_id', $ownerId)
-                ->where(function ($q) use ($normalizedPhone, $booking) {
+                ->where(function ($q) use ($normalizedPhone, $local08, $plus62, $booking) {
                     $q->where('client_wa_number', $normalizedPhone)
+                      ->orWhere('client_wa_number', $local08)
+                      ->orWhere('client_wa_number', $plus62)
                       ->orWhere('client_wa_number', $booking->client_wa_number);
                 })
                 ->first();
         }
 
-        if (!$chat && $normalizedPhone !== '') {
+        $hasName = !empty($booking->client_name) && trim((string) $booking->client_name) !== '' && $booking->client_name !== 'Klien Baru';
+
+        if (!$chat && ($normalizedPhone !== '' || $hasName)) {
             $chat = Chat::create([
                 'user_id' => $ownerId,
                 'client_name' => $booking->client_name ?: 'Klien Baru',
                 'client_wa_number' => $normalizedPhone,
-                'status' => 'Booking',
+                'status' => 'Booked',
                 'lead_score' => 'Hot',
                 'package' => $booking->package_name,
                 'event_date' => $booking->event_date ? $booking->event_date->format('Y-m-d') : null,
                 'location' => $booking->event_address ?: $booking->client_address,
             ]);
         } elseif ($chat) {
-            $chat->status = 'Booking';
+            $chat->status = 'Booked';
             if ($syncIdentity && !empty($booking->client_name)) {
                 $chat->client_name = $booking->client_name;
             }
-            if ($syncIdentity && $normalizedPhone !== '') {
+            if (($syncIdentity || empty($chat->client_wa_number)) && $normalizedPhone !== '') {
+                $chat->client_wa_number = $normalizedPhone;
+            } elseif ($normalizedPhone !== '' && self::normalizePhone($chat->client_wa_number) === $normalizedPhone && $chat->client_wa_number !== $normalizedPhone) {
                 $chat->client_wa_number = $normalizedPhone;
             }
             if (($syncIdentity || empty($chat->package)) && !empty($booking->package_name)) {
@@ -378,13 +426,15 @@ class StudioHelper
                     $inv->total_addon = $addonTotal;
                 }
                 $inv->grand_total = $grand;
-                $paid = (float) ($inv->total_dp ?? $booking->paid_amount ?? 0);
+                $paid = (float) ($booking->paid_amount ?? $inv->total_dp ?? 0);
                 $rem = max(0.0, $grand - $paid);
                 $inv->remaining_balance = $rem;
                 $inv->payment_status = ($paid > 0 && $rem <= 0 && $grand > 0) ? 'Lunas' : ($paid > 0 ? 'Terbayar Sebagian' : 'Belum Dibayar');
             }
             $inv->save();
         }
+
+        self::syncPaymentsForBooking($ownerId, $booking->id);
     }
 
     /**

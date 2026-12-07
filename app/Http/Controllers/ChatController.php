@@ -46,19 +46,30 @@ class ChatController extends Controller
         $q = trim((string) $request->query('q', ''));
         $query = Chat::where('user_id', $user->id);
         if ($q !== '') {
+            $qLower = '%' . mb_strtolower($q) . '%';
             $normalizedQ = StudioHelper::normalizePhone($q);
-            $query->where(function ($sub) use ($q, $normalizedQ) {
-                $sub->where('client_name', 'like', "%{$q}%")
-                    ->orWhere('client_wa_number', 'like', "%{$q}%");
+            $query->where(function ($sub) use ($qLower, $normalizedQ) {
+                $sub->whereRaw('LOWER(COALESCE(client_name, \'\')) LIKE ?', [$qLower])
+                    ->orWhereRaw('LOWER(COALESCE(client_wa_number, \'\')) LIKE ?', [$qLower]);
                 if ($normalizedQ !== '') {
                     $sub->orWhere('client_wa_number', 'like', "%{$normalizedQ}%");
                 }
             });
         }
 
-        $leads = $query->orderBy('updated_at', 'desc')->take(25)->get([
-            'id', 'client_name', 'client_wa_number', 'status', 'event_date', 'location', 'package', 'lead_score'
-        ]);
+        $leads = $query->orderByRaw("CASE WHEN status = 'Booked' THEN 1 ELSE 0 END ASC")
+            ->orderBy('updated_at', 'desc')
+            ->take(25)
+            ->get([
+                'id', 'client_name', 'client_wa_number', 'status', 'event_date', 'location', 'package', 'lead_score'
+            ])
+            ->map(function ($lead) {
+                $norm = StudioHelper::normalizePhone($lead->client_wa_number);
+                if ($norm !== '') {
+                    $lead->client_wa_number = $norm;
+                }
+                return $lead;
+            });
 
         return response()->json($leads);
     }

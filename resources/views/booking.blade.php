@@ -378,7 +378,7 @@
         <div class="panel" id="calendar_panel">
             <div class="calendar-header">
                 <button type="button" class="btn-nav" onclick="changeCalendarMonth(-1)"><i class="fa-solid fa-chevron-left"></i></button>
-                <div class="calendar-title" id="calendar_month_title">Memuat...</div>
+                <div class="calendar-title" id="calendar_month_title">{{ \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('F Y') }}</div>
                 <button type="button" class="btn-nav" onclick="changeCalendarMonth(1)"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
             <div id="calendar_empty_notice" style="display: none; margin-bottom: 12px; padding: 10px 14px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; font-size: 12px; color: #475569; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;"></div>
@@ -1694,9 +1694,10 @@
             }
         }
         
-        // Initialize dropdowns on load
+        // Initialize dropdowns and calendar on load using current date (new Date())
         document.addEventListener('DOMContentLoaded', () => {
             initMonthFilter();
+            renderCalendar();
             refreshHppTemplateDropdown();
             loadBookings();
         });
@@ -2046,17 +2047,22 @@
         }
 
         let _leadSearchTimer = null;
-        window.searchLeadsDropdown = function(query) {
+        window.searchLeadsDropdown = function(query, immediate = false) {
             clearTimeout(_leadSearchTimer);
             const dd = document.getElementById('b_lead_dropdown');
             if (!dd) return;
-            _leadSearchTimer = setTimeout(async () => {
+            const runSearch = async () => {
                 try {
                     const res = await fetch('/api/leads/search?q=' + encodeURIComponent(query || ''));
                     if (!res.ok) return;
                     const leads = await res.json();
                     if (!Array.isArray(leads) || leads.length === 0) {
-                        dd.style.display = 'none';
+                        if ((query || '').trim() !== '') {
+                            dd.innerHTML = `<div style="padding: 8px 12px; font-size: 12px; color: #64748b;">Tidak ada lead cocok — lanjutkan ketik untuk membuat klien &amp; lead baru.</div>`;
+                            dd.style.display = 'block';
+                        } else {
+                            dd.style.display = 'none';
+                        }
                         return;
                     }
                     dd.innerHTML = leads.map(l => `
@@ -2075,7 +2081,12 @@
                     `).join('');
                     dd.style.display = 'block';
                 } catch (e) {}
-            }, 200);
+            };
+            if (immediate) {
+                runSearch();
+            } else {
+                _leadSearchTimer = setTimeout(runSearch, 180);
+            }
         };
 
         window.selectLeadOption = function(el) {
@@ -2084,7 +2095,10 @@
             if (document.getElementById('b_client_wa')) document.getElementById('b_client_wa').value = el.dataset.wa || '';
             if (el.dataset.date && document.getElementById('b_event_date')) document.getElementById('b_event_date').value = el.dataset.date.substring(0, 10);
             if (el.dataset.loc && document.getElementById('b_client_address')) document.getElementById('b_client_address').value = el.dataset.loc;
-            if (el.dataset.pkg && document.getElementById('b_package_name')) document.getElementById('b_package_name').value = el.dataset.pkg;
+            if (el.dataset.pkg && document.getElementById('b_package_name')) {
+                document.getElementById('b_package_name').value = el.dataset.pkg;
+                if (typeof checkPackagePrice === 'function') checkPackagePrice();
+            }
             const dd = document.getElementById('b_lead_dropdown');
             if (dd) dd.style.display = 'none';
             toggleHandlerBadge();

@@ -142,10 +142,19 @@ class FollowUpController extends Controller
             default => 'Done Follow-up 2',
         };
 
-        // BUG-09: Exclude leads already converted to Booking / Booked
+        // BUG-09: Exclude leads already converted to Booking / Booked or linked in bookings table
         return \App\Models\Chat::where('user_id', $user->id)
             ->where('status', $status_from)
             ->whereNotIn('status', ['Booking', 'Booked', 'booking', 'booked', 'Lost'])
+            ->whereNotExists(function ($sub) use ($user) {
+                $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                    ->from('bookings')
+                    ->where('bookings.user_id', $user->id)
+                    ->where(function ($link) {
+                        $link->whereColumn('bookings.lead_id', 'chats.id')
+                             ->orWhereColumn('bookings.chat_id', 'chats.id');
+                    });
+            })
             ->get();
     }
 

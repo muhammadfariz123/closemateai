@@ -365,7 +365,25 @@
 
                 <!-- DP Info -->
                 <div class="inv-dp-box">
-                    @if(str_contains($invoice->termin_label ?? '', 'Pelunasan'))
+                    @php
+                        $pubPayments = is_array($invoice->payments ?? null) ? $invoice->payments : [];
+                    @endphp
+                    @if(count($pubPayments) > 0)
+                        @foreach($pubPayments as $pIdx => $pRow)
+                        <div class="inv-total-line" style="font-size: 11px; margin-bottom: 4px;">
+                            <div>{{ $pRow['note'] ?? ('Pembayaran ' . ($pIdx + 1)) }} ({{ !empty($pRow['date']) ? \Carbon\Carbon::parse($pRow['date'])->format('d/m/Y') : '-' }})</div>
+                            <div style="font-weight: 500; color: #16a34a;">- Rp {{ number_format((float) ($pRow['amount'] ?? 0), 0, ',', '.') }}</div>
+                        </div>
+                        @endforeach
+                        <div class="inv-total-line" style="font-size: 11px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed #ddd;">
+                            <div>Total Terbayar</div>
+                            <div style="font-weight: 600; color: #16a34a;">Rp {{ number_format($invoice->total_dp, 0, ',', '.') }}</div>
+                        </div>
+                        <div class="inv-total-line" style="margin-bottom: 0; font-size: 13px; font-weight: 700; color: #222;">
+                            <div>Sisa Tagihan</div>
+                            <div>Rp {{ number_format($invoice->remaining_balance, 0, ',', '.') }}</div>
+                        </div>
+                    @elseif(str_contains($invoice->termin_label ?? '', 'Pelunasan'))
                         @if($invoice->dp1_amount > 0)
                         <div class="inv-total-line" style="font-size: 11px; margin-bottom: 4px;">
                             <div>Uang Muka / DP 1</div>

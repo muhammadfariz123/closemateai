@@ -1042,9 +1042,15 @@
                             <input type="text" class="form-control" value="Kombas purwokerto" id="inputAlamatVendor" oninput="syncPreview('inputAlamatVendor', 'previewAlamatVendor')">
                         </div>
                         
-                        <div class="form-group" style="margin-bottom: 8px;">
-                            <label class="form-label" id="labelNoInvoiceKustom">Nomor Invoice (Kustom)</label>
-                            <input type="text" class="form-control" value="" placeholder="Otomatis dari server" id="inputNoInvoice" oninput="syncPreview('inputNoInvoice', 'previewNoInvoice'); updateWaDraft();">
+                        <div class="form-row form-group" style="gap: 12px;">
+                            <div style="flex: 1;">
+                                <label class="form-label" id="labelNoInvoiceKustom">Nomor Invoice (Kustom)</label>
+                                <input type="text" class="form-control" value="" placeholder="Otomatis dari server" id="inputNoInvoice" oninput="window._customInvoiceNoEdited = true; syncPreview('inputNoInvoice', 'previewNoInvoice'); updateWaDraft();">
+                            </div>
+                            <div style="flex: 1;">
+                                <label class="form-label" id="labelTglInvoice">Tanggal Invoice</label>
+                                <input type="date" class="form-control" value="{{ \Carbon\Carbon::now('Asia/Jakarta')->format('Y-m-d') }}" id="inputTglInvoice" onchange="onInvoiceDateChange()" oninput="onInvoiceDateChange()" style="cursor: pointer;">
+                            </div>
                         </div>
                         
                         <div class="info-text" style="margin-bottom: 16px;"><span id="infoAutoInvoicePrefix">Kosongkan untuk memakai nomor otomatis berurutan: </span><strong id="previewAutoInvoice">-</strong></div>
@@ -1396,8 +1402,8 @@
                         </div>
                         <div class="inv-meta" id="previewHeaderMeta">
                             <h2 id="previewInvoiceTitle">INVOICE</h2>
-                            <p>No. <span id="previewNoInvoice">INV-202610-006</span></p>
-                            <p id="previewInvoiceDate">12 Oktober 2026</p>
+                            <p>No. <span id="previewNoInvoice">INV-{{ \Carbon\Carbon::now('Asia/Jakarta')->format('Ym') }}-001</span></p>
+                            <p id="previewInvoiceDate">{{ \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('d F Y') }}</p>
                         </div>
                     </div>
                     
@@ -1583,7 +1589,7 @@
                                     <div style="flex: 1;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
                                             <button type="button" onclick="prevCalendarMonth(event)" style="background: none; border: none; cursor: pointer; color: #475569; padding: 4px 8px; font-size: 14px;"><i class="fa-solid fa-chevron-left"></i></button>
-                                            <span id="calMonthTitle1" style="font-weight: 600; font-size: 14px; color: #1e293b;">September 2026</span>
+                                            <span id="calMonthTitle1" style="font-weight: 600; font-size: 14px; color: #1e293b;">-</span>
                                             <span style="width: 24px;"></span>
                                         </div>
                                         <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: #64748b; font-weight: 500; margin-bottom: 8px;">
@@ -1595,7 +1601,7 @@
                                     <div style="flex: 1;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
                                             <span style="width: 24px;"></span>
-                                            <span id="calMonthTitle2" style="font-weight: 600; font-size: 14px; color: #1e293b;">October 2026</span>
+                                            <span id="calMonthTitle2" style="font-weight: 600; font-size: 14px; color: #1e293b;">-</span>
                                             <button type="button" onclick="nextCalendarMonth(event)" style="background: none; border: none; cursor: pointer; color: #475569; padding: 4px 8px; font-size: 14px;"><i class="fa-solid fa-chevron-right"></i></button>
                                         </div>
                                         <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: #64748b; font-weight: 500; margin-bottom: 8px;">
@@ -1607,7 +1613,7 @@
                                 
                                 <!-- Bottom Action Bar -->
                                 <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid #f1f5f9;">
-                                    <div id="customRangeFooterDisplay" style="font-size: 13px; font-weight: 500; color: #475569;">13 September 2026 – 12 Oktober 2026</div>
+                                    <div id="customRangeFooterDisplay" style="font-size: 13px; font-weight: 500; color: #475569;">-</div>
                                     <div style="display: flex; gap: 10px; align-items: center;">
                                         <button type="button" id="btnCalReset" onclick="resetCustomRangeCalendar()" style="background: none; border: none; color: #64748b; font-size: 13px; font-weight: 500; cursor: pointer; padding: 6px 12px;">Reset</button>
                                         <button type="button" id="btnCalApply" onclick="applyCustomRangeCalendar()" style="background: var(--primary); border: none; color: white; font-size: 13px; font-weight: 600; cursor: pointer; padding: 8px 20px; border-radius: 8px;">Terapkan</button>
@@ -1647,7 +1653,7 @@
         <div id="paymentModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 100000; align-items: center; justify-content: center;" onclick="if(event.target === this) closePaymentModal()">
             <div style="background: white; width: 90%; max-width: 480px; border-radius: 16px; padding: 26px; box-shadow: 0 10px 40px rgba(0,0,0,0.15); position: relative;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px;">
-                    <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #181c32;">Riwayat Pembayaran — <span id="paymentModalInvNo">INV-202610-001</span></h3>
+                    <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #181c32;">Riwayat Pembayaran — <span id="paymentModalInvNo">-</span></h3>
                     <i class="fa-solid fa-xmark" style="cursor: pointer; color: #a1a5b7; font-size: 16px; padding: 4px;" onclick="closePaymentModal()"></i>
                 </div>
                 <div style="font-size: 13px; color: #64748b; margin-bottom: 20px;" id="paymentModalSubtitle">
@@ -2251,13 +2257,46 @@
         function updatePreviewInvoiceDate() {
             const el = document.getElementById('previewInvoiceDate');
             if (!el) return;
-            const now = new Date();
+            const rawDate = document.getElementById('inputTglInvoice')?.value;
+            let dt = new Date();
+            if (rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+                const parts = rawDate.split('-');
+                dt = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            }
             const monthsId = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             const monthsEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
             if (currentLang === 'en') {
-                el.innerText = `${monthsEn[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}`;
+                el.innerText = `${monthsEn[dt.getMonth()]} ${dt.getDate()}, ${dt.getFullYear()}`;
             } else {
-                el.innerText = `${now.getDate()} ${monthsId[now.getMonth()]} ${now.getFullYear()}`;
+                el.innerText = `${dt.getDate()} ${monthsId[dt.getMonth()]} ${dt.getFullYear()}`;
+            }
+        }
+
+        function refreshNextInvoiceNumberForDate(invDate) {
+            const url = invDate ? `/api/invoices/settings?invoice_date=${encodeURIComponent(invDate)}` : '/api/invoices/settings';
+            return fetch(url)
+                .then(res => res.json())
+                .then(settings => {
+                    if (settings.next_invoice_number) {
+                        const autoEl = document.getElementById('previewAutoInvoice');
+                        if (autoEl) autoEl.innerText = settings.next_invoice_number;
+                        const noEl = document.getElementById('inputNoInvoice');
+                        if (noEl && !editingInvoiceId && (!noEl.value || noEl.value === window._lastAutoInvoiceNo || !window._customInvoiceNoEdited)) {
+                            noEl.value = settings.next_invoice_number;
+                            window._lastAutoInvoiceNo = settings.next_invoice_number;
+                            syncPreview('inputNoInvoice', 'previewNoInvoice');
+                            updateWaDraft();
+                        }
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function onInvoiceDateChange() {
+            updatePreviewInvoiceDate();
+            if (!editingInvoiceId) {
+                const invDate = document.getElementById('inputTglInvoice')?.value || '';
+                refreshNextInvoiceNumberForDate(invDate);
             }
         }
 
@@ -2273,7 +2312,7 @@
             let terminLabel = selectTermin ? selectTermin.options[selectTermin.selectedIndex]?.text : 'Uang Muka / DP 1';
             if (!terminLabel) terminLabel = 'Uang Muka / DP 1';
 
-            const invNo = document.getElementById('inputNoInvoice')?.value?.trim() || document.getElementById('previewNoInvoice')?.innerText?.trim() || 'INV-202610-006';
+            const invNo = document.getElementById('inputNoInvoice')?.value?.trim() || document.getElementById('previewNoInvoice')?.innerText?.trim() || 'INV';
             const bankName = document.getElementById('inputNamaBank')?.value?.trim() || 'BCA';
             const bankAccNo = document.getElementById('inputNoRekening')?.value?.trim() || '0431063867';
             const bankAccName = document.getElementById('inputAtasNama')?.value?.trim() || 'Umi Salamah';
@@ -2427,7 +2466,10 @@ Terima kasih banyak! 🤍`;
             
             if (inputId === 'inputNoInvoice') {
                 const autoInvoiceEl = document.getElementById('previewAutoInvoice');
-                if (autoInvoiceEl) autoInvoiceEl.innerText = inputVal || 'INV-202610-006';
+                const fallbackAuto = autoInvoiceEl?.innerText?.trim() || '-';
+                if (!inputVal && document.getElementById('previewNoInvoice') && fallbackAuto !== '-') {
+                    document.getElementById('previewNoInvoice').innerText = fallbackAuto;
+                }
             }
         }
 
@@ -3204,8 +3246,11 @@ Terima kasih banyak! 🤍`;
         window.savedInvoicesCache = savedInvoicesData;
         let activeFilterStatus = 'all';
         let activeDateFilter = 'all';
-        let customRangeStart = '2026-09-13';
-        let customRangeEnd = '2026-10-12';
+        const _invInitNow = new Date();
+        const _invInitPast30 = new Date(_invInitNow.getTime() - 29 * 24 * 60 * 60 * 1000);
+        const _fmtYmdInit = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        let customRangeStart = _fmtYmdInit(_invInitPast30);
+        let customRangeEnd = _fmtYmdInit(_invInitNow);
 
         function loadSavedInvoicesCount() {
             fetch('/api/invoices')
@@ -3577,11 +3622,12 @@ Terima kasih banyak! 🤍`;
             document.body.removeChild(link);
         }
 
-        // --- 2-Month Calendar Popover Implementation (Image 4) ---
-        let calCurrentYear = 2026;
-        let calCurrentMonth = 8; // 8 = September (0-indexed)
-        let tempRangeStart = '2026-09-13';
-        let tempRangeEnd = '2026-10-12';
+        // --- 2-Month Calendar Popover Implementation ---
+        const _calPrevMonthInit = new Date(_invInitNow.getFullYear(), _invInitNow.getMonth() - 1, 1);
+        let calCurrentYear = _calPrevMonthInit.getFullYear();
+        let calCurrentMonth = _calPrevMonthInit.getMonth();
+        let tempRangeStart = customRangeStart;
+        let tempRangeEnd = customRangeEnd;
 
         function toggleCustomRangePicker(e) {
             e.stopPropagation();
@@ -3745,13 +3791,14 @@ Terima kasih banyak! 🤍`;
 
         function initCalendarMonths() {
             const now = new Date();
-            calCurrentYear = now.getFullYear();
-            calCurrentMonth = Math.max(0, now.getMonth() - 1);
-            
+            const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+            calCurrentYear = prevMonthDate.getFullYear();
+            calCurrentMonth = prevMonthDate.getMonth();
+
             const past30 = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
             tempRangeStart = `${past30.getFullYear()}-${String(past30.getMonth()+1).padStart(2,'0')}-${String(past30.getDate()).padStart(2,'0')}`;
             tempRangeEnd = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-            
+
             customRangeStart = tempRangeStart;
             customRangeEnd = tempRangeEnd;
             renderCalendarMonths();
@@ -4342,6 +4389,7 @@ Terima kasih banyak! 🤍`;
             }
 
             if (document.getElementById('inputNoInvoice')) document.getElementById('inputNoInvoice').value = inv.invoice_number || '';
+            if (document.getElementById('inputTglInvoice')) document.getElementById('inputTglInvoice').value = cleanDateOnly(inv.invoice_date || inv.created_at) || window.formatLocalDateYmd(new Date());
             if (document.getElementById('inputNamaVendor')) document.getElementById('inputNamaVendor').value = inv.vendor_name || '';
             if (document.getElementById('inputAlamatVendor')) document.getElementById('inputAlamatVendor').value = inv.vendor_address || '';
             if (document.getElementById('inputNamaKlien')) document.getElementById('inputNamaKlien').value = inv.client_name || '';
@@ -4465,10 +4513,7 @@ Terima kasih banyak! 🤍`;
 
             const pNo = document.getElementById('previewNoInvoice');
             if (pNo) pNo.innerText = inv.invoice_number || 'INV';
-            const pDate = document.getElementById('previewInvoiceDate');
-            if (pDate && inv.created_at) {
-                pDate.innerText = formatTglIndo(inv.created_at);
-            }
+            updatePreviewInvoiceDate();
 
             showToastNotification(currentLang === 'en' ? `Invoice ${inv.invoice_number} loaded into preview` : `Invoice ${inv.invoice_number} berhasil dipilih`);
         }
@@ -4539,10 +4584,15 @@ Terima kasih banyak! 🤍`;
         function resetInvoiceFormToDefaults() {
             editingInvoiceId = null;
             selectedBookingId = null;
+            window._customInvoiceNoEdited = false;
             const btnCopy = document.getElementById('btnSimpanSalinan');
             if (btnCopy) btnCopy.style.display = 'none';
             const box = document.getElementById('bookingConnectedBox');
             if (box) box.style.display = 'none';
+
+            if (document.getElementById('inputTglInvoice')) {
+                document.getElementById('inputTglInvoice').value = window.formatLocalDateYmd(new Date());
+            }
 
             if (document.getElementById('inputNamaKlien')) document.getElementById('inputNamaKlien').value = '';
             if (document.getElementById('inputNoWaKlien')) document.getElementById('inputNoWaKlien').value = '';
@@ -4580,6 +4630,8 @@ Terima kasih banyak! 🤍`;
             syncPreviewDate();
             syncJatuhTempoPreview();
             calculateTotals();
+            updatePreviewInvoiceDate();
+            refreshNextInvoiceNumberForDate(document.getElementById('inputTglInvoice')?.value || '');
             updateWaDraft();
             switchView('baru');
         }
@@ -4978,8 +5030,9 @@ Terima kasih banyak! 🤍`;
                         const autoEl = document.getElementById('previewAutoInvoice');
                         if (autoEl) autoEl.innerText = settings.next_invoice_number;
                         const noEl = document.getElementById('inputNoInvoice');
-                        if (noEl && !editingInvoiceId && (!noEl.value || noEl.value.includes('202610'))) {
+                        if (noEl && !editingInvoiceId && (!noEl.value || !window._customInvoiceNoEdited)) {
                             noEl.value = settings.next_invoice_number;
+                            window._lastAutoInvoiceNo = settings.next_invoice_number;
                             syncPreview('inputNoInvoice', 'previewNoInvoice');
                         }
                     }

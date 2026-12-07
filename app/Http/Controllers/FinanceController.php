@@ -1020,22 +1020,7 @@ class FinanceController extends Controller
         $totalPrice = \App\Services\StudioHelper::getBookingContractTotal($booking);
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($ownerId, $actor, $booking, $totalPrice) {
-            $alreadyPaid = (float) \App\Models\Payment::where('user_id', $ownerId)
-                ->where('booking_id', $booking->id)
-                ->sum('amount');
-
-            if ($alreadyPaid <= 0 && (float) $booking->paid_amount > 0) {
-                \App\Models\Payment::create([
-                    'user_id' => $ownerId,
-                    'booking_id' => $booking->id,
-                    'amount' => (float) $booking->paid_amount,
-                    'payment_date' => $booking->payment_date ?: now('Asia/Jakarta')->format('Y-m-d'),
-                    'method' => 'Transfer Bank',
-                    'note' => 'DP Sebelumnya',
-                    'recorded_by' => $actor?->name ?: 'Admin',
-                ]);
-                $alreadyPaid = (float) $booking->paid_amount;
-            }
+            $alreadyPaid = \App\Services\StudioHelper::ensureLegacyBookingPaymentSeeded($ownerId, $booking, $actor?->name ?: 'Admin');
 
             $remaining = max(0, $totalPrice - $alreadyPaid);
             if ($remaining > 0 || $alreadyPaid <= 0) {
@@ -1050,7 +1035,7 @@ class FinanceController extends Controller
                 ]);
             }
 
-            \App\Services\StudioHelper::syncPaymentsForBooking($ownerId, $booking->id);
+            \App\Services\StudioHelper::syncPaymentsForBooking($ownerId, $booking->id, true);
         });
 
         $booking = $booking->fresh();

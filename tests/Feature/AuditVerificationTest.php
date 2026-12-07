@@ -971,4 +971,157 @@ class AuditVerificationTest extends TestCase
         $this->assertTrue(\App\Services\StudioHelper::isValidPhone('+6285878067644'));
         $this->assertFalse(\App\Services\StudioHelper::isValidPhone('0812'));
     }
+
+    public function test_bug08_bug09_bug10_invoice_sync_lead_booking_link_and_calendar_defaults(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-08: Legacy booking with paid_amount=3jt & invoice -> pelunasan via Finance updates BOTH booking and public /i/{uuid} to Lunas!
+        $booking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'TES Sari Lunas',
+            'client_wa_number' => '+62 812-3456-7890',
+            'event_date' => '2026-12-22',
+            'package_name' => 'Paket Wedding',
+            'package_price' => 10000000,
+            'package_qty' => 1,
+            'paid_amount' => 3000000,
+            'total_income' => 10000000,
+            'payment_status' => 'DP 1',
+        ]);
+
+        // Create invoice with initial DP 3jt (stale status saved on DB column originally)
+        $invRes = $this->postJson('/api/invoices', [
+            'booking_id' => $booking->id,
+            'invoice_date' => '2026-12-02',
+            'client_name' => 'TES Sari Lunas',
+            'client_wa' => '081234567890',
+            'package_name' => 'Paket Wedding',
+            'package_price' => 10000000,
+            'dp1_amount' => 3000000,
+            'total_dp' => 3000000,
+            'termin_label' => 'Uang Muka / DP 1',
+        ])->assertOk();
+
+        $invId = $invRes->json('id');
+        // BUG-10: invoice_date 2026-12-02 produces INV-202612-001 (NOT 202610)
+        $this->assertStringStartsWith('INV-202612-', $invRes->json('invoice_number'));
+
+        // Public /i/{uuid} shows Terbayar Sebagian Rp 3.000.000 before pelunasan
+        $inv = Invoice::findOrFail($invId);
+        $this->get('/i/' . $inv->id)
+            ->assertOk()
+            ->assertSee('Status: Terbayar Sebagian')
+            ->assertSee('3.000.000');
+
+        // Also test /api/invoices/settings?invoice_date=2027-01-15 follows invoice_date month
+        $settingsNext = $this->getJson('/api/invoices/settings?invoice_date=2027-01-15')->assertOk();
+        $this->assertStringStartsWith('INV-202701-', $settingsNext->json('next_invoice_number'));
+
+        // Pelunasan from Finance updates Payment table, Booking, Invoice, AND public /i/{uuid} immediately
+        $this->postJson("/api/finance/operations/settle-payment/{$booking->id}")
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $booking->refresh();
+        $this->assertEquals('Lunas', $booking->payment_status);
+        $this->assertEquals(10000000, (float) $booking->paid_amount);
+
+        // API getInvoice & public /i/{uuid} both reflect Lunas and Sisa Rp 0 live
+        $this->getJson("/api/invoices/{$invId}")
+            ->assertOk()
+            ->assertJson([
+                'payment_status' => 'Lunas',
+                'total_dp' => 10000000,
+                'remaining_balance' => 0,
+            ]);
+
+        $this->get('/i/' . $inv->id)
+            ->assertOk()
+            ->assertSee('Status: Lunas')
+            ->assertSee('Rp 10.000.000')
+            ->assertSee('Sisa Tagihan:')
+            ->assertDontSee('Terbayar Sebagian');
+
+        // BUG-09: Autocomplete /api/leads/search case-insensitive + phone variants + booking->lead Booked sync across manual, public, & quotation
+        $leadDanu = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Danu Wijaya',
+            'client_wa_number' => '+62 800-0000-0001',
+            'status' => 'New Inquiry',
+        ]);
+
+        // Case-insensitive search matches lowercase 'danu' and phone '0800'
+        $searchRes = $this->getJson('/api/leads/search?q=danu')->assertOk()->json();
+        $this->assertNotEmpty($searchRes);
+        $this->assertEquals($leadDanu->id, $searchRes[0]['id']);
+
+        // Manual booking linking leadDanu sets lead_id, normalizes phone to 62..., and changes lead status to Booked
+        $manualBookingRes = $this->postJson('/api/bookings', [
+            'lead_id' => $leadDanu->id,
+            'client_name' => 'Danu Wijaya',
+            'client_wa_number' => '080000000001',
+            'event_date' => '2026-12-28',
+            'package_name' => 'Wedding Cinema',
+            'package_price' => 8000000,
+        ])->assertOk();
+        $this->assertEquals($leadDanu->id, $manualBookingRes->json('booking.lead_id'));
+        $this->assertEquals('6280000000001', $manualBookingRes->json('booking.client_wa_number'));
+        $leadDanu->refresh();
+        $this->assertEquals('Booked', $leadDanu->status);
+        $this->assertEquals('6280000000001', $leadDanu->client_wa_number);
+
+        // Follow-up preview & execution skip Booked leads even if another booking wasn't checked
+        $previewFu = $this->getJson('/api/followup/preview/1')->assertOk()->json();
+        $recipientIds = collect($previewFu['recipients'] ?? [])->pluck('id')->all();
+        $this->assertNotContains($leadDanu->id, $recipientIds);
+
+        // Public booking creates normalized Lead with status Booked
+        $pubToken = $owner->getPublicBookingToken();
+        $this->get('/book/' . $pubToken)->assertOk();
+        $this->post('/book/' . $pubToken, [
+            'paket' => 'Paket Public',
+            'groom_name' => 'Raka',
+            'bride_name' => 'Sinta',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-29',
+            'email' => 'raka@example.com',
+            'whatsapp' => '081987654321',
+            'lead_source' => 'Instagram',
+        ])->assertOk();
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $owner->id,
+            'client_wa_number' => '6281987654321',
+        ]);
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_wa_number' => '6281987654321',
+            'status' => 'Booked',
+        ]);
+
+        // Quotation convert creates/links normalized Lead with status Booked
+        $qRes = $this->postJson('/api/quotations', [
+            'client' => 'Bima & Tara',
+            'phone' => '+62 813-5555-7777',
+            'event_date' => '2026-12-30',
+            'status' => 'Terkirim',
+            'grandTotal' => 6000000,
+            'items' => [['name' => 'Prewedding', 'price' => 6000000]],
+        ])->assertOk();
+        $this->postJson('/api/quotations/' . $qRes->json('id') . '/convert')->assertOk();
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_wa_number' => '6281355557777',
+            'status' => 'Booked',
+        ]);
+
+        // BUG-10: Booking & Invoice views contain no stale hardcoded 202610 / Oktober 2026 defaults
+        $bookingHtml = $this->get('/booking')->assertOk()->getContent();
+        $this->assertStringNotContainsString('Oktober 2026', $bookingHtml);
+        $invoiceHtml = $this->get('/invoice')->assertOk()->getContent();
+        $this->assertStringNotContainsString('INV-202610-006', $invoiceHtml);
+        $this->assertStringNotContainsString('12 Oktober 2026', $invoiceHtml);
+        $this->assertStringNotContainsString('September 2026', $invoiceHtml);
+    }
 }
