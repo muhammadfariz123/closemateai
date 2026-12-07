@@ -1077,7 +1077,25 @@ class AuditVerificationTest extends TestCase
         $recipientIds = collect($previewFu['recipients'] ?? [])->pluck('id')->all();
         $this->assertNotContains($leadDanu->id, $recipientIds);
 
-        // Public booking creates normalized Lead with status Booked
+        // Public booking without token (when another earlier owner exists) still resolves to Penapict owner and creates Booked lead
+        User::create([
+            'name' => 'Old Seed Owner',
+            'email' => 'oldseed@example.com',
+            'password' => Hash::make('Secret123!'),
+            'role' => 'owner',
+        ]);
+        $this->post('/book', [
+            'paket' => 'Paket Tanpa Token',
+            'groom_name' => 'Bagas',
+            'bride_name' => 'Lia',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-29',
+            'email' => 'bagas@example.com',
+            'whatsapp' => '081900001111',
+            'lead_source' => 'Instagram',
+        ])->assertOk()->assertJson(['success' => true, 'lead_status' => 'Booked']);
+
+        // Public booking with token creates normalized Lead with status Booked
         $pubToken = $owner->getPublicBookingToken();
         $this->get('/book/' . $pubToken)->assertOk();
         $this->post('/book/' . $pubToken, [
@@ -1089,7 +1107,7 @@ class AuditVerificationTest extends TestCase
             'email' => 'raka@example.com',
             'whatsapp' => '081987654321',
             'lead_source' => 'Instagram',
-        ])->assertOk();
+        ])->assertOk()->assertJson(['success' => true, 'lead_status' => 'Booked']);
         $this->assertDatabaseHas('bookings', [
             'user_id' => $owner->id,
             'client_wa_number' => '6281987654321',
@@ -1100,7 +1118,7 @@ class AuditVerificationTest extends TestCase
             'status' => 'Booked',
         ]);
 
-        // Quotation convert creates/links normalized Lead with status Booked
+        // Quotation save creates Proposal Sent lead, then convert upgrades it to Booked
         $qRes = $this->postJson('/api/quotations', [
             'client' => 'Bima & Tara',
             'phone' => '+62 813-5555-7777',
@@ -1109,12 +1127,34 @@ class AuditVerificationTest extends TestCase
             'grandTotal' => 6000000,
             'items' => [['name' => 'Prewedding', 'price' => 6000000]],
         ])->assertOk();
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_wa_number' => '6281355557777',
+            'status' => 'Proposal Sent',
+        ]);
         $this->postJson('/api/quotations/' . $qRes->json('id') . '/convert')->assertOk();
         $this->assertDatabaseHas('chats', [
             'user_id' => $owner->id,
             'client_wa_number' => '6281355557777',
             'status' => 'Booked',
         ]);
+
+        // Unlinked booking heals automatically when Leads CRM fetches /api/chats
+        $orphanBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Orphan Booking Client',
+            'client_wa_number' => '082233445566',
+            'event_date' => '2026-12-31',
+            'package_name' => 'Paket Silver',
+            'package_price' => 5000000,
+        ]);
+        $chatsJson = $this->getJson('/api/chats')->assertOk()->json();
+        $chatWaList = collect($chatsJson)->pluck('client_wa_number')->all();
+        $this->assertContains('6281987654321', $chatWaList);
+        $this->assertContains('6281355557777', $chatWaList);
+        $this->assertContains('6282233445566', $chatWaList);
+        $orphanBooking->refresh();
+        $this->assertNotNull($orphanBooking->lead_id);
 
         // BUG-10: Booking & Invoice views contain no stale hardcoded 202610 / Oktober 2026 defaults
         $bookingHtml = $this->get('/booking')->assertOk()->getContent();

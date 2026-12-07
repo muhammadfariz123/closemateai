@@ -137,6 +137,34 @@ class QuotationController extends Controller
 
         $quotation = Quotation::updateOrCreate(['id' => $qId], $payload);
 
+        // BUG-09: Ensure quotation with phone also tracks/links a Lead in DB (Proposal Sent unless already Booked/Follow Up)
+        $normalizedQuotePhone = StudioHelper::normalizePhone($quotation->phone ?? '');
+        if ($normalizedQuotePhone !== '' && \Illuminate\Support\Facades\Schema::hasTable('chats')) {
+            $existingChat = \App\Models\Chat::where('user_id', $user->id)
+                ->where('client_wa_number', $normalizedQuotePhone)
+                ->first();
+            $items = is_array($quotation->items) ? $quotation->items : [];
+            $firstPkg = !empty($items[0]['name']) ? strip_tags(trim((string) $items[0]['name'])) : null;
+            if (!$existingChat) {
+                \App\Models\Chat::create([
+                    'user_id' => $user->id,
+                    'client_name' => $quotation->client ?: 'Klien Baru',
+                    'client_wa_number' => $normalizedQuotePhone,
+                    'status' => $quotation->booking_id ? 'Booked' : 'Proposal Sent',
+                    'lead_score' => 'Warm',
+                    'package' => $firstPkg,
+                    'event_date' => $quotation->event_date ? $quotation->event_date->format('Y-m-d') : null,
+                    'location' => $quotation->venue ?: null,
+                ]);
+            } elseif (empty($existingChat->status) || $existingChat->status === 'New Inquiry') {
+                $existingChat->status = $quotation->booking_id ? 'Booked' : 'Proposal Sent';
+                if (empty($existingChat->package) && $firstPkg) $existingChat->package = $firstPkg;
+                if (empty($existingChat->event_date) && $quotation->event_date) $existingChat->event_date = $quotation->event_date->format('Y-m-d');
+                if (empty($existingChat->location) && !empty($quotation->venue)) $existingChat->location = $quotation->venue;
+                $existingChat->save();
+            }
+        }
+
         StudioHelper::logActivity(
             $user->id,
             $existing ? 'quotation_updated' : 'quotation_created',
@@ -289,10 +317,12 @@ class QuotationController extends Controller
         if ($quotation->booking_id) {
             $existing = Booking::where('user_id', $user->id)->find($quotation->booking_id);
             if ($existing) {
+                $lead = StudioHelper::syncLeadForBooking($user->id, $existing);
                 return response()->json([
                     'success' => true,
                     'already_converted' => true,
                     'booking' => $existing,
+                    'lead' => $lead,
                 ]);
             }
         }
@@ -337,7 +367,7 @@ class QuotationController extends Controller
             'addons' => $extraAddons,
         ]);
 
-        StudioHelper::syncLeadForBooking($user->id, $booking);
+        $lead = StudioHelper::syncLeadForBooking($user->id, $booking);
 
         $quotation->booking_id = $booking->id;
         if ($quotation->status === 'Draft') {
@@ -361,6 +391,7 @@ class QuotationController extends Controller
             'success' => true,
             'booking' => $booking,
             'quotation' => $quotation,
+            'lead' => $lead,
         ]);
     }
 }

@@ -302,6 +302,34 @@ class StudioHelper
     }
 
     /**
+     * Self-heal any bookings without a linked Lead or whose Lead status is not yet Booked.
+     */
+    public static function syncUnlinkedBookingsToLeads(int $ownerId): void
+    {
+        if (!Schema::hasTable('bookings') || !Schema::hasTable('chats')) {
+            return;
+        }
+
+        $unlinkedQuery = Booking::where('user_id', $ownerId)
+            ->where(function ($q) {
+                $q->whereNull('lead_id');
+                $q->orWhereExists(function ($sub) {
+                    $sub->select(\Illuminate\Support\Facades\DB::raw(1))
+                        ->from('chats')
+                        ->whereColumn('chats.id', 'bookings.lead_id')
+                        ->where(function ($st) {
+                            $st->whereNull('chats.status')
+                               ->orWhereNotIn('chats.status', ['Booked', 'Lost']);
+                        });
+                });
+            });
+
+        foreach ($unlinkedQuery->get() as $booking) {
+            self::syncLeadForBooking($ownerId, $booking, false);
+        }
+    }
+
+    /**
      * Synchronize shared non-payment client/event/pricing details across linked Booking, sibling Invoices, and Lead.
      * Never lowers paid_amount or overwrites Payment records.
      */

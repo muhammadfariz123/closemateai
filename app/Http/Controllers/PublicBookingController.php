@@ -15,17 +15,28 @@ use Illuminate\Support\Str;
 
 class PublicBookingController extends Controller
 {
-    public function showForm($token = null)
+    protected function resolveBookingOwner(?string $token = null): ?User
     {
         $owner = null;
         if ($token) {
             $owner = User::where('public_booking_token', $token)->first();
         }
-        if (!$owner) {
-            $owner = User::where('role', 'owner')->first() ?: User::first();
+        if (!$owner && auth()->check()) {
+            $owner = auth()->user()?->getEffectiveOwner();
         }
-        $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
-        $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
+        if (!$owner) {
+            $owner = User::whereRaw('LOWER(email) = ?', [User::OWNER_EMAIL])->first();
+        }
+        if (!$owner) {
+            $owner = User::where('role', 'owner')->orderByDesc('id')->first() ?: User::first();
+        }
+        return $owner ? $owner->getEffectiveOwner() : null;
+    }
+
+    public function showForm($token = null)
+    {
+        $effectiveOwner = $this->resolveBookingOwner($token);
+        $ownerId = $effectiveOwner ? $effectiveOwner->id : 1;
 
         if (!$effectiveOwner) {
             abort(404, 'Studio tidak ditemukan.');
@@ -97,16 +108,11 @@ class PublicBookingController extends Controller
             return response()->json(['success' => false, 'message' => 'Permintaan ditolak.'], 422);
         }
 
-        $owner = null;
-        if ($token) {
-            $owner = User::where('public_booking_token', $token)->first();
-        }
+        $owner = $this->resolveBookingOwner($token);
         if (!$owner) {
-            $owner = User::where('role', 'owner')->first() ?: User::first();
+            return response()->json(['success' => false, 'message' => 'Studio tidak ditemukan.'], 404);
         }
-        $effectiveOwner = $owner ? $owner->getEffectiveOwner() : null;
-        $ownerId = $effectiveOwner ? $effectiveOwner->id : ($owner ? $owner->id : 1);
-        $owner = $effectiveOwner ?: $owner;
+        $ownerId = $owner->id;
 
         // AMB-06 & UI-09: WhatsApp wajib, Instagram opsional, Sumber klien wajib dipilih
         $validated = $request->validate([
@@ -294,7 +300,7 @@ class PublicBookingController extends Controller
         $booking = Booking::create($bookingPayload);
 
         // BUG-09: Link or create Lead and mark Booked
-        StudioHelper::syncLeadForBooking($ownerId, $booking);
+        $lead = StudioHelper::syncLeadForBooking($ownerId, $booking);
 
         StudioHelper::logActivity(
             $ownerId,
@@ -367,6 +373,8 @@ class PublicBookingController extends Controller
                 ? 'Data Booking & Bukti Transfer Berhasil Tersimpan! Silakan lanjutkan konfirmasi ke WhatsApp Studio.'
                 : 'Data Booking Berhasil Tersimpan! Silakan kirim bukti transfer DP melalui WhatsApp untuk verifikasi admin.',
             'booking_id' => $booking->id,
+            'lead_id' => $lead?->id,
+            'lead_status' => $lead?->status,
             'dp_required' => $dpExpected,
             'dp_proof_url' => $dpProofFullUrl,
             'studio_wa_number' => $ownerCleanPhone !== '' ? $ownerCleanPhone : null,

@@ -24,6 +24,8 @@ class ChatController extends Controller
             return response()->json([]);
         }
 
+        StudioHelper::syncUnlinkedBookingsToLeads($user->id);
+
         $chats = Chat::with(['messages' => function ($query) {
             $query->orderBy('created_at', 'desc')->take(1);
         }])->where('user_id', $user->id)
@@ -42,6 +44,8 @@ class ChatController extends Controller
         if (!$user) {
             return response()->json([]);
         }
+
+        StudioHelper::syncUnlinkedBookingsToLeads($user->id);
 
         $q = trim((string) $request->query('q', ''));
         $query = Chat::where('user_id', $user->id);

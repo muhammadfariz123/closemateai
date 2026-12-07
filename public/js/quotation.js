@@ -353,16 +353,20 @@ function saveQuotation() {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
             'X-CSRF-TOKEN': csrfToken
         },
         body: JSON.stringify(payload)
     }).then(async r => {
-        if (!r.ok) throw await r.text();
-        return r.json();
+        const json = await r.json().catch(() => null);
+        if (!r.ok) {
+            throw new Error((json && (json.error || json.message)) || 'Gagal menyimpan penawaran.');
+        }
+        return json;
     }).then(data => {
         // Log Activity
         if(window.logSysActivity && !editingQuotationId) {
-            window.logSysActivity('Lead', 'Penapict', 'Membuat penawaran baru', 'Penawaran untuk: ' + clientName + ' (' + payload.q_no + ')', 'fa-file-contract', 'purple');
+            window.logSysActivity('Lead', 'Penapict', 'Membuat penawaran baru', 'Penawaran untuk: ' + clientName + ' (' + (data?.q_no || payload.q_no) + ')', 'fa-file-contract', 'purple');
         }
         
         if (window.showToast) {
@@ -376,7 +380,7 @@ function saveQuotation() {
         
         loadQuotations();
     }).catch(err => {
-        alert("Gagal menyimpan penawaran");
+        alert(err?.message || "Gagal menyimpan penawaran");
         console.error(err);
     });
 }
