@@ -245,14 +245,37 @@ class StudioHelper
         if (!$chat && $normalizedPhone !== '') {
             $local08 = str_starts_with($normalizedPhone, '62') ? '0' . substr($normalizedPhone, 2) : $normalizedPhone;
             $plus62 = '+' . $normalizedPhone;
-            $chat = Chat::where('user_id', $ownerId)
+            $candidates = Chat::where('user_id', $ownerId)
                 ->where(function ($q) use ($normalizedPhone, $local08, $plus62, $booking) {
                     $q->where('client_wa_number', $normalizedPhone)
                       ->orWhere('client_wa_number', $local08)
                       ->orWhere('client_wa_number', $plus62)
                       ->orWhere('client_wa_number', $booking->client_wa_number);
                 })
-                ->first();
+                ->orderByRaw("CASE WHEN status = 'Booked' THEN 1 ELSE 0 END ASC")
+                ->orderByDesc('id')
+                ->get();
+
+            $bookingNameNorm = mb_strtolower(trim((string) ($booking->client_name ?? '')));
+            foreach ($candidates as $cand) {
+                $candNameNorm = mb_strtolower(trim((string) ($cand->client_name ?? '')));
+                $isGenericCand = $candNameNorm === '' || $candNameNorm === 'klien baru' || preg_replace('/[^0-9]/', '', $candNameNorm) === $normalizedPhone;
+                $sameClientName = $bookingNameNorm !== '' && $bookingNameNorm !== 'klien baru' && $candNameNorm === $bookingNameNorm;
+
+                // Match if same client name, generic name, or the lead is not yet Booked for a different booking
+                $alreadyBookedElsewhere = ($cand->status === 'Booked')
+                    && Booking::where('user_id', $ownerId)
+                        ->where('id', '!=', $booking->id)
+                        ->where(function ($bQ) use ($cand) {
+                            $bQ->where('lead_id', $cand->id)->orWhere('chat_id', $cand->id);
+                        })
+                        ->exists();
+
+                if ($sameClientName || $isGenericCand || (!$alreadyBookedElsewhere && $cand->status !== 'Booked')) {
+                    $chat = $cand;
+                    break;
+                }
+            }
         }
 
         $hasName = !empty($booking->client_name) && trim((string) $booking->client_name) !== '' && $booking->client_name !== 'Klien Baru';
@@ -326,6 +349,39 @@ class StudioHelper
 
         foreach ($unlinkedQuery->get() as $booking) {
             self::syncLeadForBooking($ownerId, $booking, false);
+        }
+
+        // Split bookings sharing one lead_id when another distinct client name was mistakenly merged (e.g. reused test WA)
+        $sharedLeadIds = Booking::where('user_id', $ownerId)
+            ->whereNotNull('lead_id')
+            ->select('lead_id')
+            ->groupBy('lead_id')
+            ->havingRaw('COUNT(*) > 1')
+            ->pluck('lead_id');
+
+        foreach ($sharedLeadIds as $sharedId) {
+            $sharedChat = Chat::where('user_id', $ownerId)->find($sharedId);
+            if (!$sharedChat) {
+                continue;
+            }
+            $chatNameNorm = mb_strtolower(trim((string) ($sharedChat->client_name ?? '')));
+            $bookingsForLead = Booking::where('user_id', $ownerId)->where('lead_id', $sharedId)->orderBy('id')->get();
+            $hasOwnerMatch = $bookingsForLead->contains(fn ($b) => mb_strtolower(trim((string) $b->client_name)) === $chatNameNorm);
+            if (!$hasOwnerMatch) {
+                continue;
+            }
+            foreach ($bookingsForLead as $idx => $b) {
+                if ($idx === 0) {
+                    continue;
+                }
+                $bNameNorm = mb_strtolower(trim((string) ($b->client_name ?? '')));
+                if ($bNameNorm !== '' && $bNameNorm !== 'klien baru' && $bNameNorm !== $chatNameNorm) {
+                    $b->lead_id = null;
+                    $b->chat_id = null;
+                    $b->saveQuietly();
+                    self::syncLeadForBooking($ownerId, $b, false);
+                }
+            }
         }
     }
 

@@ -1156,6 +1156,23 @@ class AuditVerificationTest extends TestCase
         $orphanBooking->refresh();
         $this->assertNotNull($orphanBooking->lead_id);
 
+        // Converting a Quotation for a DIFFERENT client name that reuses an already-Booked phone still creates its own Booked lead row
+        $qReuseRes = $this->postJson('/api/quotations', [
+            'client' => 'tes reused wa',
+            'phone' => '080000000001',
+            'event_date' => '2026-12-30',
+            'status' => 'Terkirim',
+            'grandTotal' => 10000000,
+            'items' => [['name' => 'Paket Gold', 'price' => 10000000]],
+        ])->assertOk();
+        $this->postJson('/api/quotations/' . $qReuseRes->json('id') . '/convert')->assertOk();
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_name' => 'tes reused wa',
+            'client_wa_number' => '6280000000001',
+            'status' => 'Booked',
+        ]);
+
         // BUG-10: Booking & Invoice views contain no stale hardcoded 202610 / Oktober 2026 defaults
         $bookingHtml = $this->get('/booking')->assertOk()->getContent();
         $this->assertStringNotContainsString('Oktober 2026', $bookingHtml);
