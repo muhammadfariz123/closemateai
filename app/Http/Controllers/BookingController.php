@@ -64,14 +64,17 @@ class BookingController extends Controller
                     $b->save();
                 }
 
-                // BUG-07: Uniform net_profit & linked expenses calculation
-                $profitCalc = StudioHelper::calculateBookingProfit($b);
+                // BUG-07: Uniform BookingProfit calculation shared across Booking, Workspace, Finance, and Package Analytics
+                $profitCalc = \App\Services\BookingProfit::calculate($b);
                 $arr = $b->toArray();
                 $arr['event_date'] = $b->event_date ? Carbon::parse($b->event_date)->format('Y-m-d') : null;
+                $arr['ops_cost'] = $profitCalc['ops_cost'];
                 $arr['recorded_expenses_total'] = $profitCalc['linked_expenses'];
                 $arr['package_hpp'] = $profitCalc['package_hpp'];
+                $arr['total_cost'] = $profitCalc['total_cost'];
                 $arr['total_operational_cost'] = $profitCalc['total_cost'];
                 $arr['net_profit'] = $profitCalc['net_profit'];
+                $arr['margin_pct'] = $profitCalc['margin_pct'];
                 $arr['pelunasan_due_date'] = $b->event_date
                     ? Carbon::parse($b->event_date)->subDays((int) ($this->getUser()->pelunasan_days ?? 7))->format('Y-m-d')
                     : null;
@@ -79,7 +82,7 @@ class BookingController extends Controller
                 // RBAC: Admin CS & Divisi Produksi must not receive cost/profit margins
                 if ($hideFinancialMargins) {
                     foreach ([
-                        'total_operational_cost', 'net_profit', 'total_income',
+                        'ops_cost', 'total_cost', 'total_operational_cost', 'net_profit', 'margin_pct', 'total_income',
                         'recorded_expenses_total', 'package_hpp', 'operational_costs',
                         'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
                         'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
@@ -289,10 +292,10 @@ class BookingController extends Controller
                 $booking->production_status = 'Pre-Event';
             }
 
-            // Recalculate consistent profit & sync payment status if contract total changed
-            $profitCalc = StudioHelper::calculateBookingProfit($booking);
+            // BUG-07: Store ONLY booking's own ops_cost in bookings.total_operational_cost (never bake linked_expenses into DB column)
+            $profitCalc = \App\Services\BookingProfit::calculate($booking);
             $booking->total_income = $profitCalc['gross'];
-            $booking->total_operational_cost = $profitCalc['total_cost'];
+            $booking->total_operational_cost = $profitCalc['ops_cost'];
             $booking->net_profit = $profitCalc['net_profit'];
 
             $booking->save();

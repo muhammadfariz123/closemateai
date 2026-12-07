@@ -2217,9 +2217,10 @@
             
             const recordedExp = parseFloat(b.recorded_expenses_total) || 0;
             const pkgHpp = parseFloat(b.package_hpp) || 0;
-            const totalCostDisplay = parseFloat(b.total_operational_cost) || (totalBiayaAcara + pkgHpp + recordedExp);
+            const opsOnly = (b.ops_cost !== undefined && b.ops_cost !== null) ? parseFloat(b.ops_cost) : totalBiayaAcara;
+            const totalCostDisplay = (b.total_cost !== undefined && b.total_cost !== null) ? parseFloat(b.total_cost) : (opsOnly + pkgHpp + recordedExp);
             const estimasiProfit = (b.net_profit !== undefined && b.net_profit !== null) ? parseFloat(b.net_profit) : (nilaiPaket - totalCostDisplay);
-            const margin = nilaiPaket > 0 ? ((estimasiProfit / nilaiPaket) * 100).toFixed(1) : 0;
+            const margin = (b.margin_pct !== undefined && b.margin_pct !== null) ? Number(b.margin_pct).toFixed(1) : (nilaiPaket > 0 ? ((estimasiProfit / nilaiPaket) * 100).toFixed(1) : 0);
             
             document.getElementById('ws_nilai_paket').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(nilaiPaket)}`;
             document.getElementById('ws_sudah_dibayar').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(paidAmount)}`;
@@ -2230,7 +2231,7 @@
             document.getElementById('ws_estimasi_profit').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(estimasiProfit)}`;
             document.getElementById('ws_margin').innerText = `${margin}%`;
             document.getElementById('ws_breakdown_paket').innerText = `Rp ${new Intl.NumberFormat('id-ID').format(nilaiPaket)}`;
-            document.getElementById('ws_breakdown_operasional').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(Math.max(0, totalBiayaAcara - totalHpp))}`;
+            document.getElementById('ws_breakdown_operasional').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(Math.max(0, opsOnly - totalHpp))}`;
             document.getElementById('ws_breakdown_hpp').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(totalHpp + pkgHpp)}`;
             document.getElementById('ws_breakdown_pengeluaran').innerText = `- Rp ${new Intl.NumberFormat('id-ID').format(recordedExp)}`;
 

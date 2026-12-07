@@ -617,16 +617,36 @@
             }, 3000);
         }
 
+        function autoSaveDays(level) {
+            const daysVal = document.getElementById(`fu_${level}_days`)?.value;
+            if (daysVal === undefined || daysVal === '') return;
+            const payload = {};
+            payload[`fu_${level}_days`] = parseInt(daysVal, 10) || 1;
+            fetch('/api/followup/settings', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                },
+                body: JSON.stringify(payload)
+            }).then(r => r.json()).then(d => {
+                if (d.success) showToast(`Jadwal Follow Up ${level} disimpan ke database`);
+            }).catch(() => {});
+        }
+
         function selectDay(level, day) {
             document.getElementById(`fu_${level}_days`).value = day;
             const pills = document.querySelectorAll(`#days_${level}_selector .day-pill`);
             pills.forEach(p => p.classList.remove('active'));
-            event.target.classList.add('active');
+            if (typeof event !== 'undefined' && event?.target) event.target.classList.add('active');
+            autoSaveDays(level);
         }
 
         function updateDayCustom(level, value) {
             const pills = document.querySelectorAll(`#days_${level}_selector .day-pill`);
             pills.forEach(p => p.classList.remove('active'));
+            autoSaveDays(level);
         }
         
         function toggleFollowUpActive(isActive) {
@@ -677,14 +697,14 @@
             autoSaveTemplate(level);
         }
 
-        function autoSaveTemplate(level) {
+        function autoSaveTemplate(level, silent = false) {
             const textarea = document.getElementById(`fu_${level}_template`);
-            if (!textarea) return;
+            if (!textarea) return Promise.resolve();
             const currentVal = textarea.value;
             
             // Only save if the value has actually changed
             if (templateState[level] === currentVal) {
-                return;
+                return Promise.resolve();
             }
 
             const statusBadge = document.getElementById(`fu_${level}_save_status`);
@@ -697,10 +717,11 @@
             const payload = {};
             payload[`fu_${level}_template`] = currentVal;
 
-            fetch('/api/followup/settings', {
+            return fetch('/api/followup/settings', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    'Accept': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
                 body: JSON.stringify(payload)
@@ -717,7 +738,7 @@
                             statusBadge.style.opacity = '0';
                         }, 3000);
                     }
-                    showToast(`Template Follow Up ${level} berhasil disimpan otomatis!`);
+                    if (!silent) showToast(`Template Follow Up ${level} berhasil disimpan otomatis!`);
                 } else {
                     if (statusBadge) {
                         statusBadge.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> Gagal menyimpan`;
@@ -802,7 +823,8 @@
             };
 
             try {
-                const prevRes = await fetch(`/api/followup/preview/${level}`, {
+                await autoSaveTemplate(level, true);
+                const prevRes = await fetch(`/api/followup/preview/${level}?template=${encodeURIComponent(currentTemplate)}`, {
                     headers: { 'Accept': 'application/json' }
                 });
                 const prevData = await prevRes.json().catch(() => ({}));
@@ -821,13 +843,13 @@
 
                 const esc = window.escapeHtml || (s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])));
                 const samples = Array.isArray(prevData.recipients) ? prevData.recipients.slice(0, 5) : [];
-                const sampleNames = samples.map(r => `${esc(r.name)} (${esc(r.wa_number)})`).join(', ');
+                const sampleNames = samples.map(r => `${esc(r.name)} (${esc(r.phone || r.wa_number || '-')})`).join(', ');
                 const extraNote = count > samples.length ? ` dan ${count - samples.length} lainnya` : '';
                 const firstMsg = prevData.sample_message || currentTemplate;
 
                 const confirmed = await window.confirmModal({
-                    title: `Kirim Follow-Up Tahap ${level} ke ${count} Kontak?`,
-                    message: `Target (${count} kontak): ${sampleNames}${extraNote}.\n\nContoh isi pesan:\n"${firstMsg.substring(0, 260)}${firstMsg.length > 260 ? '...' : ''}"`,
+                    title: `Kirim ke ${count} Kontak? (Follow-Up Tahap ${level})`,
+                    message: `Penerima (${count} kontak): ${sampleNames}${extraNote}.\n\nContoh pesan yang akan dikirim:\n"${firstMsg.substring(0, 260)}${firstMsg.length > 260 ? '...' : ''}"`,
                     confirmText: `Ya, Kirim ke ${count} Kontak`,
                     cancelText: 'Batal'
                 });

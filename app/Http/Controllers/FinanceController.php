@@ -1343,25 +1343,30 @@ class FinanceController extends Controller
         $packageStats = [];
         foreach ($definedPackages as $pkg) {
             $matchedBookings = $bookings->filter(function($b) use ($pkg) {
-                return strcasecmp(trim($b->package_name ?? ''), trim($pkg->name)) === 0;
+                return strcasecmp(trim((string) ($b->package_name ?? '')), trim((string) $pkg->name)) === 0;
             });
             $soldCount = $matchedBookings->count();
             $pkgPrice = (float) $pkg->price;
-            $omset = $soldCount > 0 ? (float) $matchedBookings->sum('package_price') : 0;
-            if ($omset === 0.0 && $soldCount > 0) {
-                $omset = $soldCount * $pkgPrice;
-            }
-            $matchedBookingIds = $matchedBookings->pluck('id')->all();
-            $linkedExpensesForPkg = !empty($matchedBookingIds)
-                ? (float) FinancialExpense::whereIn('user_id', $ownerIds)->whereIn('booking_id', $matchedBookingIds)->sum('amount')
-                : 0.0;
             $hppUnit = (float) $pkg->hpp_total;
-            if ($hppUnit === 0.0 && $soldCount > 0 && $matchedBookings->sum('hpp_amount') > 0) {
-                $hppUnit = (float) ($matchedBookings->sum('hpp_amount') / $soldCount);
+
+            if ($soldCount > 0) {
+                $omset = 0.0;
+                $totalHpp = 0.0;
+                $profit = 0.0;
+                foreach ($matchedBookings as $mb) {
+                    // BUG-07: Single-source BookingProfit calculation (includes ops_cost, package_hpp, linked expenses, discount & addons)
+                    $calc = \App\Services\BookingProfit::calculate($mb);
+                    $omset += $calc['gross'];
+                    $totalHpp += $calc['total_cost'];
+                    $profit += $calc['net_profit'];
+                }
+                $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
+            } else {
+                $omset = 0.0;
+                $totalHpp = 0.0;
+                $profit = 0.0;
+                $margin = $pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0;
             }
-            $totalHpp = ($soldCount * $hppUnit) + $linkedExpensesForPkg;
-            $profit = $omset - $totalHpp;
-            $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : ($pkgPrice > 0 ? round((max(0, $pkgPrice - $hppUnit) / $pkgPrice) * 100, 1) : 0);
 
             $packageStats[] = [
                 'id' => $pkg->id,

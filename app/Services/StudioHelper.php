@@ -69,39 +69,7 @@ class StudioHelper
      */
     public static function calculateBookingProfit(Booking $booking, ?float $overrideGross = null): array
     {
-        $qty = max(1, (int) ($booking->package_qty ?: 1));
-        $gross = $overrideGross !== null ? max(0.0, $overrideGross) : self::getBookingContractTotal($booking);
-
-        $opsBreakdownCost = (float) ($booking->total_operational_cost ?: 0);
-
-        $linkedExpenses = 0.0;
-        if (Schema::hasTable('financial_expenses')) {
-            $linkedExpenses = (float) FinancialExpense::where('user_id', $booking->user_id)
-                ->where('booking_id', $booking->id)
-                ->sum('amount');
-        }
-
-        $packageHpp = 0.0;
-        if ($opsBreakdownCost <= 0 && !empty($booking->package_name) && Schema::hasTable('studio_packages')) {
-            $pkg = StudioPackage::where('user_id', $booking->user_id)
-                ->whereRaw('LOWER(name) = ?', [strtolower(trim($booking->package_name))])
-                ->first();
-            if ($pkg && $pkg->hpp_total > 0) {
-                $packageHpp = (float) $pkg->hpp_total * $qty;
-            }
-        }
-
-        $totalCost = $opsBreakdownCost + $linkedExpenses + $packageHpp;
-        $netProfit = $gross - $totalCost;
-
-        return [
-            'gross' => $gross,
-            'ops_cost' => $opsBreakdownCost,
-            'linked_expenses' => $linkedExpenses,
-            'package_hpp' => $packageHpp,
-            'total_cost' => $totalCost,
-            'net_profit' => $netProfit,
-        ];
+        return BookingProfit::calculate($booking, $overrideGross);
     }
 
     /**

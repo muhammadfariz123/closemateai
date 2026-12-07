@@ -212,6 +212,7 @@ class AuditVerificationTest extends TestCase
             'user_id' => $owner->id,
             'client_name' => 'Real Client',
             'event_date' => '2026-12-15',
+            'package_name' => 'Paket Gold',
             'package_price' => 10000000,
             'package_qty' => 1,
             'paid_amount' => 5000000,
@@ -247,12 +248,45 @@ class AuditVerificationTest extends TestCase
             'amount' => 500000,
         ]);
 
-        // BUG-07 shared profit = 10jt - 2jt - 500rb = 7.5jt
+        // BUG-06: GET /api/finance/expenses returns persisted category
+        $expList = $this->getJson('/api/finance/expenses')->assertOk();
+        $expList->assertJsonFragment(['name' => 'Transport Lokasi', 'category' => 'Transport', 'booking_id' => $bReal->id]);
+
+        // BUG-07 shared profit = 10jt - 2jt - 500rb = 7.5jt across BookingProfit, API booking, edit-save, and Tab 2 Packages
+        $bpCalc = \App\Services\BookingProfit::calculate($bReal);
+        $this->assertEquals(2500000, (float) $bpCalc['total_cost']);
+        $this->assertEquals(7500000, (float) $bpCalc['net_profit']);
+        $this->assertEquals(75.0, (float) $bpCalc['margin_pct']);
+
         $bookingsList = $this->getJson('/api/bookings')->assertOk()->json();
         $realRow = collect($bookingsList)->firstWhere('id', $bReal->id);
         $this->assertNotNull($realRow);
+        $this->assertEquals(2000000, (float) $realRow['ops_cost']);
         $this->assertEquals(500000, (float) $realRow['recorded_expenses_total']);
+        $this->assertEquals(2500000, (float) $realRow['total_cost']);
         $this->assertEquals(7500000, (float) $realRow['net_profit']);
+        $this->assertEquals(75.0, (float) $realRow['margin_pct']);
+
+        // Updating bReal does NOT double-count linked expenses into total_operational_cost
+        $this->postJson('/api/bookings', [
+            'id' => $bReal->id,
+            'client_name' => 'Real Client',
+            'package_name' => 'Paket Gold',
+            'package_price' => 10000000,
+            'package_qty' => 1,
+            'total_operational_cost' => 2000000,
+        ])->assertOk();
+        $bReal->refresh();
+        $this->assertEquals(2000000, (float) $bReal->total_operational_cost);
+        $this->assertEquals(7500000, (float) $bReal->net_profit);
+
+        // Finance Tab 2 (Paket & Penjualan) uses exact same BookingProfit total_cost & profit
+        $pkgAnalytics = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $goldPkg = collect($pkgAnalytics->json('data.packages.list'))->firstWhere('name', 'Paket Gold');
+        $this->assertNotNull($goldPkg);
+        $this->assertEquals(2500000, (float) $goldPkg['total_hpp']);
+        $this->assertEquals(7500000, (float) $goldPkg['profit']);
+        $this->assertEquals(75.0, (float) $goldPkg['margin']);
 
         // AMB-02: Paid HRIS Payroll + BUG-32 payroll export CSV works
         $emp = HrisEmployee::first() ?: HrisEmployee::create([
@@ -798,5 +832,66 @@ class AuditVerificationTest extends TestCase
         $xml = (new \App\Services\SpreadsheetMLReportService($owner->id, '2026-12-01', '2026-12-31'))->generateXml();
         $this->assertStringContainsString('Klien Des31', $xml);
         $this->assertStringNotContainsString('Klien Nov30', $xml);
+    }
+
+    public function test_bug30_followup_preview_saves_template_and_executes_after_confirmation(): void
+    {
+        Http::fake([
+            'https://api.fonnte.com/device' => Http::response(['device_status' => 'connect'], 200),
+            'https://api.fonnte.com/send' => Http::response(['status' => true, 'id' => 'fu-1'], 200),
+        ]);
+
+        $owner = $this->createOwner();
+        $owner->update([
+            'fonnte_token' => 'test-fonnte-fu-token',
+            'wa_status' => 'connected',
+        ]);
+        $this->actingAs($owner);
+
+        $fuChat = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_wa_number' => '628123456001',
+            'client_name' => 'Sari',
+            'package' => 'Paket Exclusive',
+            'event_date' => '2026-12-25',
+            'status' => 'Follow Up',
+        ]);
+        \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_wa_number' => '628123456002',
+            'client_name' => 'BookedLead',
+            'status' => 'Booked',
+        ]);
+
+        $draftTemplate = 'Halo Kak {nama}, promo {paket} tanggal {tanggal} siap dibantu!';
+        $prevRes = $this->getJson('/api/followup/preview/1?template=' . urlencode($draftTemplate))->assertOk();
+        $prevRes->assertJson([
+            'success' => true,
+            'count' => 1,
+            'sample_message' => 'Halo Kak Sari, promo Paket Exclusive tanggal 2026-12-25 siap dibantu!',
+        ]);
+        $prevRes->assertJsonFragment([
+            'name' => 'Sari',
+            'phone' => '628123456001',
+            'wa_number' => '628123456001',
+        ]);
+
+        $procRes = $this->postJson('/api/followup/process/1', [
+            'template' => $draftTemplate,
+        ])->assertOk();
+        $procRes->assertJson([
+            'success' => true,
+            'sent_count' => 1,
+            'total' => 1,
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $owner->id,
+            'fu_1_template' => $draftTemplate,
+        ]);
+        $this->assertDatabaseHas('chats', [
+            'id' => $fuChat->id,
+            'status' => 'Done Follow-up 1',
+        ]);
     }
 }

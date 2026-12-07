@@ -3922,14 +3922,15 @@
             bookings.forEach(b => {
                 const bIncome = cleanNumber(b.total_income) || (cleanNumber(b.package_price) * (cleanNumber(b.package_qty) || 1));
                 const bPaid = cleanNumber(b.paid_amount);
-                let bOpCost = cleanNumber(b.total_operational_cost);
+                let bOpCost = cleanNumber(b.ops_cost !== undefined ? b.ops_cost : b.total_operational_cost);
                 if (bOpCost === 0 && Array.isArray(b.operational_costs) && b.operational_costs.length > 0) {
                     bOpCost = b.operational_costs.reduce((sum, item) => sum + (cleanNumber(item.price) * (cleanNumber(item.qty) || 1)), 0);
                 }
+                const bPkgHpp = cleanNumber(b.package_hpp);
                 
                 totalOmset += bIncome;
                 uangMasuk += bPaid;
-                pengeluaranOperasional += bOpCost;
+                pengeluaranOperasional += (bOpCost + bPkgHpp);
             });
             
             expenses.forEach(e => {
@@ -3998,13 +3999,18 @@
                 let profHtml = '';
                 bookings.forEach(b => {
                     const linkedExpenses = expenses.filter(e => e.acaraId == b.id).reduce((sum, e) => sum + cleanNumber(e.nominal), 0);
-                    let bOpCost = cleanNumber(b.total_operational_cost);
+                    let bOpCost = cleanNumber(b.ops_cost !== undefined ? b.ops_cost : b.total_operational_cost);
                     if (bOpCost === 0 && Array.isArray(b.operational_costs) && b.operational_costs.length > 0) {
                         bOpCost = b.operational_costs.reduce((sum, item) => sum + (cleanNumber(item.price) * (cleanNumber(item.qty) || 1)), 0);
                     }
-                    const bookingCost = bOpCost + linkedExpenses;
+                    const bPkgHpp = cleanNumber(b.package_hpp);
+                    const bookingCost = (b.total_cost !== undefined && b.total_cost !== null)
+                        ? cleanNumber(b.total_cost)
+                        : (bOpCost + bPkgHpp + linkedExpenses);
                     const bookingIncome = cleanNumber(b.total_income) || (cleanNumber(b.package_price) * (cleanNumber(b.package_qty) || 1));
-                    const bookingProfit = bookingIncome - bookingCost;
+                    const bookingProfit = (b.net_profit !== undefined && b.net_profit !== null)
+                        ? cleanNumber(b.net_profit)
+                        : (bookingIncome - bookingCost);
                     
                     let profitColor = 'var(--success)';
                     let displayProfit = 'Rp ' + formatRupiah(bookingProfit);
@@ -4115,7 +4121,17 @@
             document.getElementById('exp_id').value = e.id;
             document.getElementById('exp_acara').value = e.acaraId || '';
             document.getElementById('exp_tanggal').value = e.tanggal || '';
-            document.getElementById('exp_kategori').value = e.kategori || 'Fee Tim';
+            const catSelect = document.getElementById('exp_kategori');
+            const targetCat = e.kategori || 'Operasional';
+            if (catSelect) {
+                const match = Array.from(catSelect.options).find(opt => opt.value.toLowerCase() === targetCat.toLowerCase() || opt.text.toLowerCase() === targetCat.toLowerCase());
+                if (match) {
+                    catSelect.value = match.value;
+                } else {
+                    const opt = new Option(targetCat, targetCat, true, true);
+                    catSelect.add(opt);
+                }
+            }
             document.getElementById('exp_judul').value = e.judul || '';
             document.getElementById('exp_nominal').value = formatRupiah(e.nominal || 0);
             document.getElementById('exp_catatan').value = e.catatan || '';

@@ -178,9 +178,16 @@ class FollowUpController extends Controller
 
         $sampleMessage = $template;
         if ($firstChat = $chats->first()) {
+            $linkedBooking = \App\Models\Booking::where('user_id', $user->id)
+                ->where(function ($q) use ($firstChat) {
+                    $q->where('chat_id', $firstChat->id)
+                      ->orWhere('client_wa_number', $firstChat->client_wa_number);
+                })->latest()->first();
+            $pkgVal = $firstChat->package ?: ($linkedBooking?->package_name ?: '-');
+            $dateVal = $firstChat->event_date ?: ($linkedBooking?->event_date ? \Carbon\Carbon::parse($linkedBooking->event_date)->format('Y-m-d') : '-');
             $sampleMessage = str_replace(
                 ['{nama}', '{paket}', '{tanggal}', '{link}'],
-                [$firstChat->client_name ?: $firstChat->client_wa_number, $firstChat->package ?: '-', $firstChat->event_date ?: '-', $shareLink],
+                [$firstChat->client_name ?: $firstChat->client_wa_number, $pkgVal, $dateVal, $shareLink],
                 $template
             );
         }
@@ -192,6 +199,7 @@ class FollowUpController extends Controller
                 'id' => $c->id,
                 'name' => $c->client_name ?: $c->client_wa_number,
                 'phone' => $c->client_wa_number,
+                'wa_number' => $c->client_wa_number,
                 'status' => $c->status,
             ])->values(),
             'sample_message' => $sampleMessage,
@@ -305,20 +313,36 @@ class FollowUpController extends Controller
                 'color' => 'purple'
             ]);
 
-            foreach($chats as $chat) {
+            foreach ($chats as $idx => $chat) {
+                $linkedBooking = \App\Models\Booking::where('user_id', $user->id)
+                    ->where(function ($q) use ($chat) {
+                        $q->where('chat_id', $chat->id)
+                          ->orWhere('client_wa_number', $chat->client_wa_number);
+                    })->latest()->first();
+                $pkgVal = $chat->package ?: ($linkedBooking?->package_name ?: '-');
+                $dateVal = $chat->event_date ?: ($linkedBooking?->event_date ? \Carbon\Carbon::parse($linkedBooking->event_date)->format('Y-m-d') : '-');
+
                 $message = $template;
                 $message = str_replace('{nama}', $chat->client_name ?: $chat->client_wa_number, $message);
-                $message = str_replace('{paket}', $chat->package ?: '-', $message);
-                $message = str_replace('{tanggal}', $chat->event_date ?: '-', $message);
+                $message = str_replace('{paket}', $pkgVal, $message);
+                $message = str_replace('{tanggal}', $dateVal, $message);
                 $message = str_replace('{link}', $shareLink ?: ($user->vendor_website ?? ''), $message);
 
+                // Pacing gap antar pengiriman massal (hindari burst anti-spam WA)
+                if ($idx > 0 && !app()->runningUnitTests()) {
+                    usleep(500000);
+                }
+
                 try {
-                    \Illuminate\Support\Facades\Http::withHeaders([
+                    $sendRes = \Illuminate\Support\Facades\Http::timeout(10)->withHeaders([
                         'Authorization' => $user->fonnte_token
                     ])->asForm()->post('https://api.fonnte.com/send', [
                         'target' => $chat->client_wa_number,
                         'message' => $message,
                     ]);
+                    if (!$sendRes->successful() || ($sendRes->json('status') === false)) {
+                        continue;
+                    }
                     $sentCount++;
 
                     // Log individual send
@@ -346,6 +370,12 @@ class FollowUpController extends Controller
             ]);
         }
 
-        return response()->json(['success' => true, 'message' => "$sentCount pesan diproses", 'wa_connected' => true]);
+        return response()->json([
+            'success' => true,
+            'sent_count' => $sentCount,
+            'total' => $count,
+            'message' => "$sentCount pesan diproses",
+            'wa_connected' => true,
+        ]);
     }
 }
