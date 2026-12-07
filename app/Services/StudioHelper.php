@@ -224,6 +224,92 @@ class StudioHelper
         return $booking;
     }
 
+    protected static function isGenericClientName(?string $name): bool
+    {
+        $trimmed = trim((string) $name);
+        if ($trimmed === '' || $trimmed === '-' || strtolower($trimmed) === 'klien baru') {
+            return true;
+        }
+        return preg_match('/^[+0-9\s\-]{6,}$/', $trimmed) === 1;
+    }
+
+    protected static function leadNamesMatch(?string $a, ?string $b): bool
+    {
+        if (self::isGenericClientName($a) || self::isGenericClientName($b)) {
+            return true;
+        }
+        $na = strtolower(preg_replace('/\s+/', ' ', trim((string) $a)));
+        $nb = strtolower(preg_replace('/\s+/', ' ', trim((string) $b)));
+        return $na === $nb;
+    }
+
+    /**
+     * Find an existing Lead matching phone + client identity, without merging distinct Booked clients sharing a test phone.
+     */
+    public static function findMatchingLeadForClient(int $ownerId, string $normalizedPhone, ?string $clientName = null): ?Chat
+    {
+        if ($normalizedPhone === '' || !Schema::hasTable('chats')) {
+            return null;
+        }
+
+        $local08 = str_starts_with($normalizedPhone, '62') ? '0' . substr($normalizedPhone, 2) : $normalizedPhone;
+        $plus62 = '+' . $normalizedPhone;
+
+        $candidates = Chat::where('user_id', $ownerId)
+            ->where(function ($q) use ($normalizedPhone, $local08, $plus62) {
+                $q->where('client_wa_number', $normalizedPhone)
+                  ->orWhere('client_wa_number', $local08)
+                  ->orWhere('client_wa_number', $plus62);
+            })
+            ->orderBy('id', 'asc')
+            ->get();
+
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        $targetLower = strtolower(preg_replace('/\s+/', ' ', trim((string) $clientName)));
+
+        // 1. Exact client name match (case-insensitive)
+        if ($targetLower !== '' && !self::isGenericClientName($clientName)) {
+            foreach ($candidates as $cand) {
+                $candLower = strtolower(preg_replace('/\s+/', ' ', trim((string) $cand->client_name)));
+                if ($candLower === $targetLower) {
+                    return $cand;
+                }
+            }
+        }
+
+        // 2. Generic / phone-only incoming WA lead
+        foreach ($candidates as $cand) {
+            if (self::isGenericClientName($cand->client_name)) {
+                return $cand;
+            }
+        }
+
+        // 3. Unbooked lead sharing a meaningful name word (not generic test prefix 'tes'/'test')
+        if ($targetLower !== '' && !self::isGenericClientName($clientName)) {
+            $stopWords = ['tes', 'test', 'kak', 'mas', 'mbak', 'bpk', 'ibu', 'dan'];
+            $targetWords = array_diff(preg_split('/[\s&,\-]+/', $targetLower, -1, PREG_SPLIT_NO_EMPTY), $stopWords);
+            foreach ($candidates as $cand) {
+                if (in_array($cand->status, ['Booked', 'Lost'], true)) {
+                    continue;
+                }
+                if (Schema::hasTable('bookings') && Booking::where('user_id', $ownerId)->where('lead_id', $cand->id)->exists()) {
+                    continue;
+                }
+                $candLower = strtolower(preg_replace('/\s+/', ' ', trim((string) $cand->client_name)));
+                $candWords = array_diff(preg_split('/[\s&,\-]+/', $candLower, -1, PREG_SPLIT_NO_EMPTY), $stopWords);
+                $overlap = array_filter(array_intersect($targetWords, $candWords), fn ($w) => mb_strlen($w) >= 3);
+                if (!empty($overlap)) {
+                    return $cand;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Find or create a Lead (Chat) for a booking and mark its status as Booked.
      */
@@ -243,39 +329,7 @@ class StudioHelper
             $chat = Chat::where('user_id', $ownerId)->find($booking->chat_id);
         }
         if (!$chat && $normalizedPhone !== '') {
-            $local08 = str_starts_with($normalizedPhone, '62') ? '0' . substr($normalizedPhone, 2) : $normalizedPhone;
-            $plus62 = '+' . $normalizedPhone;
-            $candidates = Chat::where('user_id', $ownerId)
-                ->where(function ($q) use ($normalizedPhone, $local08, $plus62, $booking) {
-                    $q->where('client_wa_number', $normalizedPhone)
-                      ->orWhere('client_wa_number', $local08)
-                      ->orWhere('client_wa_number', $plus62)
-                      ->orWhere('client_wa_number', $booking->client_wa_number);
-                })
-                ->orderByRaw("CASE WHEN status = 'Booked' THEN 1 ELSE 0 END ASC")
-                ->orderByDesc('id')
-                ->get();
-
-            $bookingNameNorm = mb_strtolower(trim((string) ($booking->client_name ?? '')));
-            foreach ($candidates as $cand) {
-                $candNameNorm = mb_strtolower(trim((string) ($cand->client_name ?? '')));
-                $isGenericCand = $candNameNorm === '' || $candNameNorm === 'klien baru' || preg_replace('/[^0-9]/', '', $candNameNorm) === $normalizedPhone;
-                $sameClientName = $bookingNameNorm !== '' && $bookingNameNorm !== 'klien baru' && $candNameNorm === $bookingNameNorm;
-
-                // Match if same client name, generic name, or the lead is not yet Booked for a different booking
-                $alreadyBookedElsewhere = ($cand->status === 'Booked')
-                    && Booking::where('user_id', $ownerId)
-                        ->where('id', '!=', $booking->id)
-                        ->where(function ($bQ) use ($cand) {
-                            $bQ->where('lead_id', $cand->id)->orWhere('chat_id', $cand->id);
-                        })
-                        ->exists();
-
-                if ($sameClientName || $isGenericCand || (!$alreadyBookedElsewhere && $cand->status !== 'Booked')) {
-                    $chat = $cand;
-                    break;
-                }
-            }
+            $chat = self::findMatchingLeadForClient($ownerId, $normalizedPhone, $booking->client_name);
         }
 
         $hasName = !empty($booking->client_name) && trim((string) $booking->client_name) !== '' && $booking->client_name !== 'Klien Baru';
@@ -293,7 +347,7 @@ class StudioHelper
             ]);
         } elseif ($chat) {
             $chat->status = 'Booked';
-            if ($syncIdentity && !empty($booking->client_name)) {
+            if (($syncIdentity || self::isGenericClientName($chat->client_name)) && !empty($booking->client_name)) {
                 $chat->client_name = $booking->client_name;
             }
             if (($syncIdentity || empty($chat->client_wa_number)) && $normalizedPhone !== '') {
@@ -325,7 +379,8 @@ class StudioHelper
     }
 
     /**
-     * Self-heal any bookings without a linked Lead or whose Lead status is not yet Booked.
+     * Self-heal any bookings without a linked Lead, whose Lead status is not yet Booked,
+     * or whose lead_id was previously merged onto a different client's Lead sharing a test phone.
      */
     public static function syncUnlinkedBookingsToLeads(int $ownerId): void
     {
@@ -333,54 +388,39 @@ class StudioHelper
             return;
         }
 
-        $unlinkedQuery = Booking::where('user_id', $ownerId)
-            ->where(function ($q) {
-                $q->whereNull('lead_id');
-                $q->orWhereExists(function ($sub) {
-                    $sub->select(\Illuminate\Support\Facades\DB::raw(1))
-                        ->from('chats')
-                        ->whereColumn('chats.id', 'bookings.lead_id')
-                        ->where(function ($st) {
-                            $st->whereNull('chats.status')
-                               ->orWhereNotIn('chats.status', ['Booked', 'Lost']);
-                        });
-                });
-            });
+        $bookings = Booking::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        $chatsById = Chat::where('user_id', $ownerId)->get()->keyBy('id');
+        $claimedLeadIds = [];
 
-        foreach ($unlinkedQuery->get() as $booking) {
-            self::syncLeadForBooking($ownerId, $booking, false);
-        }
+        foreach ($bookings as $booking) {
+            $linkedChat = !empty($booking->lead_id) ? $chatsById->get($booking->lead_id) : null;
 
-        // Split bookings sharing one lead_id when another distinct client name was mistakenly merged (e.g. reused test WA)
-        $sharedLeadIds = Booking::where('user_id', $ownerId)
-            ->whereNotNull('lead_id')
-            ->select('lead_id')
-            ->groupBy('lead_id')
-            ->havingRaw('COUNT(*) > 1')
-            ->pluck('lead_id');
-
-        foreach ($sharedLeadIds as $sharedId) {
-            $sharedChat = Chat::where('user_id', $ownerId)->find($sharedId);
-            if (!$sharedChat) {
+            if (!$linkedChat) {
+                $booking->lead_id = null;
+                $created = self::syncLeadForBooking($ownerId, $booking, false);
+                if ($created) {
+                    $chatsById->put($created->id, $created);
+                    $claimedLeadIds[$created->id] = $booking->client_name;
+                }
                 continue;
             }
-            $chatNameNorm = mb_strtolower(trim((string) ($sharedChat->client_name ?? '')));
-            $bookingsForLead = Booking::where('user_id', $ownerId)->where('lead_id', $sharedId)->orderBy('id')->get();
-            $hasOwnerMatch = $bookingsForLead->contains(fn ($b) => mb_strtolower(trim((string) $b->client_name)) === $chatNameNorm);
-            if (!$hasOwnerMatch) {
+
+            // If another booking with a DIFFERENT client name already owns this lead_id, give this booking its own Lead
+            if (isset($claimedLeadIds[$linkedChat->id]) && !self::leadNamesMatch($claimedLeadIds[$linkedChat->id], $booking->client_name)) {
+                $booking->lead_id = null;
+                $booking->chat_id = null;
+                $created = self::syncLeadForBooking($ownerId, $booking, false);
+                if ($created) {
+                    $chatsById->put($created->id, $created);
+                    $claimedLeadIds[$created->id] = $booking->client_name;
+                }
                 continue;
             }
-            foreach ($bookingsForLead as $idx => $b) {
-                if ($idx === 0) {
-                    continue;
-                }
-                $bNameNorm = mb_strtolower(trim((string) ($b->client_name ?? '')));
-                if ($bNameNorm !== '' && $bNameNorm !== 'klien baru' && $bNameNorm !== $chatNameNorm) {
-                    $b->lead_id = null;
-                    $b->chat_id = null;
-                    $b->saveQuietly();
-                    self::syncLeadForBooking($ownerId, $b, false);
-                }
+
+            $claimedLeadIds[$linkedChat->id] = $linkedChat->client_name;
+
+            if (!in_array($linkedChat->status, ['Booked', 'Lost'], true)) {
+                self::syncLeadForBooking($ownerId, $booking, false);
             }
         }
     }

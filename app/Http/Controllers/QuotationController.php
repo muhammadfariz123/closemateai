@@ -140,22 +140,7 @@ class QuotationController extends Controller
         // BUG-09: Ensure quotation with phone also tracks/links a Lead in DB (Proposal Sent unless already Booked/Follow Up)
         $normalizedQuotePhone = StudioHelper::normalizePhone($quotation->phone ?? '');
         if ($normalizedQuotePhone !== '' && \Illuminate\Support\Facades\Schema::hasTable('chats')) {
-            $quoteNameNorm = mb_strtolower(trim((string) ($quotation->client ?? '')));
-            $candidates = \App\Models\Chat::where('user_id', $user->id)
-                ->where('client_wa_number', $normalizedQuotePhone)
-                ->orderByRaw("CASE WHEN status = 'Booked' THEN 1 ELSE 0 END ASC")
-                ->orderByDesc('id')
-                ->get();
-
-            $existingChat = null;
-            foreach ($candidates as $cand) {
-                $candNameNorm = mb_strtolower(trim((string) ($cand->client_name ?? '')));
-                if ($candNameNorm === $quoteNameNorm || $cand->status !== 'Booked') {
-                    $existingChat = $cand;
-                    break;
-                }
-            }
-
+            $existingChat = StudioHelper::findMatchingLeadForClient($user->id, $normalizedQuotePhone, $quotation->client);
             $items = is_array($quotation->items) ? $quotation->items : [];
             $firstPkg = !empty($items[0]['name']) ? strip_tags(trim((string) $items[0]['name'])) : null;
             if (!$existingChat) {
