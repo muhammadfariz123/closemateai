@@ -1376,6 +1376,8 @@ class FinanceController extends Controller
                 'id' => $pkg->id,
                 'name' => $pkg->name,
                 'category' => $pkg->category ?: 'Studio',
+                'status' => $pkg->status ?: 'aktif',
+                'description' => $pkg->description ?: '',
                 'price' => $pkgPrice,
                 'sold' => $soldCount,
                 'omset' => $omset,

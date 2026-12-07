@@ -1589,14 +1589,29 @@
                     </div>
                 </div>
 
+                <!-- Biaya Operasional & Pengeluaran Acara Terhubung (dari Database Booking & Pengeluaran) -->
+                <div id="pkg_linked_costs_box" style="display: none; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px;">
+                    <div style="font-size: 12px; font-weight: 700; color: #9a3412; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                        <span><i class="fa-solid fa-link" style="margin-right: 4px;"></i> Biaya &amp; Pengeluaran Acara Terhubung (Database)</span>
+                        <span id="pkg_linked_sold_badge" style="font-size: 11px; font-weight: 600; color: #c2410c;">0x terjual</span>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #7c2d12;">
+                        <div id="pkg_linked_ops_row">Biaya Ops Booking: <strong id="pkg_linked_ops_val">Rp 0</strong></div>
+                        <div id="pkg_linked_exp_row">Pengeluaran Acara: <strong id="pkg_linked_exp_val">Rp 0</strong></div>
+                    </div>
+                    <div style="font-size: 11px; color: #9a3412; margin-top: 6px; opacity: 0.9;">
+                        Otomatis dihitung dari data Booking &amp; Pengeluaran Keuangan agar selaras dengan Tab Paket &amp; Penjualan (tidak menimpa template HPP dasar di atas).
+                    </div>
+                </div>
+
                 <!-- Live Summary Kalkulasi -->
                 <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 14px; margin-bottom: 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; text-align: center;">
                     <div>
-                        <div style="font-size: 11px; color: #166534; font-weight: 600;">TOTAL MODAL (HPP)</div>
+                        <div id="preview_pkg_hpp_label" style="font-size: 11px; color: #166534; font-weight: 600;">TOTAL MODAL (HPP)</div>
                         <div style="font-size: 15px; font-weight: 800; color: #d97706;" id="preview_pkg_hpp">Rp 0</div>
                     </div>
                     <div>
-                        <div style="font-size: 11px; color: #166534; font-weight: 600;">ESTIMASI LABA BERSIH</div>
+                        <div id="preview_pkg_profit_label" style="font-size: 11px; color: #166534; font-weight: 600;">ESTIMASI LABA BERSIH</div>
                         <div style="font-size: 15px; font-weight: 800; color: #15803d;" id="preview_pkg_profit">Rp 0</div>
                     </div>
                     <div>
@@ -3659,6 +3674,8 @@
         // ==========================================
         // CRUD MASTER PAKET FOTO & RINCIAN HPP
         // ==========================================
+        window._currentPkgRealContext = { sold: 0, omset: 0, opsCost: 0, linkedExpenses: 0, origPrice: 0 };
+
         function calcPackageHppPreview() {
             const price = parseFloat(document.getElementById('pkg_price').value) || 0;
             const cCetak = parseFloat(document.getElementById('pkg_cost_cetak').value) || 0;
@@ -3667,17 +3684,40 @@
             const cKru = parseFloat(document.getElementById('pkg_cost_kru').value) || 0;
             const cLainnya = parseFloat(document.getElementById('pkg_cost_lainnya').value) || 0;
 
-            const hppTotal = cCetak + cBingkai + cAlbum + cKru + cLainnya;
-            const profit = Math.max(0, price - hppTotal);
-            const margin = price > 0 ? Math.round((profit / price) * 100) : 0;
+            const unitHpp = cCetak + cBingkai + cAlbum + cKru + cLainnya;
+            const ctx = window._currentPkgRealContext || { sold: 0, omset: 0, opsCost: 0, linkedExpenses: 0, origPrice: 0 };
+            const hasDbCosts = ctx.sold > 0 && (ctx.opsCost > 0 || ctx.linkedExpenses > 0);
+
+            const revenue = (ctx.sold > 0 && ctx.omset > 0 && Math.abs(price - (ctx.origPrice || 0)) < 1)
+                ? ctx.omset
+                : (ctx.sold > 0 ? price * ctx.sold : price);
+
+            const effectiveOps = ctx.sold > 0
+                ? (ctx.opsCost > 0 ? ctx.opsCost : unitHpp * ctx.sold)
+                : unitHpp;
+
+            const totalModal = effectiveOps + (ctx.sold > 0 ? ctx.linkedExpenses : 0);
+            const profit = Math.max(0, revenue - totalModal);
+            const margin = revenue > 0 ? Math.round((profit / revenue) * 100) : 0;
 
             const nf = new Intl.NumberFormat('id-ID');
-            document.getElementById('preview_pkg_hpp').innerText = 'Rp ' + nf.format(hppTotal);
+            const hppLabel = document.getElementById('preview_pkg_hpp_label');
+            const profitLabel = document.getElementById('preview_pkg_profit_label');
+            if (hppLabel) {
+                hppLabel.innerText = hasDbCosts ? 'TOTAL MODAL & BIAYA' : 'TOTAL MODAL (HPP)';
+            }
+            if (profitLabel) {
+                profitLabel.innerText = hasDbCosts ? 'PROFIT BERSIH TERCATAT' : 'ESTIMASI LABA BERSIH';
+            }
+
+            document.getElementById('preview_pkg_hpp').innerText = 'Rp ' + nf.format(totalModal);
             document.getElementById('preview_pkg_profit').innerText = 'Rp ' + nf.format(profit);
             document.getElementById('preview_pkg_margin').innerText = margin + '%';
         }
 
         function openPackageModal() {
+            window._currentPkgRealContext = { sold: 0, omset: 0, opsCost: 0, linkedExpenses: 0, origPrice: 0 };
+            document.getElementById('pkg_linked_costs_box').style.display = 'none';
             document.getElementById('packageModalTitle').innerHTML = '<i class="fa-solid fa-camera-retro" style="color: #6366f1; margin-right: 6px;"></i> Tambah Paket Foto &amp; Rincian HPP';
             document.getElementById('pkg_id').value = '';
             document.getElementById('pkg_name').value = '';
@@ -3703,10 +3743,46 @@
             if (typeof pkgEncoded === 'string') {
                 try { pkg = JSON.parse(decodeURIComponent(pkgEncoded)); } catch(e) { try { pkg = JSON.parse(pkgEncoded); } catch(err){} }
             }
+            const sold = Number(pkg.sold) || 0;
+            const omset = Number(pkg.omset) || 0;
+            const opsCost = Number(pkg.ops_cost) || 0;
+            const linkedExpenses = Number(pkg.linked_expenses) || 0;
+            const origPrice = Number(pkg.price) || 0;
+            window._currentPkgRealContext = { sold, omset, opsCost, linkedExpenses, origPrice };
+
+            const linkedBox = document.getElementById('pkg_linked_costs_box');
+            if (linkedBox) {
+                if (opsCost > 0 || linkedExpenses > 0) {
+                    const nf = new Intl.NumberFormat('id-ID');
+                    document.getElementById('pkg_linked_sold_badge').innerText = `${sold}x terjual (Omset Rp ${nf.format(omset)})`;
+                    const opsRow = document.getElementById('pkg_linked_ops_row');
+                    const expRow = document.getElementById('pkg_linked_exp_row');
+                    if (opsRow) {
+                        opsRow.style.display = opsCost > 0 ? 'block' : 'none';
+                        document.getElementById('pkg_linked_ops_val').innerText = 'Rp ' + nf.format(opsCost);
+                    }
+                    if (expRow) {
+                        expRow.style.display = linkedExpenses > 0 ? 'block' : 'none';
+                        document.getElementById('pkg_linked_exp_val').innerText = 'Rp ' + nf.format(linkedExpenses);
+                    }
+                    linkedBox.style.display = 'block';
+                } else {
+                    linkedBox.style.display = 'none';
+                }
+            }
+
             document.getElementById('packageModalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square" style="color: #6366f1; margin-right: 6px;"></i> Edit Paket Foto &amp; Rincian HPP';
             document.getElementById('pkg_id').value = pkg.id || '';
             document.getElementById('pkg_name').value = pkg.name || '';
-            document.getElementById('pkg_category').value = pkg.category || 'Wedding';
+            const catSelect = document.getElementById('pkg_category');
+            const targetCat = pkg.category || 'Studio';
+            if (!Array.from(catSelect.options).some(opt => opt.value === targetCat)) {
+                const opt = document.createElement('option');
+                opt.value = targetCat;
+                opt.textContent = targetCat;
+                catSelect.appendChild(opt);
+            }
+            catSelect.value = targetCat;
             document.getElementById('pkg_price').value = pkg.price || '';
             document.getElementById('pkg_status').value = pkg.status || 'aktif';
             document.getElementById('pkg_cost_cetak').value = pkg.cost_cetak || 0;
