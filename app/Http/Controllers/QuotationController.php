@@ -108,11 +108,19 @@ class QuotationController extends Controller
             $qNo = $this->generateQuotationNumber($user->id);
         }
 
+        $rawPhone = trim((string) ($data['phone'] ?? ''));
+        if ($rawPhone !== '' && $rawPhone !== '-' && !StudioHelper::isValidPhone($rawPhone)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).',
+            ], 422);
+        }
+
         $payload = [
             'user_id' => $user->id,
             'q_no' => $qNo,
             'client' => strip_tags(trim((string) ($data['client'] ?? 'Klien Baru'))),
-            'phone' => StudioHelper::normalizePhone($data['phone'] ?? ''),
+            'phone' => StudioHelper::normalizePhone($rawPhone),
             'venue' => strip_tags(trim((string) ($data['venue'] ?? ''))),
             'event_date' => $data['event_date'] ?? null,
             'valid_until' => $data['valid_until'] ?? null,

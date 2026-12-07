@@ -193,7 +193,32 @@ class ChatController extends Controller
             if ($request->has($field)) {
                 $val = $request->input($field);
                 if ($field === 'client_wa_number') {
-                    $val = StudioHelper::normalizePhone((string) $val);
+                    $rawWa = trim((string) $val);
+                    if ($rawWa !== '' && $rawWa !== '-') {
+                        if (!StudioHelper::isValidPhone($rawWa)) {
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).',
+                            ], 422);
+                        }
+                        $val = StudioHelper::normalizePhone($rawWa);
+                    } else {
+                        $val = '';
+                    }
+                } elseif ($field === 'event_date') {
+                    $rawDate = trim((string) $val);
+                    if ($rawDate === '') {
+                        $val = null;
+                    } else {
+                        try {
+                            $val = \Carbon\Carbon::parse($rawDate)->format('Y-m-d');
+                        } catch (\Throwable $e) {
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Format tanggal acara tidak valid.',
+                            ], 422);
+                        }
+                    }
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }
@@ -254,6 +279,14 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
+        $rawWa = trim((string) $request->input('client_wa_number', ''));
+        if (!StudioHelper::isValidPhone($rawWa)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Nomor WhatsApp wajib diisi dan valid (gunakan format 08... atau +62..., minimal 9 digit).',
+            ], 422);
+        }
+
         $chat = new Chat();
         $chat->user_id = $user->id;
 
@@ -263,17 +296,29 @@ class ChatController extends Controller
                 $val = $request->input($field);
                 if ($field === 'client_wa_number') {
                     $val = StudioHelper::normalizePhone((string) $val);
+                } elseif ($field === 'event_date') {
+                    $rawDate = trim((string) $val);
+                    if ($rawDate === '') {
+                        $val = null;
+                    } else {
+                        try {
+                            $val = \Carbon\Carbon::parse($rawDate)->format('Y-m-d');
+                        } catch (\Throwable $e) {
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Format tanggal acara tidak valid.',
+                            ], 422);
+                        }
+                    }
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }
                 $chat->{$field} = $val;
             }
         }
-        if (!$chat->client_wa_number) {
-            $chat->client_wa_number = '';
-        }
+        $chat->client_wa_number = StudioHelper::normalizePhone($rawWa);
         if (!$chat->status || in_array($chat->status, ['Hot Lead', 'Warm Lead'], true)) {
-            $chat->status = 'New';
+            $chat->status = 'New Inquiry';
         }
 
         $chat->save();

@@ -580,7 +580,7 @@
                         <span>Kontak WhatsApp Aktif</span>
                         <span class="req-badge">* Wajib</span>
                     </label>
-                    <input type="tel" class="form-control" id="inputWhatsApp" placeholder="Contoh: 081234567890" required>
+                    <input type="tel" inputmode="tel" autocomplete="tel" class="form-control" id="inputWhatsApp" placeholder="Contoh: 081234567890 atau +6281234567890" oninput="if(window.sanitizeWaInput) this.value = window.sanitizeWaInput(this.value);" required>
                 </div>
 
                 <div class="grid-2">

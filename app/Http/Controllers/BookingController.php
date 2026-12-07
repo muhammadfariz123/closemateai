@@ -250,7 +250,14 @@ class BookingController extends Controller
                 }
 
                 if ($field === 'client_wa_number' && is_string($val)) {
-                    $normalized = StudioHelper::normalizePhone($val);
+                    $rawWa = trim($val);
+                    if ($rawWa !== '' && $rawWa !== '-' && !StudioHelper::isValidPhone($rawWa)) {
+                        return response()->json([
+                            'success' => false,
+                            'error' => 'Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).',
+                        ], 422);
+                    }
+                    $normalized = StudioHelper::normalizePhone($rawWa);
                     $val = $normalized !== '' ? $normalized : '-';
                 }
 

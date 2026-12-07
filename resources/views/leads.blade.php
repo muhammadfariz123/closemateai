@@ -373,12 +373,13 @@
                 </div>
                 <div class="form-group">
                     <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Nomor WhatsApp</label>
-                    <input type="text" id="editLeadWa" class="form-control" style="width: 100%;" placeholder="Contoh: +62 812-0000-0000">
+                    <input type="tel" inputmode="tel" autocomplete="tel" id="editLeadWa" class="form-control" style="width: 100%;" placeholder="081234567890 atau +6281234567890" oninput="handleLeadWaInput(this)">
+                    <div id="editLeadWaHint" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Terima format 08... atau +62...</div>
                 </div>
                 
                 <div class="form-group">
                     <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Tanggal Acara</label>
-                    <input type="text" id="editLeadEventDate" class="form-control" style="width: 100%;" placeholder="Contoh: 12 Dec 2026">
+                    <input type="date" id="editLeadEventDate" class="form-control" style="width: 100%; cursor: pointer;">
                 </div>
                 <div class="form-group">
                     <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Venue</label>
@@ -715,6 +716,49 @@
             showToast('Mengekspor data ke CSV...', 'fa-download');
         }
         
+        function formatLeadDateForInput(rawDate) {
+            if (!rawDate) return '';
+            const s = String(rawDate).trim();
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.substring(0, 10);
+            const dmy = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+            if (dmy) {
+                return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+            }
+            const parsed = new Date(s);
+            if (!isNaN(parsed.getTime()) && window.formatLocalDateYmd) {
+                return window.formatLocalDateYmd(parsed);
+            }
+            return '';
+        }
+
+        function updateLeadWaHint(raw) {
+            const hint = document.getElementById('editLeadWaHint');
+            if (!hint) return;
+            const trimmed = String(raw || '').trim();
+            if (!trimmed) {
+                hint.style.color = 'var(--text-muted)';
+                hint.textContent = 'Terima format 08... atau +62...';
+                return;
+            }
+            if (window.isValidWaNumber && window.isValidWaNumber(trimmed)) {
+                const norm = window.normalizeWaNumber(trimmed);
+                hint.style.color = '#059669';
+                hint.textContent = `Format tersimpan: +${norm}`;
+            } else {
+                hint.style.color = '#dc2626';
+                hint.textContent = 'Gunakan nomor valid (08... atau +62..., min. 9 digit)';
+            }
+        }
+
+        function handleLeadWaInput(el) {
+            if (!el) return;
+            if (window.sanitizeWaInput) {
+                const cleaned = window.sanitizeWaInput(el.value);
+                if (el.value !== cleaned) el.value = cleaned;
+            }
+            updateLeadWaHint(el.value);
+        }
+
         function openAddModal() {
             editingLeadId = null;
             document.getElementById('modalLeadTitle').innerText = 'Tambah Lead';
@@ -723,6 +767,7 @@
             document.getElementById('editLeadWa').value = '';
             document.getElementById('editLeadWa').readOnly = false;
             document.getElementById('editLeadWa').style.background = 'white';
+            updateLeadWaHint('');
             
             document.getElementById('editLeadEventDate').value = '';
             document.getElementById('editLeadVenue').value = '';
@@ -744,8 +789,9 @@
             document.getElementById('editLeadWa').value = lead.client_wa_number || '';
             document.getElementById('editLeadWa').readOnly = true;
             document.getElementById('editLeadWa').style.background = '#f8f9fa';
+            updateLeadWaHint(lead.client_wa_number || '');
             
-            document.getElementById('editLeadEventDate').value = lead.event_date || '';
+            document.getElementById('editLeadEventDate').value = formatLeadDateForInput(lead.event_date);
             document.getElementById('editLeadVenue').value = lead.location || '';
             document.getElementById('editLeadPackage').value = lead.package || '';
             document.getElementById('editLeadScore').value = lead.lead_score || 'Warm';
@@ -762,11 +808,20 @@
         }
         
         async function saveEditLead() {
+            const rawWa = document.getElementById('editLeadWa').value.trim();
+            if (!editingLeadId || rawWa !== '') {
+                if (!window.isValidWaNumber(rawWa)) {
+                    showToast('Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).', 'fa-xmark');
+                    document.getElementById('editLeadWa').focus();
+                    return;
+                }
+            }
+
             try {
                 const payload = {
                     client_name: document.getElementById('editLeadName').value,
-                    client_wa_number: document.getElementById('editLeadWa').value,
-                    event_date: document.getElementById('editLeadEventDate').value,
+                    client_wa_number: window.normalizeWaNumber(rawWa),
+                    event_date: document.getElementById('editLeadEventDate').value || '',
                     location: document.getElementById('editLeadVenue').value,
                     package: document.getElementById('editLeadPackage').value,
                     lead_score: document.getElementById('editLeadScore').value,
@@ -780,18 +835,20 @@
                 
                 let res = await fetch(url, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
                     body: JSON.stringify(payload)
                 });
-                
-                if(res.ok) {
-                    showToast(editingLeadId ? 'Data lead disimpan' : 'Lead berhasil ditambahkan');
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json.success !== false) {
+                    showToast(editingLeadId ? 'Data lead disimpan ke database' : 'Lead berhasil disimpan ke database');
                     closeEditModal();
                     fetchLeads();
                 } else {
-                    let errText = await res.text();
-                    console.error("Server error:", res.status, errText);
-                    showToast('Gagal menyimpan: Error ' + res.status, 'fa-xmark');
+                    showToast(json.message || 'Gagal menyimpan lead', 'fa-xmark');
                 }
             } catch(e) {
                 console.error("Network or JS error:", e);

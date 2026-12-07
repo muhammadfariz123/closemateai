@@ -497,7 +497,7 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label">Nomor WhatsApp</label>
-                        <input type="text" class="form-control" id="q_phone" placeholder="08xxxxxxxxx">
+                        <input type="tel" inputmode="tel" autocomplete="tel" class="form-control" id="q_phone" placeholder="081234567890 atau +6281234567890" oninput="if(window.sanitizeWaInput) this.value = window.sanitizeWaInput(this.value);">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Tanggal Acara</label>

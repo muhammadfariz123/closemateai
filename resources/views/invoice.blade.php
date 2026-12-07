@@ -1092,7 +1092,7 @@
                         
                         <div class="form-group">
                             <label class="form-label" id="labelNoWaKlien">No WhatsApp Klien</label>
-                            <input type="text" class="form-control" value="" placeholder="Contoh: 6281234567890" id="inputNoWaKlien" oninput="syncPreviewClientWa(); updateWaDraft();">
+                            <input type="tel" inputmode="tel" autocomplete="tel" class="form-control" value="" placeholder="081234567890 atau +6281234567890" id="inputNoWaKlien" oninput="if(window.sanitizeWaInput) this.value = window.sanitizeWaInput(this.value); syncPreviewClientWa(); updateWaDraft();">
                             <div id="helperWaKlien" style="font-size: 11px; color: #a1a5b7; margin-top: 4px;">-</div>
                         </div>
                         

@@ -894,4 +894,62 @@ class AuditVerificationTest extends TestCase
             'status' => 'Done Follow-up 1',
         ]);
     }
+
+    public function test_leads_date_picker_and_consistent_wa_phone_normalization_and_validation(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // Leads page renders date picker (<input type="date">) and tel input for WA
+        $leadsPage = $this->get('/leads')->assertOk();
+        $leadsPage->assertSee('type="date" id="editLeadEventDate"', false);
+        $leadsPage->assertSee('type="tel" inputmode="tel"', false);
+        $leadsPage->assertDontSee('Contoh: 12 Dec 2026');
+
+        // Invalid WA numbers are rejected consistently (422)
+        $this->postJson('/api/chats', [
+            'client_name' => 'Invalid WA',
+            'client_wa_number' => 'abc123',
+        ])->assertStatus(422);
+
+        $this->postJson('/api/chats', [
+            'client_name' => 'Too Short',
+            'client_wa_number' => '0812',
+        ])->assertStatus(422);
+
+        // Accepts 08... format and normalizes to 62... + stores event_date in Y-m-d in DB
+        $this->postJson('/api/chats', [
+            'client_name' => 'TES Sari 08',
+            'client_wa_number' => '085878067644',
+            'event_date' => '2026-12-25',
+            'status' => 'Follow Up',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_name' => 'TES Sari 08',
+            'client_wa_number' => '6285878067644',
+            'event_date' => '2026-12-25',
+        ]);
+
+        // Accepts +62... and +62 08... formats and normalizes identically to 62...
+        $this->postJson('/api/chats', [
+            'client_name' => 'TES Sari +62',
+            'client_wa_number' => '+62 858-7806-7645',
+            'event_date' => '2026-12-26',
+            'status' => 'New Inquiry',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('chats', [
+            'user_id' => $owner->id,
+            'client_name' => 'TES Sari +62',
+            'client_wa_number' => '6285878067645',
+            'event_date' => '2026-12-26',
+        ]);
+
+        $this->assertEquals('6285878067644', \App\Services\StudioHelper::normalizePhone('+62 0858-7806-7644'));
+        $this->assertTrue(\App\Services\StudioHelper::isValidPhone('085878067644'));
+        $this->assertTrue(\App\Services\StudioHelper::isValidPhone('+6285878067644'));
+        $this->assertFalse(\App\Services\StudioHelper::isValidPhone('0812'));
+    }
 }

@@ -344,6 +344,14 @@ class InvoiceController extends Controller
                 $termsInput = json_decode($termsInput, true) ?: [$termsInput];
             }
 
+            $rawClientWa = trim((string) $request->input('client_wa', ''));
+            if ($rawClientWa !== '' && $rawClientWa !== '-' && !StudioHelper::isValidPhone($rawClientWa)) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).',
+                ], 422);
+            }
+
             $data = [
                 'id' => $id,
                 'user_id' => $user->id,
@@ -353,7 +361,7 @@ class InvoiceController extends Controller
                 'vendor_name' => strip_tags((string) $request->input('vendor_name', $user->business_name ?? $user->name)),
                 'vendor_address' => strip_tags((string) $request->input('vendor_address', $user->vendor_address ?? '')),
                 'client_name' => strip_tags((string) $request->input('client_name', '')),
-                'client_wa' => StudioHelper::normalizePhone($request->input('client_wa', '')),
+                'client_wa' => StudioHelper::normalizePhone($rawClientWa),
                 'client_address' => strip_tags((string) $request->input('client_address', '')),
                 'event_date' => $this->parseDate($request->input('event_date')),
                 'termin_label' => strip_tags((string) $request->input('termin_label', 'Uang Muka / DP 1')),

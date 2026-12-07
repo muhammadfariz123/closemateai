@@ -520,6 +520,39 @@
             .replace(/'/g, '&#39;');
     };
 
+    // Format WhatsApp input strictly for phone numbers (digits + optional leading '+')
+    window.sanitizeWaInput = function(raw) {
+        const s = String(raw ?? '').trim();
+        if (!s) return '';
+        const hasPlus = s.startsWith('+');
+        const digits = s.replace(/[^0-9]/g, '');
+        return hasPlus ? ('+' + digits) : digits;
+    };
+
+    // Normalize 08..., +62..., +6208..., 62..., 8... consistently into 62...
+    window.normalizeWaNumber = function(raw) {
+        let s = String(raw ?? '').trim();
+        if (!s || s === '-') return '';
+        s = s.replace(/@.*$/, '');
+        let digits = s.replace(/[^0-9]/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('0')) {
+            return '62' + digits.slice(1);
+        }
+        if (digits.startsWith('620')) {
+            return '62' + digits.slice(2).replace(/^0+/, '');
+        }
+        if (digits.startsWith('8')) {
+            return '62' + digits;
+        }
+        return digits;
+    };
+
+    window.isValidWaNumber = function(raw) {
+        const norm = window.normalizeWaNumber(raw);
+        return /^62[0-9]{7,13}$/.test(norm);
+    };
+
     // BUG-29: Format Date in local timezone (YYYY-MM-DD), never UTC toISOString()
     window.formatLocalDateYmd = function(d) {
         if (!d) d = new Date();

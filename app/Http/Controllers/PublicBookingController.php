@@ -155,12 +155,12 @@ class PublicBookingController extends Controller
         $instagram = strip_tags(trim((string) ($validated['instagram'] ?? '')));
         $leadSource = strip_tags(trim($validated['lead_source']));
 
-        // BUG-09: Normalize phone number cleanly
+        // BUG-09: Normalize phone number cleanly (08..., +62..., 62...)
         $normalizedPhone = StudioHelper::normalizePhone($validated['whatsapp']);
-        if (strlen($normalizedPhone) < 8) {
+        if (!StudioHelper::isValidPhone($validated['whatsapp'])) {
             return response()->json([
                 'success' => false,
-                'message' => 'Nomor WhatsApp tidak valid.',
+                'message' => 'Nomor WhatsApp tidak valid. Gunakan format 08... atau +62... (minimal 9 digit).',
             ], 422);
         }
 

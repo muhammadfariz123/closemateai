@@ -21,7 +21,7 @@
                     </div>
                     <div>
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">No. WhatsApp</label>
-                        <input type="text" id="b_client_wa" class="form-control" placeholder="628123456789">
+                        <input type="tel" inputmode="tel" autocomplete="tel" id="b_client_wa" class="form-control" placeholder="081234567890 atau +6281234567890" oninput="if(window.sanitizeWaInput) this.value = window.sanitizeWaInput(this.value);">
                     </div>
                 </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
