@@ -284,9 +284,9 @@ class AuditVerificationTest extends TestCase
         $pkgAnalytics = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
         $goldPkg = collect($pkgAnalytics->json('data.packages.list'))->firstWhere('name', 'Paket Gold');
         $this->assertNotNull($goldPkg);
-        $this->assertEquals(2500000, (float) $goldPkg['total_hpp']);
         $this->assertEquals(2000000, (float) $goldPkg['ops_cost']);
         $this->assertEquals(500000, (float) $goldPkg['linked_expenses']);
+        $this->assertEquals(2500000, (float) $goldPkg['total_hpp']);
         $this->assertEquals(7500000, (float) $goldPkg['profit']);
         $this->assertEquals(75.0, (float) $goldPkg['margin']);
 

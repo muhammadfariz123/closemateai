@@ -1349,8 +1349,8 @@ class FinanceController extends Controller
             $pkgPrice = (float) $pkg->price;
             $hppUnit = (float) $pkg->hpp_total;
 
-            $linkedExpForPkg = 0.0;
-            $opsCostForPkg = 0.0;
+            $sumOpsCost = 0.0;
+            $sumLinkedExpenses = 0.0;
             if ($soldCount > 0) {
                 $omset = 0.0;
                 $totalHpp = 0.0;
@@ -1359,10 +1359,10 @@ class FinanceController extends Controller
                     // BUG-07: Single-source BookingProfit calculation (includes ops_cost, package_hpp, linked expenses, discount & addons)
                     $calc = \App\Services\BookingProfit::calculate($mb);
                     $omset += $calc['gross'];
+                    $sumOpsCost += $calc['ops_cost'];
+                    $sumLinkedExpenses += $calc['linked_expenses'];
                     $totalHpp += $calc['total_cost'];
                     $profit += $calc['net_profit'];
-                    $linkedExpForPkg += $calc['linked_expenses'];
-                    $opsCostForPkg += $calc['ops_cost'];
                 }
                 $margin = $omset > 0 ? round(($profit / $omset) * 100, 1) : 0;
             } else {
@@ -1380,13 +1380,13 @@ class FinanceController extends Controller
                 'sold' => $soldCount,
                 'omset' => $omset,
                 'hpp' => $hppUnit,
+                'ops_cost' => $sumOpsCost,
+                'linked_expenses' => $sumLinkedExpenses,
                 'cost_cetak' => (float) $pkg->cost_cetak,
                 'cost_bingkai' => (float) $pkg->cost_bingkai,
                 'cost_album' => (float) $pkg->cost_album,
                 'cost_kru' => (float) $pkg->cost_kru,
                 'cost_lainnya' => (float) $pkg->cost_lainnya,
-                'linked_expenses' => $linkedExpForPkg,
-                'ops_cost' => $opsCostForPkg,
                 'total_hpp' => $totalHpp,
                 'profit' => $profit,
                 'margin' => $margin,
