@@ -868,6 +868,7 @@
                 
                 $.post('/settings/token', { fonnte_token: token }, function(res) {
                     if (res.success) {
+                        if (window.syncWaStatusHeader) window.syncWaStatusHeader(true);
                         $('#toast-message').html('<i class="fa-solid fa-check-circle" style="color:var(--success);"></i> Token tersimpan - silakan scan QR');
                         $('#toast-box').css('display', 'flex').hide().fadeIn();
                         setTimeout(() => location.reload(), 1500);
@@ -893,6 +894,7 @@
                     btn.html(originalText);
                     if (res.success && res.data && res.data.device_status === 'connect') {
                         clearInterval(statusInterval);
+                        if (window.syncWaStatusHeader) window.syncWaStatusHeader(true);
                         location.reload();
                     } else {
                         $('#toast-message').html('<i class="fa-solid fa-circle-info" style="color:var(--text-dark);"></i> Belum terhubung — pastikan QR sudah discan di HP.');
@@ -909,6 +911,7 @@
                 
                 $.post('/settings/disconnect', function(res) {
                     if(res.success) {
+                        if (window.syncWaStatusHeader) window.syncWaStatusHeader(true);
                         localStorage.setItem('show_disconnect_toast', 'true');
                         location.reload();
                     }

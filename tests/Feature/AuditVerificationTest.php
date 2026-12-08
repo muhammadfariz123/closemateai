@@ -1184,4 +1184,122 @@ class AuditVerificationTest extends TestCase
         $this->assertStringNotContainsString('12 Oktober 2026', $invoiceHtml);
         $this->assertStringNotContainsString('September 2026', $invoiceHtml);
     }
+
+    public function test_bug11_bug12_bug13_wa_status_ai_resolution_rate_and_hris_payslip(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-11: Unified /api/wa/status + no hardcoded WhatsApp Connected in /chat
+        $owner->fonnte_token = null;
+        $owner->wa_status = 'connected';
+        $owner->save();
+
+        $waRes = $this->getJson('/api/wa/status')->assertOk();
+        $waRes->assertJson([
+            'connected' => false,
+            'status' => 'disconnected',
+            'has_token' => false,
+            'message' => 'Token Fonnte belum diatur',
+        ]);
+
+        $chatHtml = $this->get('/chat')->assertOk()->getContent();
+        $this->assertStringContainsString('Memeriksa WhatsApp...', $chatHtml);
+        $this->assertStringContainsString('syncWaStatusHeader', $chatHtml);
+        $this->assertStringNotContainsString('<div class="status-pill"><div class="status-dot"></div>WhatsApp Connected</div>', $chatHtml);
+
+        $this->postJson('/settings/token', ['fonnte_token' => 'test-token-123'])->assertOk();
+        $waAfterToken = $this->getJson('/api/wa/status')->assertOk();
+        $waAfterToken->assertJson([
+            'has_token' => true,
+            'connected' => false,
+        ]);
+
+        // BUG-12: Manual lead without client messages does NOT inflate AI Resolution Rate
+        $this->postJson('/api/chats', [
+            'client_name' => 'Lead Pameran 1',
+            'client_wa_number' => '081200001111',
+            'status' => 'New Inquiry',
+        ])->assertOk();
+
+        $statsEmpty = $this->getJson('/api/dashboard/stats')->assertOk();
+        $this->assertEquals(0, $statsEmpty->json('total_chats_all'));
+        $this->assertEquals(0, $statsEmpty->json('ai_resolved_chats'));
+        $this->assertEquals(0, $statsEmpty->json('resolution_rate'));
+
+        // Chat with incoming client message + AI reply (no takeover) => 100% (1/1)
+        $chatAi = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Client AI',
+            'client_wa_number' => '6281200002222',
+            'status' => 'New Inquiry',
+            'is_human_takeover' => false,
+        ]);
+        \App\Models\Message::create(['chat_id' => $chatAi->id, 'sender' => 'client', 'message' => 'Halo kak']);
+        \App\Models\Message::create(['chat_id' => $chatAi->id, 'sender' => 'ai', 'message' => 'Halo Kak! Ada yang bisa dibantu?']);
+
+        // Chat with incoming client message + human takeover => 50% (1/2)
+        $chatHuman = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Client Human',
+            'client_wa_number' => '6281200003333',
+            'status' => 'New Inquiry',
+            'is_human_takeover' => true,
+        ]);
+        \App\Models\Message::create(['chat_id' => $chatHuman->id, 'sender' => 'client', 'message' => 'Mau ketemu admin']);
+
+        $statsReal = $this->getJson('/api/dashboard/stats')->assertOk();
+        $this->assertEquals(2, $statsReal->json('total_chats_all'));
+        $this->assertEquals(1, $statsReal->json('ai_resolved_chats'));
+        $this->assertEquals(50, $statsReal->json('resolution_rate'));
+        $this->assertEquals(1, $statsReal->json('pending_takeovers'));
+
+        // BUG-13: HRIS Payroll slip uses selected period_month & SLIP/{YYYY}/{MM}/{CODE}, and verified note only when paid
+        $emp = HrisEmployee::first() ?: HrisEmployee::create([
+            'user_id' => $owner->id,
+            'auth_user_id' => $owner->id,
+            'employee_code' => 'ADM-001',
+            'name' => 'Penapict Owner',
+            'email' => $owner->email,
+            'role' => 'owner',
+            'status' => 'active',
+        ]);
+
+        $draftPayroll = HrisPayroll::create([
+            'user_id' => $owner->id,
+            'employee_id' => $emp->id,
+            'period_month' => '2026-11',
+            'base_salary' => 5000000,
+            'allowance' => 500000,
+            'net_salary' => 5500000,
+            'status' => 'draft',
+        ]);
+        $this->get("/hris/payslip/{$draftPayroll->id}/print")
+            ->assertOk()
+            ->assertSee('SLIP/2026/11/ADM-001')
+            ->assertSee('November 2026')
+            ->assertSee('Status: DRAF')
+            ->assertDontSee('Slip gaji telah diverifikasi');
+
+        $savePayRes = $this->postJson('/api/hris/admin/payroll/save', [
+            'employee_id' => $emp->id,
+            'period_month' => '2026-11',
+            'base_salary' => 5000000,
+            'allowance' => 500000,
+            'overtime_pay' => 0,
+            'bonus' => 0,
+            'late_deductions' => 0,
+            'unexcused_deductions' => 0,
+            'other_deductions' => 0,
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $paidId = $savePayRes->json('payroll.id');
+        $this->get("/hris/payslip/{$paidId}/print")
+            ->assertOk()
+            ->assertSee('SLIP/2026/11/ADM-001')
+            ->assertSee('November 2026')
+            ->assertSee('Status: DITERBITKAN')
+            ->assertSee('Slip gaji telah diverifikasi')
+            ->assertDontSee('SLIP/2026/12/ADM-001');
+    }
 }

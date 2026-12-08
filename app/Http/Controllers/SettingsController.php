@@ -33,14 +33,18 @@ class SettingsController extends Controller
             return response()->json(['success' => false, 'message' => 'User not found']);
         }
 
-        $user->fonnte_token = $request->fonnte_token;
-        
+        $user->fonnte_token = trim((string) $request->fonnte_token);
+        if ($user->wa_status !== 'disconnected') {
+            $user->wa_status = 'disconnected';
+        }
+
         // Generate a webhook secret if not exists
         if (!$user->webhook_secret) {
             $user->webhook_secret = Str::random(32);
         }
-        
+
         $user->save();
+        cache()->forget('wa-device-status:' . $user->id);
 
         return response()->json(['success' => true, 'message' => 'Token tersimpan']);
     }
@@ -73,6 +77,7 @@ class SettingsController extends Controller
                     $user->wa_number = $data['device'];
                 }
                 $user->save();
+                cache()->forget('wa-device-status:' . $user->id);
             } elseif (request()->query('get_qr') == '1') {
                 $qrResponse = Http::timeout(10)->withHeaders([
                     'Authorization' => $user->fonnte_token
@@ -118,6 +123,7 @@ class SettingsController extends Controller
             $user->wa_number = null;
             // $user->fonnte_token = null; // optional: keep token, just disconnect
             $user->save();
+            cache()->forget('wa-device-status:' . $user->id);
 
             return response()->json(['success' => true, 'message' => 'Disconnected successfully']);
         } catch (\Exception $e) {

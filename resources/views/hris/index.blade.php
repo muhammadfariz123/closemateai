@@ -2091,12 +2091,12 @@
                     <!-- Month Selector with Arrows -->
                     <div class="month-nav-bar">
                         <button type="button" class="btn-month-nav" onclick="changeAdminPayrollMonth(-1)"><ion-icon name="chevron-back"></ion-icon></button>
-                        <span id="admPayrollMonthLabel" style="font-weight: 800; font-size: 15px; color: #111827;">November 2026</span>
+                        <span id="admPayrollMonthLabel" style="font-weight: 800; font-size: 15px; color: #111827;">{{ \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('F Y') }}</span>
                         <button type="button" class="btn-month-nav" onclick="changeAdminPayrollMonth(1)"><ion-icon name="chevron-forward"></ion-icon></button>
                     </div>
 
                     <!-- Hidden actual month input -->
-                    <input type="hidden" id="admPayrollMonth" value="2026-11">
+                    <input type="hidden" id="admPayrollMonth" value="{{ \Carbon\Carbon::now('Asia/Jakarta')->format('Y-m') }}">
 
                     <!-- Employee Pills Container -->
                     <div id="admPayrollEmpPills" style="display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0;">
@@ -2226,11 +2226,11 @@
                             <div>
                                 <h3 class="slip-doc-title">STUDIO FOTOGRAFI — HRIS</h3>
                                 <p class="slip-doc-subtitle">DOKUMEN KETERANGAN SLIP GAJI KARYAWAN RESMI</p>
-                                <p class="slip-doc-subtitle" style="font-size: 10px; margin-top: 4px;" id="prevDocNumber">No. Dokumen: SLIP/2026/11/EMP-001</p>
+                                <p class="slip-doc-subtitle" style="font-size: 10px; margin-top: 4px;" id="prevDocNumber">No. Dokumen: SLIP/{{ \Carbon\Carbon::now('Asia/Jakarta')->format('Y/m') }}/EMP-001</p>
                             </div>
                             <div class="slip-doc-period-badge">
                                 <div style="font-size: 9px; opacity: 0.85;">PERIODE GAJI:</div>
-                                <div id="prevDocPeriodText" style="font-size: 12px; font-weight: 800;">NOVEMBER 2026</div>
+                                <div id="prevDocPeriodText" style="font-size: 12px; font-weight: 800;">{{ mb_strtoupper(\Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('F Y')) }}</div>
                             </div>
                         </div>
 
@@ -2348,7 +2348,7 @@
 
                             <!-- Notes & Signatures -->
                             <div style="font-size: 11px; color: #6B7280; margin-top: 10px; font-style: italic;" id="prevDocNotesText">
-                                Keterangan / Catatan HR: Pembayaran gaji periode November 2026 telah diverifikasi berdasarkan rekap kehadiran &amp; lembur karyawan.
+                                Keterangan / Catatan HR: Draft slip gaji periode {{ \Carbon\Carbon::now('Asia/Jakarta')->locale('id')->translatedFormat('F Y') }} belum diterbitkan/dibayar.
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 30px; text-align: center; font-size: 11px;">
@@ -3635,7 +3635,7 @@
         const res = await fetch('/api/hris/payrolls');
         const json = await res.json();
         const payrolls = json.payrolls || [];
-        const active = payrolls.find(p => p.period_month === month) || payrolls[0];
+        const active = payrolls.find(p => p.period_month === month) || null;
         const emp = state.employee || (active ? active.employee : {}) || {};
 
         if (active) {
@@ -3674,6 +3674,7 @@
                 </div>
             `;
         } else {
+            state.activePayrollId = null;
             const est = (emp.base_salary || 0) + (emp.allowance || 0);
             document.getElementById('slipNetSalaryText').innerText = 'Rp ' + est.toLocaleString('id-ID');
             document.getElementById('slipPeriodLabel').innerText = `Periode: ${month} (Estimasi Master)`;
@@ -4442,8 +4443,12 @@
 
         const employees = state.employees || [];
         const emp = employees.find(e => e.id == state.selectedPayrollEmpId) || employees[0] || {};
-        const monthLabel = formatPayrollMonthDisplay(currentAdminPayrollDate);
-        const monthParts = (document.getElementById('admPayrollMonth').value || '2026-11').split('-');
+        const selectedMonthStr = document.getElementById('admPayrollMonth').value || formatPayrollMonthString(currentAdminPayrollDate);
+        const monthParts = selectedMonthStr.split('-');
+        const monthDate = (monthParts.length === 2)
+            ? new Date(parseInt(monthParts[0], 10), parseInt(monthParts[1], 10) - 1, 1)
+            : currentAdminPayrollDate;
+        const monthLabel = formatPayrollMonthDisplay(monthDate);
 
         // Document Header
         document.getElementById('prevDocNumber').innerText = `No. Dokumen: SLIP/${monthParts[0]}/${monthParts[1]}/${emp.employee_code || 'EMP-001'}`;
@@ -4512,9 +4517,11 @@
             if (json.success) {
                 alert(`✅ ${json.message}`);
                 state.activePayrollId = json.payroll ? json.payroll.id : null;
+                state.activePayrollStatus = json.payroll ? (json.payroll.status || 'paid') : 'paid';
                 const badge = document.getElementById('payStatusBadge');
                 badge.className = 'badge-status-published';
                 badge.innerText = 'SUDAH DITERBITKAN';
+                updatePayslipPreview();
             } else {
                 alert(`❌ ${json.message}`);
             }

@@ -45,19 +45,22 @@ class DashboardController extends Controller
                 ->where('lead_score', 'Hot')
                 ->count();
 
-            // BUG-12: Only count conversations that have at least 1 incoming client message
+            // BUG-12: Only count conversations that have at least 1 incoming client message;
+            // AI-resolved requires at least 1 AI reply and no human takeover.
             $totalChatsAll = Chat::where('user_id', $user->id)
                 ->whereHas('messages', fn ($q) => $q->where('sender', 'client'))
                 ->count();
 
             $aiResolvedChats = Chat::where('user_id', $user->id)
                 ->whereHas('messages', fn ($q) => $q->where('sender', 'client'))
+                ->whereHas('messages', fn ($q) => $q->where('sender', 'ai'))
                 ->where('is_human_takeover', false)
                 ->count();
 
             $resolutionRate = $totalChatsAll > 0 ? (int) round(($aiResolvedChats / $totalChatsAll) * 100) : 0;
 
             $pendingTakeovers = Chat::where('user_id', $user->id)
+                ->whereHas('messages', fn ($q) => $q->where('sender', 'client'))
                 ->where('is_human_takeover', true)
                 ->count();
 

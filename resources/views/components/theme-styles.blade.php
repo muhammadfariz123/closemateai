@@ -662,31 +662,22 @@
     };
 
     // BUG-11: Synchronize WhatsApp header pill across all authenticated pages from single endpoint
-    window.syncWaStatusHeader = async function() {
+    window.syncWaStatusHeader = async function(forceRefresh = false) {
         const pills = document.querySelectorAll('.status-pill');
         if (!pills.length) return;
         try {
-            const res = await fetch('/api/wa/status', { headers: { 'Accept': 'application/json' } });
+            const url = forceRefresh ? '/api/wa/status?refresh=1' : '/api/wa/status';
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
             if (!res.ok) return;
             const data = await res.json();
             pills.forEach(pill => {
                 const isConn = !!data.connected;
-                const dot = pill.querySelector('.status-dot');
-                if (dot) {
-                    dot.style.backgroundColor = isConn ? '#50cd89' : '#f1416c';
-                }
                 const label = isConn ? 'WhatsApp Connected' : 'WhatsApp Disconnected';
-                // Preserve dot element and update text node
-                Array.from(pill.childNodes).forEach(n => {
-                    if (n.nodeType === Node.TEXT_NODE && n.textContent.trim()) {
-                        n.textContent = ' ' + label + ' ';
-                    }
-                });
-                if (!pill.textContent.includes('WhatsApp')) {
-                    pill.innerHTML = `<div class="status-dot" style="background:${isConn ? '#50cd89' : '#f1416c'}"></div> ${label}`;
-                }
+                pill.innerHTML = `<div class="status-dot" style="background-color:${isConn ? '#50cd89' : '#f1416c'};"></div> ${label}`;
+                pill.title = data.message || label;
                 pill.style.background = isConn ? 'rgba(80,205,137,0.12)' : 'rgba(241,65,108,0.1)';
                 pill.style.color = isConn ? '#047857' : '#be123c';
+                pill.style.borderColor = isConn ? 'rgba(80,205,137,0.25)' : 'rgba(241,65,108,0.22)';
             });
         } catch (e) {}
     };
