@@ -327,17 +327,24 @@ class QuotationController extends Controller
 
         $items = is_array($quotation->items) ? $quotation->items : [];
         $mainPkgName = !empty($items[0]['name']) ? strip_tags(trim((string) $items[0]['name'])) : 'Paket Penawaran';
+        $mainPkgQty = !empty($items[0]) ? max(1, (int) ($items[0]['qty'] ?? 1)) : 1;
+        $mainPkgPrice = !empty($items[0]) ? (float) ($items[0]['harga'] ?? ($items[0]['price'] ?? 0)) : 0.0;
+
         $extraAddons = [];
         for ($i = 1; $i < count($items); $i++) {
             $item = $items[$i];
             $extraAddons[] = [
                 'name' => strip_tags(trim((string) ($item['name'] ?? 'Add-on'))),
-                'price' => (float) ($item['price'] ?? 0),
-                'qty' => (int) ($item['qty'] ?? 1),
+                'price' => (float) ($item['harga'] ?? ($item['price'] ?? 0)),
+                'qty' => max(1, (int) ($item['qty'] ?? 1)),
             ];
         }
 
         $grandTotal = (float) ($quotation->grandTotal ?? 0);
+        if ($mainPkgPrice <= 0 && empty($extraAddons) && $grandTotal > 0) {
+            $mainPkgPrice = $grandTotal;
+            $mainPkgQty = 1;
+        }
         $dpPct = (float) ($user->dp_percentage ?? 20);
         $dpRequired = round($grandTotal * ($dpPct / 100));
 
@@ -348,8 +355,8 @@ class QuotationController extends Controller
             'client_wa_number' => StudioHelper::normalizePhone($quotation->phone ?? ''),
             'event_date' => $quotation->event_date,
             'package_name' => $mainPkgName,
-            'package_price' => $grandTotal,
-            'package_qty' => 1,
+            'package_price' => $mainPkgPrice,
+            'package_qty' => $mainPkgQty,
             'discount' => (float) ($quotation->discount ?? 0),
             'total_income' => $grandTotal,
             'dp_required' => $dpRequired,

@@ -487,7 +487,7 @@
                                 <div class="form-group">
                                     <label class="form-label">Persentase DP Minimal (%)</label>
                                     <div style="position: relative; width: 150px;">
-                                        <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" style="padding-right: 38px; font-weight: 700; font-size: 15px; height: 42px;">
+                                        <input type="number" id="dp_percentage" class="form-control" value="{{ $user->dp_percentage ?? 20 }}" min="1" max="100" step="1" required style="padding-right: 38px; font-weight: 700; font-size: 15px; height: 42px;">
                                         <span style="position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-weight: 800; color: var(--text-muted); font-size: 14px;">%</span>
                                     </div>
                                     <div class="form-text">Rentang wajib: 1% – 100%.</div>
@@ -1049,8 +1049,14 @@
             });
 
             $('#btn-save-profile').click(function() {
+                const dpEl = document.getElementById('dp_percentage');
                 const dpRaw = $('#dp_percentage').val();
                 const dpNum = Number(dpRaw);
+                if (dpEl && !dpEl.checkValidity()) {
+                    dpEl.reportValidity();
+                    window.showSettingsToast('Persentase DP harus bilangan bulat antara 1 sampai 100.', true);
+                    return;
+                }
                 if (dpRaw === '' || isNaN(dpNum) || !Number.isInteger(dpNum) || dpNum < 1 || dpNum > 100) {
                     window.showSettingsToast('Persentase DP harus bilangan bulat antara 1 sampai 100.', true);
                     $('#dp_percentage').focus();

@@ -418,6 +418,12 @@ PROMPT;
             . "- Kebijakan Reschedule: Maksimal {$rescheduleMax}x perubahan jadwal, konfirmasi paling lambat H-{$rescheduleDays} sebelum acara.\n"
             . "- Biaya Transport Luar Kota: {$transportRule} (DILARANG menjanjikan bebas/gratis biaya transport jika lokasi berada di luar kota / di luar area layanan gratis studio).\n";
 
+        if (!empty($history)) {
+            $businessRulesSection .= "\n=== KONTEKS & RIWAYAT PERCAKAPAN (BUG-28) ===\n"
+                . "- Kamu memiliki riwayat percakapan sebelumnya pada pesan-pesan di atas. Ingat dan rujuk paket, tanggal acara, lokasi, atau detail lain yang sudah disebutkan klien.\n"
+                . "- DILARANG menanyakan ulang nama, tanggal acara, lokasi, atau paket yang sudah jelas disebutkan klien di pesan sebelumnya.\n";
+        }
+
         // 3. Official Packages Pricelist from Database (AMB-08 & BUG-27)
         $studioPackages = StudioPackage::where('user_id', $owner->id)->orderBy('price', 'asc')->get();
         $invPackages = InvoicePackage::where('user_id', $owner->id)->orderBy('price', 'asc')->get();

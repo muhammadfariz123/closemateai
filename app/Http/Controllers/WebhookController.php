@@ -610,14 +610,22 @@ class WebhookController extends Controller
     {
         $clientName = $chat->client_name ?: 'Klien';
 
-        // Ambil 15 pesan terakhir agar AI mengingat konteks percakapan (BUG-28)
+        // Ambil 20 pesan sebelumnya dari tabel messages agar AI mengingat konteks percakapan tanpa menduplikasi pesan terbaru (BUG-28)
         $messages = Message::where('chat_id', $chat->id)
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
-            ->take(15)
+            ->take(21)
             ->get()
             ->reverse()
             ->values();
+
+        if ($messages->isNotEmpty()) {
+            $lastMsg = $messages->last();
+            if ($lastMsg->sender === 'client' && trim((string) $lastMsg->message) === trim((string) $incomingMessage)) {
+                $messages->pop();
+            }
+        }
+        $messages = $messages->slice(-20)->values();
 
         $history = [];
         foreach ($messages as $msg) {

@@ -1302,4 +1302,119 @@ class AuditVerificationTest extends TestCase
             ->assertSee('Slip gaji telah diverifikasi')
             ->assertDontSee('SLIP/2026/12/ADM-001');
     }
+
+    public function test_bug14_bug28_bug31_quotation_convert_addons_ai_history_and_dp_validation(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-14: Quotation convert maps main item + addons using 'harga' without double-counting, status Menunggu DP, paid 0
+        $qRes = $this->postJson('/api/quotations', [
+            'client' => 'Andi & Maya',
+            'phone' => '081277778888',
+            'event_date' => '2026-12-27',
+            'status' => 'Terkirim',
+            'discount' => 500000,
+            'grandTotal' => 9000000,
+            'items' => [
+                ['name' => 'Paket Platinum', 'harga' => 8000000, 'qty' => 1],
+                ['name' => 'Drone Aerial', 'harga' => 1500000, 'qty' => 1],
+            ],
+        ])->assertOk();
+
+        $conv = $this->postJson('/api/quotations/' . $qRes->json('id') . '/convert')->assertOk();
+        $conv->assertJson([
+            'success' => true,
+            'booking' => [
+                'package_name' => 'Paket Platinum',
+                'package_price' => 8000000,
+                'package_qty' => 1,
+                'paid_amount' => 0,
+                'payment_status' => 'Menunggu DP',
+                'total_income' => 9000000,
+            ],
+        ]);
+        $booking = Booking::findOrFail($conv->json('booking.id'));
+        $this->assertEquals('Drone Aerial', $booking->addons[0]['name']);
+        $this->assertEquals(1500000, (float) $booking->addons[0]['price']);
+        $this->assertEquals(9000000, \App\Services\StudioHelper::getBookingContractTotal($booking));
+
+        // BUG-28: Simulator & WhatsApp webhook pass history without duplicating the latest incoming message
+        $capturedMessages = [];
+        Http::fake([
+            'https://api.groq.com/*' => function ($req) use (&$capturedMessages) {
+                $capturedMessages[] = $req->data()['messages'] ?? [];
+                return Http::response([
+                    'choices' => [[
+                        'message' => ['content' => 'Tadi Kakak menanyakan Paket Gold untuk tanggal 20 Desember di Bandung ya Kak.'],
+                    ]],
+                ], 200);
+            },
+            'https://api.fonnte.com/*' => Http::response(['status' => true], 200),
+        ]);
+
+        $this->postJson('/api/simulator/chat', [
+            'client_name' => 'Kak Danu',
+            'message' => 'Yang tadi saya tanya paket apa ya?',
+            'history' => [
+                ['role' => 'user', 'content' => 'Halo, saya tanya Paket Gold untuk 20 Desember di Bandung'],
+                ['role' => 'assistant', 'content' => 'Halo Kak Danu! Paket Gold Rp 10jt ya.'],
+            ],
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $simMsgs = $capturedMessages[0] ?? [];
+        $this->assertStringContainsString('KONTEKS & RIWAYAT PERCAKAPAN', $simMsgs[0]['content'] ?? '');
+        $this->assertEquals('Halo, saya tanya Paket Gold untuk 20 Desember di Bandung', $simMsgs[1]['content'] ?? '');
+        $this->assertEquals('Yang tadi saya tanya paket apa ya?', $simMsgs[3]['content'] ?? '');
+
+        // Real WhatsApp webhook with DB messages history
+        $owner->webhook_secret = 'wh-sec-bug28';
+        $owner->fonnte_token = 'tok-bug28';
+        $owner->save();
+        $waChat = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Danu WA',
+            'client_wa_number' => '6281299990000',
+            'status' => 'New Inquiry',
+            'is_human_takeover' => false,
+        ]);
+        \App\Models\Message::create(['chat_id' => $waChat->id, 'sender' => 'client', 'message' => 'Tanya Paket Silver tanggal 15 Jan']);
+        \App\Models\Message::create(['chat_id' => $waChat->id, 'sender' => 'ai', 'message' => 'Siap Kak, Paket Silver Rp 6jt']);
+
+        $this->postJson('/api/public/wa/wh-sec-bug28', [
+            'sender' => '6281299990000',
+            'name' => 'Danu WA',
+            'message' => 'Jadi paket apa yang tadi saya pilih?',
+        ])->assertOk();
+
+        $waMsgs = $capturedMessages[1] ?? [];
+        $userContents = array_values(array_map(
+            fn ($m) => $m['content'],
+            array_filter($waMsgs, fn ($m) => ($m['role'] ?? '') === 'user')
+        ));
+        $this->assertEquals([
+            'Tanya Paket Silver tanggal 15 Jan',
+            'Jadi paket apa yang tadi saya pilih?',
+        ], $userContents);
+
+        // BUG-31: Server validation rejects dp_percentage=150 or missing, accepts 1..100
+        $owner->update(['dp_percentage' => 20]);
+        $this->postJson('/settings/business-profile', [
+            'business_name' => 'PENAPICT',
+            'dp_percentage' => 150,
+        ])->assertStatus(422);
+        $this->assertEquals(20, (int) $owner->fresh()->dp_percentage);
+
+        $this->postJson('/settings/business-profile', [
+            'business_name' => 'PENAPICT',
+        ])->assertStatus(422);
+
+        $this->postJson('/settings/business-profile', [
+            'name' => 'PENAPICT',
+            'email' => $owner->email,
+            'business_name' => 'PENAPICT',
+            'dp_percentage' => 25,
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->assertEquals(25, (int) $owner->fresh()->dp_percentage);
+    }
 }

@@ -157,13 +157,15 @@ class SettingsController extends Controller
 
         // BUG-31: Server-side validation on dp_percentage & unified business rules
         $request->validate([
-            'dp_percentage' => 'nullable|integer|between:1,100',
+            'dp_percentage' => 'required|integer|between:1,100',
             'pelunasan_days' => 'nullable|integer|between:0,365',
             'reschedule_max' => 'nullable|integer|between:0,10',
             'reschedule_days' => 'nullable|integer|between:0,365',
             'ai_persona_name' => 'nullable|string|max:100',
             'transport_rule' => 'nullable|string|max:500',
         ], [
+            'dp_percentage.required' => 'Persentase DP wajib diisi.',
+            'dp_percentage.integer' => 'Persentase DP harus berupa bilangan bulat.',
             'dp_percentage.between' => 'Persentase DP harus antara 1% hingga 100%.',
         ]);
 
