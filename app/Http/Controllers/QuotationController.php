@@ -198,6 +198,7 @@ class QuotationController extends Controller
             $b = Booking::where('user_id', $user->id)->where('id', $quotation->booking_id)->first();
             if ($b && (float) $b->paid_amount <= 0) {
                 $b->delete();
+                StudioHelper::markActivitySubjectDeleted($user->id, 'Booking', (string) $b->id);
             }
         }
 

@@ -141,13 +141,40 @@ class PublicBookingController extends Controller
             'transfer_proof.max' => 'Ukuran file bukti transfer maksimal 5MB.',
         ]);
 
-        // Verify math captcha when presented in session
-        if ($request->has('captcha_answer')) {
-            $expected = session('public_booking_captcha');
-            if ($expected !== null && (int) $request->input('captcha_answer') !== (int) $expected) {
+        // BUG-37: Verify Cloudflare Turnstile if configured, otherwise strictly require session math captcha
+        $turnstileSecret = env('TURNSTILE_SECRET_KEY') ?: config('services.turnstile.secret');
+        if (!empty($turnstileSecret)) {
+            $cfToken = (string) $request->input('cf-turnstile-response', '');
+            if ($cfToken === '') {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Jawaban verifikasi anti-bot salah. Silakan coba lagi.',
+                    'message' => 'Harap selesaikan verifikasi keamanan (Turnstile) terlebih dahulu.',
+                ], 422);
+            }
+            try {
+                $verify = \Illuminate\Support\Facades\Http::asForm()->timeout(8)->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                    'secret' => $turnstileSecret,
+                    'response' => $cfToken,
+                    'remoteip' => $request->ip(),
+                ]);
+                if (!$verify->successful() || !($verify->json('success') === true)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Verifikasi keamanan (Turnstile) gagal. Silakan coba lagi.',
+                    ], 422);
+                }
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal memverifikasi keamanan. Silakan coba lagi.',
+                ], 422);
+            }
+        } else {
+            $expected = session('public_booking_captcha');
+            if ($expected === null || !$request->filled('captcha_answer') || (int) $request->input('captcha_answer') !== (int) $expected) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Jawaban verifikasi anti-bot tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.',
                 ], 422);
             }
         }

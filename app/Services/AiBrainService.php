@@ -263,7 +263,13 @@ PROMPT;
         }
 
         $bookings = Schema::hasTable('bookings')
-            ? Booking::where('user_id', $owner->id)->whereDate('event_date', $normalized)->get()
+            ? Booking::where('user_id', $owner->id)
+                ->whereDate('event_date', $normalized)
+                ->where(function ($q) {
+                    $q->where('payment_status', '!=', 'Menunggu DP')
+                      ->orWhere('paid_amount', '>', 0);
+                })
+                ->get()
             : collect();
 
         $gcalEvents = self::getCalendarEvents($owner->google_calendar_url ?? null);

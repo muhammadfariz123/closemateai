@@ -101,7 +101,7 @@ class DashboardController extends Controller
             ];
         }
 
-        $actQuery = SystemActivity::where('user_id', $user->id)->orderBy('created_at', 'desc');
+        $actQuery = SystemActivity::where('user_id', $user->id)->orderBy('created_at', 'desc')->orderBy('id', 'desc');
         if ($role === 'admin_cs') {
             $actQuery->where(function ($q) use ($actor) {
                 $q->where('actor', $actor->name)
@@ -115,6 +115,7 @@ class DashboardController extends Controller
         }
 
         $activities = $actQuery->take(10)->get();
+        \App\Services\StudioHelper::enrichDeletedSubjects($user->id, $activities);
         $ownerName = $user->name ?: 'Owner';
 
         $activities = $activities->map(function ($act) use ($ownerName) {
@@ -132,6 +133,7 @@ class DashboardController extends Controller
             else $colorCode = '#a1a5b7';
 
             return [
+                'type' => $act->type,
                 'actor' => $actorName,
                 'title' => $title,
                 'desc' => $desc ?: $title,

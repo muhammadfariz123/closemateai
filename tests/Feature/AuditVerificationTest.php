@@ -504,6 +504,7 @@ class AuditVerificationTest extends TestCase
             'event_date' => '2026-12-29',
             'paket' => 'Paket Gold',
             'lead_source' => 'Instagram',
+            'captcha_answer' => $captchaAns,
             'package_price' => 100, // tampered by attacker
             'dp_amount' => 10,        // tampered by attacker
             'paid_amount' => 9000000, // tampered by attacker
@@ -1098,6 +1099,7 @@ class AuditVerificationTest extends TestCase
             'password' => Hash::make('Secret123!'),
             'role' => 'owner',
         ]);
+        $this->get('/book')->assertOk();
         $this->post('/book', [
             'paket' => 'Paket Tanpa Token',
             'groom_name' => 'Bagas',
@@ -1107,6 +1109,7 @@ class AuditVerificationTest extends TestCase
             'email' => 'bagas@example.com',
             'whatsapp' => '081900001111',
             'lead_source' => 'Instagram',
+            'captcha_answer' => session('public_booking_captcha'),
         ])->assertOk()->assertJson(['success' => true, 'lead_status' => 'Booked']);
 
         // Public booking with token creates normalized Lead with status Booked
@@ -1121,6 +1124,7 @@ class AuditVerificationTest extends TestCase
             'email' => 'raka@example.com',
             'whatsapp' => '081987654321',
             'lead_source' => 'Instagram',
+            'captcha_answer' => session('public_booking_captcha'),
         ])->assertOk()->assertJson(['success' => true, 'lead_status' => 'Booked']);
         $this->assertDatabaseHas('bookings', [
             'user_id' => $owner->id,
@@ -1561,5 +1565,85 @@ class AuditVerificationTest extends TestCase
                 'mail_error' => null,
             ]);
         $this->assertNotEmpty($resendRes->json('mail_driver'));
+    }
+
+    public function test_bug35_bug37_bug15_delete_logs_public_protection_and_event_workspace(): void
+    {
+        $owner = User::create([
+            'name' => 'Owner Studio',
+            'email' => 'owner.b35@penapict.my.id',
+            'password' => Hash::make('Secret123!'),
+            'role' => 'owner',
+            'business_name' => 'PENAPICT',
+        ]);
+        $pubToken = $owner->getPublicBookingToken();
+
+        // BUG-37: Direct POST without captcha/session or with honeypot is rejected (422)
+        $this->postJson("/book/{$pubToken}", [
+            'paket' => 'Paket Gold',
+            'groom_name' => 'Bot',
+            'bride_name' => 'Spam',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-30',
+            'email' => 'bot@example.com',
+            'whatsapp' => '081234567890',
+            'lead_source' => 'Instagram',
+        ])->assertStatus(422);
+
+        $this->get("/book/{$pubToken}")->assertOk();
+        $captchaAns = session('public_booking_captcha');
+        $this->postJson("/book/{$pubToken}", [
+            'paket' => 'Paket Gold',
+            'groom_name' => 'Bot',
+            'bride_name' => 'Honeypot',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-30',
+            'email' => 'bot2@example.com',
+            'whatsapp' => '081234567891',
+            'lead_source' => 'Instagram',
+            'website_url' => 'https://spam.example.com',
+            'captcha_answer' => $captchaAns,
+        ])->assertStatus(422);
+
+        // Legitimate public booking succeeds with Menunggu DP and does NOT lock date before DP verification
+        $this->postJson("/book/{$pubToken}", [
+            'paket' => 'Paket Gold',
+            'groom_name' => 'Ardi',
+            'bride_name' => 'Nia',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-30',
+            'email' => 'ardi@example.com',
+            'whatsapp' => '081234567892',
+            'lead_source' => 'Instagram',
+            'captcha_answer' => $captchaAns,
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $availBefore = \App\Services\AiBrainService::checkDateAvailability($owner, '2026-12-30');
+        $this->assertTrue($availBefore['available']);
+
+        $pubBooking = Booking::where('user_id', $owner->id)->firstOrFail();
+        $this->actingAs($owner);
+        $this->postJson("/api/bookings/{$pubBooking->id}/verify-dp", ['amount' => 1000000])->assertOk();
+        $availAfter = \App\Services\AiBrainService::checkDateAvailability($owner, '2026-12-30');
+        $this->assertFalse($availAfter['available']);
+
+        // BUG-35: Deleting booking logs booking_deleted and flags prior booking logs as deleted
+        $this->deleteJson("/api/bookings/{$pubBooking->id}")->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'booking_deleted',
+        ]);
+        $stats = $this->getJson('/api/dashboard/stats')->assertOk()->json();
+        $createdFeed = collect($stats['feed'])->firstWhere('type', 'booking_created');
+        $this->assertNotNull($createdFeed);
+        $this->assertTrue((bool) ($createdFeed['is_deleted_subject'] ?? false));
+        $deletedFeed = collect($stats['feed'])->firstWhere('type', 'booking_deleted');
+        $this->assertNotNull($deletedFeed);
+
+        // BUG-15: Event Workspace tab handler & details exist in booking view
+        $bookingHtml = $this->get('/booking')->assertOk()->getContent();
+        $this->assertStringContainsString("switchWorkspaceTab('workspace')", $bookingHtml);
+        $this->assertStringContainsString('ws_section_workspace', $bookingHtml);
+        $this->assertStringContainsString('ws_workspace_details', $bookingHtml);
     }
 }

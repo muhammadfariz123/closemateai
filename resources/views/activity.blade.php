@@ -398,9 +398,10 @@
                 let icon = esc(a.icon || 'fa-bolt');
                 let color = esc(a.color || 'purple');
                 let deletedTag = a.is_deleted_subject ? ' <span style="font-size:11px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;margin-left:4px;">(dihapus)</span>' : '';
+                let deletedStyle = a.is_deleted_subject ? ' style="opacity: 0.65; pointer-events: none; cursor: default;"' : '';
 
                 html += `
-                <div class="activity-item">
+                <div class="activity-item"${deletedStyle}>
                     <div class="activity-icon icon-${color}">
                         <i class="fa-solid ${icon}"></i>
                     </div>

@@ -41,6 +41,7 @@ class SystemActivityController extends Controller
         }
 
         $activities = $query->take(100)->get();
+        StudioHelper::enrichDeletedSubjects($user->id, $activities);
         $ownerName = $user->name ?: 'Owner';
 
         $activities->transform(function ($item) use ($ownerName) {

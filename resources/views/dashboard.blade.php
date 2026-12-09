@@ -422,9 +422,10 @@
                         let rawTitle = String(item.title || '');
                         let displayTitle = rawTitle.length > 35 ? rawTitle.substring(0, 35) + '...' : rawTitle;
                         let deletedBadge = item.is_deleted_subject ? ' <span style="font-size:10px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;">(dihapus)</span>' : '';
+                        let deletedStyle = item.is_deleted_subject ? 'opacity: 0.65; pointer-events: none; cursor: default;' : '';
                         
                         html += `
-                        <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); align-items: center;">
+                        <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); align-items: center; ${deletedStyle}">
                             <div style="min-width: 32px; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; color: ${esc(item.color || 'var(--primary)')}; font-size: 14px;">
                                 <i class="${esc(item.icon || 'fa-solid fa-bolt')}"></i>
                             </div>

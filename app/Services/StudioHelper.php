@@ -610,4 +610,54 @@ class StudioHelper
         } catch (\Throwable $e) {
         }
     }
+
+    /**
+     * BUG-35: Dynamically flag any activity referencing a subject that no longer exists in DB.
+     */
+    public static function enrichDeletedSubjects(int $ownerId, $activities): void
+    {
+        try {
+            $modelMap = [
+                'Booking' => \App\Models\Booking::class,
+                'Invoice' => \App\Models\Invoice::class,
+                'Quotation' => \App\Models\Quotation::class,
+                'FinancialExpense' => \App\Models\FinancialExpense::class,
+                'Chat' => \App\Models\Chat::class,
+            ];
+
+            $idsByType = [];
+            foreach ($activities as $act) {
+                if (str_ends_with((string) ($act->type ?? ''), '_deleted')) {
+                    continue;
+                }
+                $type = (string) ($act->subject_type ?? '');
+                $sid = (string) ($act->subject_id ?? '');
+                if ($type !== '' && $sid !== '' && isset($modelMap[$type]) && !($act->is_deleted_subject ?? false)) {
+                    $idsByType[$type][] = $sid;
+                }
+            }
+
+            $existingByType = [];
+            foreach ($idsByType as $type => $ids) {
+                $modelClass = $modelMap[$type];
+                $existingByType[$type] = $modelClass::where('user_id', $ownerId)
+                    ->whereIn('id', array_unique($ids))
+                    ->pluck('id')
+                    ->map(fn ($id) => (string) $id)
+                    ->flip()
+                    ->all();
+            }
+
+            foreach ($activities as $act) {
+                $type = (string) ($act->subject_type ?? '');
+                $sid = (string) ($act->subject_id ?? '');
+                if ($type !== '' && $sid !== '' && isset($existingByType[$type])) {
+                    if (!isset($existingByType[$type][$sid])) {
+                        $act->is_deleted_subject = true;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+    }
 }

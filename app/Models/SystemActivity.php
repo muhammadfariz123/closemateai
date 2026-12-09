@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 class SystemActivity extends Model
 {
     protected $fillable = [
-        'user_id', 'type', 'actor', 'title', 'desc', 'icon', 'color'
+        'user_id', 'type', 'actor', 'title', 'desc', 'icon', 'color',
+        'subject_type', 'subject_id', 'is_deleted_subject',
+    ];
+
+    protected $casts = [
+        'is_deleted_subject' => 'boolean',
     ];
 }

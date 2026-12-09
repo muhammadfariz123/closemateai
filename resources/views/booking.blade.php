@@ -2151,13 +2151,29 @@
             if (tab === 'workspace') {
                 if (ring) ring.style.display = 'none';
                 if (ws) ws.style.display = 'block';
-                if (b2) { b2.style.background = 'white'; b2.style.border = '1px solid var(--border-color)'; }
-                if (b1) { b1.style.background = 'transparent'; }
+                if (b2) {
+                    b2.style.background = 'white';
+                    b2.style.border = '1px solid var(--border-color)';
+                    b2.style.color = 'var(--text-dark)';
+                }
+                if (b1) {
+                    b1.style.background = 'transparent';
+                    b1.style.border = '1px solid transparent';
+                    b1.style.color = 'var(--text-muted)';
+                }
             } else {
                 if (ring) ring.style.display = 'block';
                 if (ws) ws.style.display = 'none';
-                if (b1) { b1.style.background = 'white'; b1.style.border = '1px solid var(--border-color)'; }
-                if (b2) { b2.style.background = 'transparent'; }
+                if (b1) {
+                    b1.style.background = 'white';
+                    b1.style.border = '1px solid var(--border-color)';
+                    b1.style.color = 'var(--text-dark)';
+                }
+                if (b2) {
+                    b2.style.background = 'transparent';
+                    b2.style.border = '1px solid transparent';
+                    b2.style.color = 'var(--text-muted)';
+                }
             }
         };
 
@@ -2251,14 +2267,20 @@
 
             const wsDetailsEl = document.getElementById('ws_workspace_details');
             if (wsDetailsEl) {
+                const crewList = Array.isArray(b.team_members) ? b.team_members.join(', ') : (b.team_members || '-');
                 wsDetailsEl.innerHTML = `
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
                         <div><strong>Waktu Akad / Mulai:</strong> ${window.escapeHtml(b.akad_time || b.start_time || '-')}</div>
                         <div><strong>Waktu Resepsi:</strong> ${window.escapeHtml(b.reception_time || '-')}</div>
                         <div><strong>Lokasi Acara:</strong> ${window.escapeHtml(b.event_address || b.client_address || '-')}</div>
-                        <div><strong>Vendor MUA / Dekor / WO:</strong> ${window.escapeHtml([b.vendor_mua, b.vendor_dekorasi, b.vendor_wo].filter(Boolean).join(', ') || '-')}</div>
-                        <div><strong>Sortir Foto:</strong> ${window.escapeHtml(b.sort_foto || '-')}</div>
+                        <div><strong>Tim / Crew Bertugas:</strong> ${window.escapeHtml(crewList)}</div>
+                        <div><strong>Vendor MUA / Dekor / WO:</strong> ${window.escapeHtml([b.vendor_mua, b.vendor_dekorasi, b.vendor_wo, b.vendor_busana].filter(Boolean).join(', ') || '-')}</div>
+                        <div><strong>Status Produksi:</strong> ${window.escapeHtml(b.production_status || 'Pre-Event')}</div>
+                        <div><strong>Sortir Foto:</strong> ${window.escapeHtml(b.photo_sort_option || b.sort_foto || '-')}</div>
                         <div><strong>Catatan Khusus:</strong> ${window.escapeHtml(b.notes || b.special_request || '-')}</div>
+                    </div>
+                    <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+                        <button type="button" class="btn btn-outline" onclick="editBooking('${b.id}')" style="font-size: 12px;"><i class="fa-solid fa-pen"></i> Edit Rundown, Vendor &amp; Crew</button>
                     </div>
                 `;
             }

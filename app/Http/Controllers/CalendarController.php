@@ -26,6 +26,10 @@ class CalendarController extends Controller
 
         $bookings = Booking::where('user_id', $owner->id)
             ->whereNotNull('event_date')
+            ->where(function ($q) {
+                $q->where('payment_status', '!=', 'Menunggu DP')
+                  ->orWhere('paid_amount', '>', 0);
+            })
             ->orderBy('event_date', 'asc')
             ->get();
 

@@ -752,13 +752,20 @@
                     <label for="inputWebsiteUrl">Website</label>
                     <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
                 </div>
-                <div class="form-group" style="margin-top: 14px;">
-                    <label class="form-label">
-                        <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
-                        <span class="req-badge">* Wajib</span>
-                    </label>
-                    <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
-                </div>
+                @if(env('TURNSTILE_SITE_KEY') ?: config('services.turnstile.site_key'))
+                    <div class="form-group" style="margin-top: 14px;">
+                        <div class="cf-turnstile" data-sitekey="{{ env('TURNSTILE_SITE_KEY') ?: config('services.turnstile.site_key') }}"></div>
+                    </div>
+                    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                @else
+                    <div class="form-group" style="margin-top: 14px;">
+                        <label class="form-label">
+                            <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
+                    </div>
+                @endif
             </div>
 
             <!-- Rekening Pembayaran Banner -->
@@ -1009,6 +1016,10 @@
         formData.append('instagram', document.getElementById('inputInstagram').value);
         formData.append('website_url', document.getElementById('inputWebsiteUrl')?.value || '');
         formData.append('captcha_answer', document.getElementById('inputCaptchaAnswer')?.value || '');
+        const turnstileInput = document.querySelector('input[name="cf-turnstile-response"]');
+        if (turnstileInput) {
+            formData.append('cf-turnstile-response', turnstileInput.value || '');
+        }
         formData.append('vendor_mua', document.getElementById('vendorMua').value);
         formData.append('vendor_henna', document.getElementById('vendorHenna').value);
         formData.append('vendor_busana', document.getElementById('vendorBusana').value);
