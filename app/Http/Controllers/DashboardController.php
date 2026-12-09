@@ -78,7 +78,7 @@ class DashboardController extends Controller
                 ->where('production_status', '!=', 'Delivery')
                 ->count();
             $lowStockCount = StockItem::where('user_id', $user->id)
-                ->whereColumn('current_stock', '<=', 'min_stock')
+                ->whereColumn('stock_system', '<=', 'min_stock')
                 ->count();
             $productionSummary = [
                 'in_production' => $inProduction,
