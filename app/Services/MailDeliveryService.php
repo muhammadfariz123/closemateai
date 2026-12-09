@@ -87,25 +87,58 @@ class MailDeliveryService
             }
         }
 
-        // 3. Fallback to Laravel Mailer (SMTP / Failover)
-        try {
-            Mail::html($htmlContent, function ($m) use ($toEmail, $toName, $subject, $fromEmail, $fromName) {
-                $m->from($fromEmail, $fromName)
-                  ->to($toEmail, $toName ?: null)
-                  ->subject($subject);
-            });
+        // 3. Fallback to Laravel Mailer (explicit SMTP / TLS without silent log fallback in production)
+        $smtpFromEmail = config('mail.from.address') ?: config('mail.mailers.smtp.username') ?: $fromEmail;
+        $smtpFromName = config('mail.from.name') ?: $fromName;
+        $defaultMailer = (string) config('mail.default', 'smtp');
 
-            Log::info("Email sent via Laravel Mailer to {$toEmail}");
-            return [
-                'success' => true,
-                'driver' => 'laravel_mailer',
-            ];
-        } catch (\Throwable $e) {
-            Log::error("Laravel Mailer failed for {$toEmail}: " . $e->getMessage());
-            return [
-                'success' => false,
-                'error' => $e->getMessage(),
-            ];
+        if (app()->runningUnitTests() || in_array($defaultMailer, ['array', 'log'], true)) {
+            try {
+                Mail::html($htmlContent, function ($m) use ($toEmail, $toName, $subject, $smtpFromEmail, $smtpFromName) {
+                    $m->from($smtpFromEmail, $smtpFromName)
+                      ->to($toEmail, $toName ?: null)
+                      ->subject($subject);
+                });
+
+                Log::info("Email sent via Laravel Mailer ({$defaultMailer}) to {$toEmail}");
+                return [
+                    'success' => true,
+                    'driver' => 'laravel_mailer',
+                ];
+            } catch (\Throwable $e) {
+                Log::error("Laravel Mailer failed for {$toEmail}: " . $e->getMessage());
+                return [
+                    'success' => false,
+                    'error' => $e->getMessage(),
+                ];
+            }
         }
+
+        $mailersToTry = $defaultMailer === 'failover' ? ['smtp', 'smtp_tls'] : [$defaultMailer];
+        $errors = [];
+
+        foreach ($mailersToTry as $mailerName) {
+            try {
+                Mail::mailer($mailerName)->html($htmlContent, function ($m) use ($toEmail, $toName, $subject, $smtpFromEmail, $smtpFromName) {
+                    $m->from($smtpFromEmail, $smtpFromName)
+                      ->to($toEmail, $toName ?: null)
+                      ->subject($subject);
+                });
+
+                Log::info("Email sent via Laravel Mailer ({$mailerName}) from {$smtpFromEmail} to {$toEmail}");
+                return [
+                    'success' => true,
+                    'driver' => "laravel_mailer:{$mailerName}",
+                ];
+            } catch (\Throwable $e) {
+                $errors[] = "{$mailerName}: " . $e->getMessage();
+                Log::error("Laravel Mailer ({$mailerName}) failed for {$toEmail}: " . $e->getMessage());
+            }
+        }
+
+        return [
+            'success' => false,
+            'error' => implode(' | ', $errors),
+        ];
     }
 }

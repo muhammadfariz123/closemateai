@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\TeamInviteEmail;
+use App\Mail\TeamAccountActivatedEmail;
+use App\Mail\TeamInvitationEmail;
 use App\Mail\TeamResetPasswordEmail;
-use App\Mail\TeamWelcomeEmail;
 use App\Models\SystemActivity;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -203,14 +203,19 @@ class TeamController extends Controller
         }
 
         $mailSent = false;
+        $mailDriver = null;
+        $mailError = null;
         try {
-            $mailable = new TeamInviteEmail($member, $user);
-            $mailSent = MailDeliveryService::send(
+            $mailable = new TeamInvitationEmail($member, $user);
+            $deliveryResult = MailDeliveryService::send(
                 $email,
                 $name,
                 $mailable->envelope()->subject,
                 $mailable->render()
             );
+            $mailSent = (bool) ($deliveryResult['success'] ?? false);
+            $mailDriver = $deliveryResult['driver'] ?? null;
+            $mailError = $deliveryResult['error'] ?? null;
 
             // Notify Owner as security audit record
             if ($user->email) {
@@ -222,7 +227,8 @@ class TeamController extends Controller
                 );
             }
         } catch (\Throwable $e) {
-            Log::error('TeamInviteEmail failed: ' . $e->getMessage());
+            $mailError = $e->getMessage();
+            Log::error('TeamInvitationEmail failed: ' . $e->getMessage());
         }
 
         StudioHelper::logActivity(
@@ -239,8 +245,12 @@ class TeamController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => $mailSent ? 'Undangan berhasil dikirim ke ' . $email : 'Undangan dibuat (email sedang antre/gagal kirim, Anda dapat menyalin link undangan).',
+            'message' => $mailSent
+                ? 'Undangan berhasil dikirim ke ' . $email
+                : 'Undangan tersimpan, namun email gagal terkirim (' . ($mailError ?: 'periksa konfigurasi SMTP/Brevo') . '). Anda dapat menyalin link undangan.',
             'mail_sent' => $mailSent,
+            'mail_driver' => $mailDriver,
+            'mail_error' => $mailError,
             'invite_url' => url('/invite/accept/' . $member->token),
             'member' => $member,
         ]);
@@ -259,23 +269,33 @@ class TeamController extends Controller
         $member->save();
 
         $mailSent = false;
+        $mailDriver = null;
+        $mailError = null;
         try {
-            $mailable = new TeamInviteEmail($member, $user);
-            $mailSent = MailDeliveryService::send(
+            $mailable = new TeamInvitationEmail($member, $user);
+            $deliveryResult = MailDeliveryService::send(
                 $member->email,
                 $member->name,
                 $mailable->envelope()->subject,
                 $mailable->render()
             );
+            $mailSent = (bool) ($deliveryResult['success'] ?? false);
+            $mailDriver = $deliveryResult['driver'] ?? null;
+            $mailError = $deliveryResult['error'] ?? null;
         } catch (\Throwable $e) {
-            Log::error('TeamInviteEmail resend failed: ' . $e->getMessage());
+            $mailError = $e->getMessage();
+            Log::error('TeamInvitationEmail resend failed: ' . $e->getMessage());
         }
 
         return response()->json([
             'success' => true,
             'mail_sent' => $mailSent,
+            'mail_driver' => $mailDriver,
+            'mail_error' => $mailError,
             'invite_url' => url('/invite/accept/' . $member->token),
-            'message' => 'Undangan berhasil dikirim ulang ke ' . $member->email,
+            'message' => $mailSent
+                ? 'Undangan berhasil dikirim ulang ke ' . $member->email
+                : 'Link undangan diperbarui, namun email gagal terkirim (' . ($mailError ?: 'periksa konfigurasi SMTP/Brevo') . '). Anda dapat menyalin link undangan.',
         ]);
     }
 
@@ -581,7 +601,7 @@ class TeamController extends Controller
         $member->save();
 
         try {
-            $mailable = new TeamWelcomeEmail($user, $owner ?: $user);
+            $mailable = new TeamAccountActivatedEmail($member, $user);
             MailDeliveryService::send(
                 $user->email,
                 $user->name,
@@ -589,7 +609,7 @@ class TeamController extends Controller
                 $mailable->render()
             );
         } catch (\Throwable $e) {
-            Log::error('TeamWelcomeEmail failed: ' . $e->getMessage());
+            Log::error('TeamAccountActivatedEmail failed: ' . $e->getMessage());
         }
 
         if ($owner) {

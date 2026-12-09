@@ -1524,7 +1524,12 @@ class AuditVerificationTest extends TestCase
             'name' => 'Rina Keuangan',
             'email' => 'rina.finance@example.com',
             'role' => 'Finance & Accounting',
-        ])->assertOk()->assertJson(['success' => true]);
+        ])->assertOk()->assertJson([
+            'success' => true,
+            'mail_sent' => true,
+            'mail_error' => null,
+        ]);
+        $this->assertNotEmpty($invFin->json('mail_driver'));
 
         $this->assertDatabaseHas('team_members', [
             'user_id' => $owner->id,
@@ -1532,5 +1537,15 @@ class AuditVerificationTest extends TestCase
             'email' => 'rina.finance@example.com',
             'role' => 'Finance & Accounting',
         ]);
+
+        $memberId = $invFin->json('member.id');
+        $resendRes = $this->postJson("/api/team/members/{$memberId}/resend")
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'mail_sent' => true,
+                'mail_error' => null,
+            ]);
+        $this->assertNotEmpty($resendRes->json('mail_driver'));
     }
 }
