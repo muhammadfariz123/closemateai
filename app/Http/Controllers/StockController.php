@@ -264,16 +264,6 @@ class StockController extends Controller
 
         // If submitted by owner directly, auto-approve immediately
         $isOwner = $user->isOwner();
-        $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
-
-        // BUG-33: Reject direct owner purchase or verify balance availability clearly
-        if ($isOwner && (float) $bal->balance < $totalPrice) {
-            return response()->json([
-                'success' => false,
-                'error' => 'Saldo operasional produksi tidak mencukupi (Saldo saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
-            ], 422);
-        }
-
         $status = $isOwner ? 'approved' : 'pending';
 
         $opname = StockOpname::create([

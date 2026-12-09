@@ -1479,6 +1479,18 @@ class AuditVerificationTest extends TestCase
             'physical_stock' => -5,
         ])->assertStatus(422);
 
+        $this->postJson('/api/stock/opnames', [
+            'stock_item_id' => $item->id,
+            'physical_stock' => 8,
+            'notes' => 'Opname fisik valid',
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->assertEquals(8, (int) $item->fresh()->stock_system);
+        $this->assertDatabaseHas('stock_opnames', [
+            'stock_item_id' => $item->id,
+            'physical_stock' => 8,
+            'status' => 'approved',
+        ]);
+
         $this->postJson('/api/stock/purchases', [
             'stock_item_id' => $item->id,
             'qty' => 5,
@@ -1498,7 +1510,7 @@ class AuditVerificationTest extends TestCase
             'qty' => 5,
             'unit_price' => 1000,
         ])->assertOk()->assertJson(['success' => true, 'new_balance' => 45000]);
-        $this->assertEquals(15, (int) $item->fresh()->stock_system);
+        $this->assertEquals(13, (int) $item->fresh()->stock_system);
 
         // BUG-34: Team invite requires non-empty name and supports Finance & Accounting role
         Mail::fake();
