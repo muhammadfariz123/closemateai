@@ -487,7 +487,10 @@
 
         async function fetchLeads() {
             try {
-                let res = await fetch('/api/chats', { cache: 'no-store' });
+                let res = await fetch('/api/chats?_t=' + Date.now(), {
+                    cache: 'no-store',
+                    headers: { 'Accept': 'application/json' }
+                });
                 let data = await res.json();
                 allLeads = Array.isArray(data) ? data : [];
                 renderLeads();
@@ -867,25 +870,29 @@
         }
         
         async function confirmDeleteLead() {
-            if(!deletingLeadId) return;
+            if (!deletingLeadId) return;
+            const targetId = deletingLeadId;
             try {
-                let res = await fetch(`/api/chats/${deletingLeadId}`, {
+                let res = await fetch(`/api/chats/${targetId}`, {
                     method: 'DELETE',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
+                    }
                 });
-                const data = await res.json().catch(() => ({}));
-                if(res.ok && data.success !== false) {
-                    const deletedId = String(deletingLeadId);
-                    leadsData = leadsData.filter(l => String(l.id) !== deletedId);
+                if (res.ok || res.status === 404) {
+                    allLeads = (allLeads || []).filter(l => String(l.id) !== String(targetId));
                     renderLeads();
-                    showToast('Lead dihapus', 'fa-trash-can');
                     closeDeleteModal();
+                    showToast(res.ok ? 'Lead berhasil dihapus dari database' : 'Lead sudah terhapus dari database', 'fa-trash-can');
                     await fetchLeads();
                 } else {
-                    showToast(data.error || 'Gagal menghapus lead', 'fa-circle-exclamation');
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.error || err.message || 'Gagal menghapus lead', 'fa-xmark');
                 }
             } catch(e) {
                 console.error(e);
+                showToast('Gagal menghapus lead', 'fa-xmark');
             }
         }
 

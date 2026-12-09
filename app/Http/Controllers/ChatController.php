@@ -265,10 +265,16 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->first();
+        if (!$chat) {
+            return response()->json(['success' => false, 'error' => 'Lead tidak ditemukan atau sudah dihapus.'], 404);
+        }
         $clientName = $chat->client_name ?: $chat->client_wa_number;
 
-        \App\Models\Booking::where('user_id', $user->id)->where('lead_id', $chat->id)->update(['lead_id' => null]);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'lead_id')) {
+            \App\Models\Booking::where('user_id', $user->id)->where('lead_id', $chat->id)->update(['lead_id' => null]);
+        }
+
         Message::where('chat_id', $chat->id)->delete();
         $chat->delete();
 
