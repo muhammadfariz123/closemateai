@@ -621,8 +621,8 @@
                         <button class="btn btn-outline" onclick="openMasterModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Atur Master Gaji &amp; Kru
                         </button>
-                        <button class="btn btn-outline" onclick="exportTeamLaporanCsv()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-file-excel" style="color: #10b981;"></i> Ekspor Payroll Excel (.xlsx)
+                        <button class="btn btn-outline" onclick="exportTeamPayrollCsv()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
+                            <i class="fa-solid fa-file-csv" style="color: #10b981;"></i> Ekspor Payroll (.csv)
                         </button>
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
@@ -2471,7 +2471,7 @@
             loadAnalyticsData();
         }
 
-        function exportTeamLaporanCsv() {
+        function exportTeamPayrollCsv() {
             let url = '/api/finance/export/payroll';
             const params = [];
             if (currentFilterStart && currentFilterEnd) {

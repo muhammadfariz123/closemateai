@@ -1451,11 +1451,17 @@
         function submitOpnameForm(e) {
             e.preventDefault();
             const itemId = document.getElementById('opnameItemId').value;
-            const physicalStock = document.getElementById('opnamePhysicalStockInput').value;
+            const physicalStockRaw = document.getElementById('opnamePhysicalStockInput').value;
+            const physicalStockNum = Number(physicalStockRaw);
             const notes = document.getElementById('opnameNotes').value.trim();
 
             if (!itemId) {
                 showToast('Silakan pilih barang yang diperiksa.', true);
+                return;
+            }
+            if (physicalStockRaw === '' || isNaN(physicalStockNum) || !Number.isInteger(physicalStockNum) || physicalStockNum < 0) {
+                showToast('Stok fisik harus bilangan bulat minimal 0.', true);
+                document.getElementById('opnamePhysicalStockInput')?.focus();
                 return;
             }
 
@@ -1472,7 +1478,7 @@
                 },
                 body: JSON.stringify({
                     stock_item_id: itemId,
-                    physical_stock: physicalStock,
+                    physical_stock: physicalStockNum,
                     notes: notes
                 })
             })
@@ -1484,7 +1490,8 @@
                     showToast(data.message);
                     refreshStockPanels();
                 } else {
-                    showToast(data.error || 'Gagal menyimpan hasil Stock Opname.', true);
+                    const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+                    showToast(firstErr || data.error || data.message || 'Gagal menyimpan hasil Stock Opname.', true);
                 }
             })
             .catch(() => {
@@ -1635,8 +1642,10 @@
             e.preventDefault();
             const itemId = document.getElementById('purchaseItemId').value;
             let itemName = document.getElementById('purchaseItemName').value.trim();
-            const qty = document.getElementById('purchaseQty').value;
-            const unitPrice = document.getElementById('purchaseUnitPrice').value;
+            const qtyRaw = document.getElementById('purchaseQty').value;
+            const qtyNum = Number(qtyRaw);
+            const unitPriceRaw = document.getElementById('purchaseUnitPrice').value;
+            const unitPriceNum = Number(unitPriceRaw);
             const notes = document.getElementById('purchaseNotes').value.trim();
             const receiptInput = document.getElementById('purchaseReceipt');
 
@@ -1644,8 +1653,18 @@
                 showToast('Harap pilih atau masukkan nama barang yang dibeli.', true);
                 return;
             }
+            if (qtyRaw === '' || isNaN(qtyNum) || !Number.isInteger(qtyNum) || qtyNum < 1) {
+                showToast('Jumlah pembelian harus bilangan bulat minimal 1.', true);
+                document.getElementById('purchaseQty')?.focus();
+                return;
+            }
+            if (unitPriceRaw === '' || isNaN(unitPriceNum) || unitPriceNum < 0) {
+                showToast('Harga satuan tidak boleh bernilai negatif.', true);
+                document.getElementById('purchaseUnitPrice')?.focus();
+                return;
+            }
 
-            const totalCost = (parseFloat(qty) || 0) * (parseFloat(unitPrice) || 0);
+            const totalCost = qtyNum * unitPriceNum;
             if (!isProductionUser && totalCost > currentStockBalance) {
                 showToast(`Saldo persediaan (Rp ${currentStockBalance.toLocaleString('id-ID')}) tidak mencukupi untuk pembelian Rp ${totalCost.toLocaleString('id-ID')}. Lakukan Top Up terlebih dahulu.`, true);
                 return;
@@ -1654,8 +1673,8 @@
             const formData = new FormData();
             if (itemId) formData.append('stock_item_id', itemId);
             if (itemName) formData.append('item_name', itemName);
-            formData.append('qty', qty);
-            formData.append('unit_price', unitPrice);
+            formData.append('qty', String(qtyNum));
+            formData.append('unit_price', String(unitPriceNum));
             if (notes) formData.append('notes', notes);
             if (receiptInput && receiptInput.files[0]) {
                 formData.append('receipt', receiptInput.files[0]);

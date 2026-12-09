@@ -543,6 +543,7 @@ class StockController extends Controller
             'message' => $isOwner
                 ? 'Transaksi pembelian berhasil disimpan dan stok otomatis bertambah.'
                 : 'Pengajuan pembelian berhasil dikirim! Menunggu verifikasi dari Owner.',
+            'new_balance' => (float) $bal->balance,
             'data' => $trx->load(['item', 'creator']),
         ]);
     }
@@ -697,7 +698,8 @@ class StockController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Saldo operasional divisi produksi berhasil ditambahkan!',
-            'balance' => $bal->balance,
+            'balance' => (float) $bal->balance,
+            'new_balance' => (float) $bal->balance,
             'balance_formatted' => 'Rp ' . number_format($bal->balance, 0, ',', '.'),
             'log' => $log,
         ]);

@@ -1417,4 +1417,108 @@ class AuditVerificationTest extends TestCase
         ])->assertOk()->assertJson(['success' => true]);
         $this->assertEquals(25, (int) $owner->fresh()->dp_percentage);
     }
+
+    public function test_bug32_bug33_bug34_payroll_export_stock_validation_and_team_invite(): void
+    {
+        $owner = $this->createOwner();
+        $this->actingAs($owner);
+
+        // BUG-32: Finance payroll export uses /api/finance/export/payroll with period filter (distinct from general finance export)
+        $emp = HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'EMP-099',
+            'name' => 'Budi Fotografer',
+            'email' => 'budi.fg@example.com',
+            'division' => 'Fotografi',
+            'role' => 'production',
+            'status' => 'active',
+        ]);
+        HrisPayroll::create([
+            'user_id' => $owner->id,
+            'employee_id' => $emp->id,
+            'period_month' => '2026-12',
+            'base_salary' => 5000000,
+            'allowance' => 500000,
+            'net_salary' => 5500000,
+            'status' => 'paid',
+        ]);
+        HrisPayroll::create([
+            'user_id' => $owner->id,
+            'employee_id' => $emp->id,
+            'period_month' => '2026-11',
+            'base_salary' => 4000000,
+            'allowance' => 0,
+            'net_salary' => 4000000,
+            'status' => 'paid',
+        ]);
+
+        $payrollCsv = $this->get('/api/finance/export/payroll?start=2026-12-01&end=2026-12-31')->assertOk();
+        $csvBody = $payrollCsv->streamedContent();
+        $this->assertStringContainsString('LAPORAN PAYROLL RESMI STUDIO', $csvBody);
+        $this->assertStringContainsString('Budi Fotografer', $csvBody);
+        $this->assertStringContainsString('2026-12', $csvBody);
+        $this->assertStringNotContainsString('2026-11', $csvBody);
+
+        $financeHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('exportTeamPayrollCsv()', $financeHtml);
+        $this->assertStringContainsString('Ekspor Payroll (.csv)', $financeHtml);
+
+        // BUG-33: Stock server validations & insufficient balance guard
+        $item = \App\Models\StockItem::create([
+            'user_id' => $owner->id,
+            'name' => 'Album 20x30',
+            'category' => 'Cetak & Album',
+            'unit' => 'pcs',
+            'stock_system' => 10,
+            'min_stock' => 2,
+            'price' => 150000,
+        ]);
+
+        $this->postJson('/api/stock/opnames', [
+            'stock_item_id' => $item->id,
+            'physical_stock' => -5,
+        ])->assertStatus(422);
+
+        $this->postJson('/api/stock/purchases', [
+            'stock_item_id' => $item->id,
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertStatus(422)->assertJson(['success' => false]);
+
+        $this->postJson('/api/stock/balance/topup', [
+            'amount' => 500,
+        ])->assertStatus(422);
+
+        $this->postJson('/api/stock/balance/topup', [
+            'amount' => 50000,
+        ])->assertOk()->assertJson(['success' => true, 'new_balance' => 50000]);
+
+        $this->postJson('/api/stock/purchases', [
+            'stock_item_id' => $item->id,
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertOk()->assertJson(['success' => true, 'new_balance' => 45000]);
+        $this->assertEquals(15, (int) $item->fresh()->stock_system);
+
+        // BUG-34: Team invite requires non-empty name and supports Finance & Accounting role
+        Mail::fake();
+        $this->postJson('/api/team/invite', [
+            'name' => '',
+            'email' => 'noname@example.com',
+            'role' => 'Admin CS',
+        ])->assertStatus(422);
+
+        $invFin = $this->postJson('/api/team/invite', [
+            'name' => 'Rina Keuangan',
+            'email' => 'rina.finance@example.com',
+            'role' => 'Finance & Accounting',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $this->assertDatabaseHas('team_members', [
+            'user_id' => $owner->id,
+            'name' => 'Rina Keuangan',
+            'email' => 'rina.finance@example.com',
+            'role' => 'Finance & Accounting',
+        ]);
+    }
 }
