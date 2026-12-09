@@ -47,15 +47,17 @@ class TeamController extends Controller
 
     public function index()
     {
-        $user = $this->getUser();
-        if (!$user) {
+        $actor = $this->getUser();
+        if (!$actor) {
             return redirect('/login');
         }
 
-        if (!$user->isOwner()) {
-            return redirect($user->isProduction() ? '/stock' : ($user->isFinance() ? '/finance' : '/dashboard'))
-                ->with('error', 'Akses dibatasi hanya untuk Owner.');
+        if (!$actor->hasOwnerAccess()) {
+            return redirect($actor->isProduction() ? '/stock' : '/dashboard')
+                ->with('error', 'Akses dibatasi hanya untuk Owner dan Finance & Accounting.');
         }
+
+        $user = $actor->getEffectiveOwner();
 
         $totalSeats = 99;
         $activeMembers = TeamMember::where('user_id', $user->id)->where('status', '!=', 'pending')->orderBy('created_at', 'desc')->get();
@@ -133,14 +135,16 @@ class TeamController extends Controller
 
     public function invite(Request $request)
     {
-        $user = $this->getUser();
-        if (!$user) {
+        $actor = $this->getUser();
+        if (!$actor) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        if (!$user->isOwner()) {
-            return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat mengundang anggota tim.'], 403);
+        if (!$actor->hasOwnerAccess()) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance & Accounting yang dapat mengundang anggota tim.'], 403);
         }
+
+        $user = $actor->getEffectiveOwner();
 
         // BUG-34: Require name and support Finance & Accounting role
         $request->validate([
@@ -258,10 +262,11 @@ class TeamController extends Controller
 
     public function resendInvite($id)
     {
-        $user = $this->getUser();
-        if (!$user || !$user->isOwner()) {
+        $actor = $this->getUser();
+        if (!$actor || !$actor->hasOwnerAccess()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
+        $user = $actor->getEffectiveOwner();
 
         $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $member->token = Str::random(64);
@@ -301,10 +306,11 @@ class TeamController extends Controller
 
     public function sendResetPassword($id)
     {
-        $user = $this->getUser();
-        if (!$user || !$user->isOwner()) {
+        $actor = $this->getUser();
+        if (!$actor || !$actor->hasOwnerAccess()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
+        $user = $actor->getEffectiveOwner();
 
         $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $member->token = Str::random(64);
@@ -334,10 +340,11 @@ class TeamController extends Controller
 
     public function toggleStatus($id)
     {
-        $user = $this->getUser();
-        if (!$user || !$user->isOwner()) {
+        $actor = $this->getUser();
+        if (!$actor || !$actor->hasOwnerAccess()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
+        $user = $actor->getEffectiveOwner();
 
         $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $newStatus = ($member->status === 'active') ? 'inactive' : 'active';
@@ -398,10 +405,11 @@ class TeamController extends Controller
 
     public function deleteMember($id)
     {
-        $user = $this->getUser();
-        if (!$user || !$user->isOwner()) {
+        $actor = $this->getUser();
+        if (!$actor || !$actor->hasOwnerAccess()) {
             return response()->json(['error' => 'Unauthorized'], 403);
         }
+        $user = $actor->getEffectiveOwner();
 
         $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
         $email = $member->email;

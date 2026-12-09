@@ -61,7 +61,7 @@ class StockController extends Controller
         $this->ensureDefaults($ownerId);
 
         $isProduction = $user->isProduction();
-        $isOwner = $user->isOwner();
+        $isOwner = $user->hasOwnerAccess();
 
         // Balance
         $balanceRecord = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
@@ -168,8 +168,8 @@ class StockController extends Controller
             $data['code'] = $code;
         }
 
-        // Only owner can directly set system stock through item edit, or if creating brand new item
-        if ($user->isOwner() || !$item) {
+        // Only owner/finance can directly set system stock through item edit, or if creating brand new item
+        if ($user->hasOwnerAccess() || !$item) {
             $data['stock_system'] = (int)$request->input('stock_system', 0);
         }
 
@@ -202,8 +202,8 @@ class StockController extends Controller
     public function deleteItem($id)
     {
         $user = Auth::user();
-        if (!$user->isOwner()) {
-            return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat menghapus barang.'], 403);
+        if (!$user->hasOwnerAccess()) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance & Accounting yang dapat menghapus barang.'], 403);
         }
 
         $ownerId = $user->getEffectiveOwnerId();
@@ -263,7 +263,7 @@ class StockController extends Controller
         $difference = $physicalStock - $systemStock;
 
         // If submitted by owner directly, auto-approve immediately
-        $isOwner = $user->isOwner();
+        $isOwner = $user->hasOwnerAccess();
         $status = $isOwner ? 'approved' : 'pending';
 
         $opname = StockOpname::create([
@@ -321,8 +321,8 @@ class StockController extends Controller
     public function verifyOpname(Request $request, $id)
     {
         $user = Auth::user();
-        if (!$user->isOwner()) {
-            return response()->json(['success' => false, 'error' => 'Hanya Owner yang dapat memverifikasi Stock Opname.'], 403);
+        if (!$user->hasOwnerAccess()) {
+            return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance & Accounting yang dapat memverifikasi Stock Opname.'], 403);
         }
 
         $ownerId = $user->getEffectiveOwnerId();
@@ -465,7 +465,7 @@ class StockController extends Controller
             $receiptPath = '/uploads/receipts/' . $filename;
         }
 
-        $isOwner = $user->isOwner();
+        $isOwner = $user->hasOwnerAccess();
         $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
 
         // BUG-33: Reject direct owner purchase or verify balance availability clearly

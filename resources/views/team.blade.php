@@ -715,7 +715,7 @@
                     <select id="inputInviteRole" class="form-control" style="width: 100%; height: 42px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 14px; font-size: 13px; color: #181c32; outline: none; background: #fff; cursor: pointer;">
                         <option value="Admin CS">Admin CS (Customer Service, Leads, Booking, Quotation)</option>
                         <option value="Divisi Produksi">Divisi Produksi (Progres Produksi, Stok, Opname, Pembelian)</option>
-                        <option value="Finance & Accounting">Finance &amp; Accounting (Keuangan, Invoice, Pembayaran, Payroll)</option>
+                        <option value="Finance & Accounting">Finance &amp; Accounting (Akses Penuh seperti Owner - Kelola Semua)</option>
                     </select>
                 </div>
                 <div class="form-group" style="margin-bottom: 16px;">

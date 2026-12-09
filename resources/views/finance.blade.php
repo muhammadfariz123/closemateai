@@ -627,7 +627,7 @@
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
                         </button>
-                        @if(auth()->user()?->isOwner())
+                        @if(auth()->user()?->hasOwnerAccess())
                         <button class="btn btn-outline" id="btnResetSampleData" onclick="resetSampleDataPrompt()" style="display: none; font-size: 12px; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
                             <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (<span id="sampleDataCountBadge">0</span>)
                         </button>

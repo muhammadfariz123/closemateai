@@ -1087,8 +1087,8 @@ class FinanceController extends Controller
     {
         $actor = auth()->user();
         $owner = $this->getEffectiveOwnerUser();
-        if (!$actor || !$actor->isOwner() || !$owner) {
-            return response()->json(['success' => false, 'message' => 'Hanya Owner yang dapat membersihkan data sampel.'], 403);
+        if (!$actor || !$actor->hasOwnerAccess() || !$owner) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner atau Finance & Accounting yang dapat membersihkan data sampel.'], 403);
         }
 
         $confirmation = strtoupper(trim((string) $request->input('confirmation_text', '')));

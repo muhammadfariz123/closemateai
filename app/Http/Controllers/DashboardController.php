@@ -34,8 +34,8 @@ class DashboardController extends Controller
         $pendingTakeovers = 0;
         $messagesSentToday = 0;
 
-        // Owner & Admin CS see chat / lead KPIs
-        if ($role === 'owner' || $role === 'admin_cs') {
+        // Owner, Finance & Admin CS see chat / lead KPIs
+        if ($role === 'owner' || $role === 'admin_cs' || $role === 'finance') {
             $totalConversations = Chat::where('user_id', $user->id)
                 ->whereHas('messages')
                 ->whereDate('updated_at', $today)
@@ -70,9 +70,9 @@ class DashboardController extends Controller
                 ->count();
         }
 
-        // Production summary for Divisi Produksi & Owner
+        // Production summary for Divisi Produksi, Owner & Finance
         $productionSummary = null;
-        if ($role === 'owner' || $role === 'production') {
+        if ($role === 'owner' || $role === 'production' || $role === 'finance') {
             $inProduction = Booking::where('user_id', $user->id)
                 ->whereDate('event_date', '<', $today)
                 ->where('production_status', '!=', 'Delivery')
@@ -112,8 +112,6 @@ class DashboardController extends Controller
                 $q->where('actor', $actor->name)
                   ->orWhereIn('type', ['production_updated', 'stock_opname', 'stock_purchase']);
             });
-        } elseif ($role === 'finance') {
-            $actQuery->whereIn('type', ['invoice_created', 'invoice_updated', 'invoice_paid', 'invoice_reverted', 'invoice_payment_added', 'invoice_payment_deleted', 'payment_verified', 'expense_created', 'expense_deleted', 'payroll_published', 'stock_purchase_verified']);
         }
 
         $activities = $actQuery->take(10)->get();

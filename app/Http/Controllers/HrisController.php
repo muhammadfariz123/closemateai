@@ -270,8 +270,8 @@ class HrisController extends Controller
         session(['hris_user_id' => $user->id]);
         session(['hris_active_emp_id' => $employee->id]);
 
-        $isOwnerOrAdmin = $user->isOwner()
-            || in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor'])
+        $isOwnerOrAdmin = $user->hasOwnerAccess()
+            || in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor', 'finance'])
             || in_array(strtolower((string) $employee->role), ['owner', 'admin', 'hr', 'supervisor']);
 
         return response()->json([
@@ -614,7 +614,7 @@ class HrisController extends Controller
         $userId = session('hris_user_id') ?: Auth::id();
         $user = $userId ? User::find($userId) : null;
         $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
+        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
 
         $month = $request->input('month', Carbon::now()->format('Y-m'));
 
@@ -691,7 +691,7 @@ class HrisController extends Controller
         $userId = session('hris_user_id') ?: Auth::id();
         $user = $userId ? User::find($userId) : null;
         $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
+        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisLeave::where('user_id', $ownerId)->with('employee');
         if (!$isOwnerOrAdmin && $activeEmp) {
@@ -775,7 +775,7 @@ class HrisController extends Controller
         $userId = session('hris_user_id') ?: Auth::id();
         $user = $userId ? User::find($userId) : null;
         $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
+        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisOvertime::where('user_id', $ownerId)->with('employee');
         if (!$isOwnerOrAdmin && $activeEmp) {
@@ -803,7 +803,7 @@ class HrisController extends Controller
         $userId = session('hris_user_id') ?: Auth::id();
         $user = $userId ? User::find($userId) : null;
         $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->role === 'owner' || empty($user->owner_id) || ($activeEmp && $activeEmp->role === 'owner'));
+        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
 
         $query = HrisPayroll::where('user_id', $ownerId)->with('employee');
         if (!$isOwnerOrAdmin && $activeEmp) {

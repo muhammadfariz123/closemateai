@@ -407,7 +407,7 @@ class AuditVerificationTest extends TestCase
         $this->actingAs($prodUser);
         $this->postJson('/settings/business-profile', ['dp_percentage' => 50])->assertStatus(403);
 
-        // Finance can open finance, record payment, and gets logged; cannot change settings (403)
+        // Finance & Accounting has full Owner-level access (can manage finance, settings, team, leads, knowledge, stock)
         $inv = Invoice::create([
             'user_id' => $owner->id,
             'invoice_number' => 'INV-202612-001',
@@ -420,6 +420,10 @@ class AuditVerificationTest extends TestCase
         ]);
         $this->actingAs($finUser);
         $this->getJson('/api/finance/expenses')->assertOk();
+        $this->get('/team')->assertOk();
+        $this->get('/settings')->assertOk();
+        $this->get('/leads')->assertOk();
+        $this->get('/knowledge')->assertOk();
         $this->postJson("/api/invoices/{$inv->id}/payments", [
             'amount' => 1500000,
             'method' => 'Transfer Bank',
@@ -428,7 +432,17 @@ class AuditVerificationTest extends TestCase
             'user_id' => $owner->id,
             'type' => 'invoice_payment_added',
         ]);
-        $this->postJson('/settings/business-profile', ['dp_percentage' => 50])->assertStatus(403);
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 25])->assertOk()->assertJson(['success' => true]);
+        $this->assertEquals(25, (int) $owner->fresh()->dp_percentage);
+        $this->postJson('/api/team/invite', [
+            'name' => 'CS Dari Finance',
+            'email' => 'cs.from.finance@penapict.my.id',
+            'role' => 'Admin CS',
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseHas('team_members', [
+            'user_id' => $owner->id,
+            'email' => 'cs.from.finance@penapict.my.id',
+        ]);
 
         // Stock insufficient balance test (BUG-33)
         ProductionBalance::create(['user_id' => $owner->id, 'balance' => 100000]);

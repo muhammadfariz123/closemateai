@@ -17,7 +17,7 @@ class OwnerOnly
     {
         $user = auth()->user();
 
-        if (!$user || !$user->isOwner()) {
+        if (!$user || !$user->hasOwnerAccess()) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,

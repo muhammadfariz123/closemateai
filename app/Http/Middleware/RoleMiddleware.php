@@ -23,8 +23,10 @@ class RoleMiddleware
         }
 
         $userRole = $user->getNormalizedRole();
+        $hasAccess = in_array($userRole, $roles, true)
+            || ($userRole === 'finance' && in_array('owner', $roles, true));
 
-        if (!in_array($userRole, $roles, true)) {
+        if (!$hasAccess) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,

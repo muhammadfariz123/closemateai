@@ -13,7 +13,8 @@ class SettingsController extends Controller
 {
     private function getUser()
     {
-        return Auth::user() ?? User::first();
+        $actor = Auth::user();
+        return ($actor ? $actor->getEffectiveOwner() : null) ?? User::first();
     }
 
     public function index()
@@ -187,12 +188,24 @@ class SettingsController extends Controller
             }
         }
 
-        $user->business_name = strip_tags((string) $request->business_name);
-        $user->business_wa_number = $request->business_wa_number;
-        $user->name = strip_tags((string) $request->name);
-        $user->email = $request->email;
-        $user->category = strip_tags((string) $request->category);
-        $user->business_description = strip_tags((string) $request->business_description);
+        if ($request->has('business_name')) {
+            $user->business_name = strip_tags((string) $request->business_name);
+        }
+        if ($request->has('business_wa_number')) {
+            $user->business_wa_number = $request->business_wa_number;
+        }
+        if ($request->has('name')) {
+            $user->name = strip_tags((string) $request->name);
+        }
+        if ($request->filled('email')) {
+            $user->email = $request->email;
+        }
+        if ($request->has('category')) {
+            $user->category = strip_tags((string) $request->category);
+        }
+        if ($request->has('business_description')) {
+            $user->business_description = strip_tags((string) $request->business_description);
+        }
 
         if ($request->has('tagline')) {
             $taglineVal = strip_tags(trim($request->input('tagline', '')));
@@ -337,10 +350,11 @@ class SettingsController extends Controller
 
     public function regeneratePublicTokens(Request $request)
     {
-        $owner = $this->getUser();
-        if (!$owner || !$owner->isOwner()) {
+        $actor = Auth::user() ?? User::first();
+        if (!$actor || !$actor->hasOwnerAccess()) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
+        $owner = $actor->getEffectiveOwner();
 
         $owner->public_booking_token = bin2hex(random_bytes(16));
         $owner->public_calendar_token = bin2hex(random_bytes(16));
@@ -390,7 +404,7 @@ class SettingsController extends Controller
 
     public function changePassword(Request $request)
     {
-        $user = $this->getUser();
+        $user = Auth::user() ?? $this->getUser();
         if (!$user) {
             return response()->json(['success' => false, 'message' => 'User tidak ditemukan'], 404);
         }

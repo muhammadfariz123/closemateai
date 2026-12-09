@@ -203,9 +203,6 @@ class AuthController extends Controller
         if ($user->isProduction()) {
             return redirect('/stock');
         }
-        if ($user->isFinance()) {
-            return redirect('/finance');
-        }
         return redirect('/dashboard');
     }
 
@@ -251,9 +248,6 @@ class AuthController extends Controller
         }
         if ($user->isProduction()) {
             return redirect('/stock');
-        }
-        if ($user->isFinance()) {
-            return redirect('/finance');
         }
         return redirect('/dashboard');
     }

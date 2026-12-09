@@ -183,6 +183,11 @@ class User extends Authenticatable
         return empty($this->owner_id) && ($this->role === 'owner' || empty($this->role));
     }
 
+    public function hasOwnerAccess(): bool
+    {
+        return $this->isOwner() || $this->isFinance();
+    }
+
     public function getPublicBookingToken(): string
     {
         if (empty($this->public_booking_token)) {
