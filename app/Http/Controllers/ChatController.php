@@ -268,6 +268,7 @@ class ChatController extends Controller
         $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
         $clientName = $chat->client_name ?: $chat->client_wa_number;
 
+        \App\Models\Booking::where('user_id', $user->id)->where('lead_id', $chat->id)->update(['lead_id' => null]);
         Message::where('chat_id', $chat->id)->delete();
         $chat->delete();
 

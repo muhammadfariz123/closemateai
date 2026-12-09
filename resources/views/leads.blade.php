@@ -487,7 +487,7 @@
 
         async function fetchLeads() {
             try {
-                let res = await fetch('/api/chats');
+                let res = await fetch('/api/chats', { cache: 'no-store' });
                 let data = await res.json();
                 allLeads = Array.isArray(data) ? data : [];
                 renderLeads();
@@ -873,10 +873,16 @@
                     method: 'DELETE',
                     headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
                 });
-                if(res.ok) {
+                const data = await res.json().catch(() => ({}));
+                if(res.ok && data.success !== false) {
+                    const deletedId = String(deletingLeadId);
+                    leadsData = leadsData.filter(l => String(l.id) !== deletedId);
+                    renderLeads();
                     showToast('Lead dihapus', 'fa-trash-can');
                     closeDeleteModal();
-                    fetchLeads();
+                    await fetchLeads();
+                } else {
+                    showToast(data.error || 'Gagal menghapus lead', 'fa-circle-exclamation');
                 }
             } catch(e) {
                 console.error(e);
