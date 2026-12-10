@@ -627,7 +627,7 @@
 
         async function loadBookings() {
             try {
-                let res = await fetch('/api/bookings');
+                let res = await fetch('/api/bookings?_t=' + Date.now(), { cache: 'no-store' });
                 globalBookings = await res.json();
                 
                 // Sync local storage if any
@@ -1316,14 +1316,19 @@
                     throw new Error(data?.error || data?.message || 'Gagal menyimpan booking');
                 }
                 return data;
-            }).then(data => {
+            }).then(async data => {
                 if(window.logSysActivity && !editingBookingId) {
                     window.logSysActivity('Lead', 'Sistem', 'Booking / Lead baru ditambahkan', 'Klien: ' + payload.client_name + ' (' + (payload.event_date || '-') + ')', 'fa-bolt', 'purple');
                 }
 
                 showToast(editingBookingId ? 'Booking diperbarui!' : 'Booking ditambahkan!');
                 closeBookingModal();
-                loadBookings(); // Reload data
+                await loadBookings(); // Reload fresh data from DB
+
+                const wsPanel = document.getElementById('workspace_panel');
+                if (window.currentWorkspaceBookingId && wsPanel && wsPanel.style.display !== 'none') {
+                    openWorkspace(window.currentWorkspaceBookingId, window.currentWorkspaceTab || 'ringkasan');
+                }
                 
                 btn.innerHTML = 'Simpan Booking';
                 btn.disabled = false;
@@ -2144,6 +2149,7 @@
         };
 
         window.switchWorkspaceTab = function(tab) {
+            window.currentWorkspaceTab = tab;
             const ring = document.getElementById('ws_section_ringkasan');
             const ws = document.getElementById('ws_section_workspace');
             const b1 = document.getElementById('ws_btn_ringkasan');
@@ -2199,7 +2205,8 @@
         const defaultTitleH1 = "Booking & Operasional Management";
         const defaultTitleP = "Pantau jadwal acara, pembayaran, biaya operasional, dan estimasi profit setiap klien.";
 
-        function openWorkspace(id) {
+        function openWorkspace(id, preserveTab = 'ringkasan') {
+            window.currentWorkspaceBookingId = id;
             const bookings = globalBookings;
             const b = bookings.find(x => x.id == id);
             if (!b) return;
@@ -2267,7 +2274,9 @@
 
             const wsDetailsEl = document.getElementById('ws_workspace_details');
             if (wsDetailsEl) {
-                const crewList = Array.isArray(b.team_members) ? b.team_members.join(', ') : (b.team_members || '-');
+                const crewList = Array.isArray(b.team_members) && b.team_members.length > 0
+                    ? b.team_members.map(t => (t && typeof t === 'object') ? `${t.name || '-'}${t.role ? ' (' + t.role + ')' : ''}` : String(t)).join(', ')
+                    : (typeof b.team_members === 'string' && b.team_members.trim() ? b.team_members : '-');
                 wsDetailsEl.innerHTML = `
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
                         <div><strong>Waktu Akad / Mulai:</strong> ${window.escapeHtml(b.akad_time || b.start_time || '-')}</div>
@@ -2284,7 +2293,7 @@
                     </div>
                 `;
             }
-            window.switchWorkspaceTab('ringkasan');
+            window.switchWorkspaceTab(preserveTab || 'ringkasan');
             
             const badgeColorMap = {
                 'DP 1': 'background: rgba(255, 199, 0, 0.1); color: #b38b00; border: 1px solid #ffc700;',
@@ -2359,6 +2368,7 @@
         }
 
         function closeWorkspace() {
+            window.currentWorkspaceBookingId = null;
             document.getElementById('workspace_panel').style.display = 'none';
             
             document.getElementById('main_title_h1').innerText = defaultTitleH1;
