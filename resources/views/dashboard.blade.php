@@ -317,7 +317,7 @@
         </div>
 
         <div class="grid-main">
-            <div class="panel">
+            <div class="panel" style="min-width: 0; overflow: hidden;">
                 <div class="panel-header">
                     <div class="panel-title">
                         <h3>WhatsApp Gateway Status</h3>
@@ -368,7 +368,7 @@
                 </div>
             </div>
 
-            <div class="panel">
+            <div class="panel" style="min-width: 0; overflow: hidden;">
                 <div class="panel-header">
                     <div class="panel-title">
                         <h3>Quick Activity Feed</h3>
@@ -418,25 +418,24 @@
                 if (data.feed && data.feed.length > 0) {
                     let html = '';
                     data.feed.forEach(item => {
-                        let rolePill = item.actor_role ? ` <span style="font-size:9px;background:#eef2ff;color:#4f46e5;padding:1px 5px;border-radius:4px;font-weight:600;margin-left:4px;">${esc(item.actor_role)}</span>` : '';
-                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 500; color: var(--text-dark); text-align: right;">${esc(item.actor)}${rolePill}</div>` : '';
+                        let rolePill = item.actor_role ? `<div style="margin-top: 2px;"><span style="display:inline-block;font-size:9px;background:#eef2ff;color:#4f46e5;padding:1px 6px;border-radius:4px;font-weight:600;white-space:nowrap;">${esc(item.actor_role)}</span></div>` : '';
+                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 600; color: var(--text-dark); word-break: break-word;">${esc(item.actor)}</div>${rolePill}` : '';
                         let rawTitle = String(item.title || '');
-                        let displayTitle = rawTitle.length > 35 ? rawTitle.substring(0, 35) + '...' : rawTitle;
                         let deletedBadge = item.is_deleted_subject ? ' <span style="font-size:10px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;">(dihapus)</span>' : '';
                         let deletedStyle = item.is_deleted_subject ? 'opacity: 0.65; pointer-events: none; cursor: default;' : '';
                         
                         html += `
-                        <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border-color); align-items: center; ${deletedStyle}">
-                            <div style="min-width: 32px; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; color: ${esc(item.color || 'var(--primary)')}; font-size: 14px;">
+                        <div style="display: flex; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); align-items: flex-start; min-width: 0; ${deletedStyle}">
+                            <div style="min-width: 32px; width: 32px; height: 32px; border-radius: 50%; background-color: rgba(0,0,0,0.05); display: flex; align-items: center; justify-content: center; color: ${esc(item.color || 'var(--primary)')}; font-size: 14px; flex-shrink: 0; margin-top: 2px;">
                                 <i class="${esc(item.icon || 'fa-solid fa-bolt')}"></i>
                             </div>
                             <div style="flex: 1; min-width: 0;">
-                                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-dark); margin: 0 0 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(displayTitle)}${deletedBadge}</h4>
-                                <p style="font-size: 12px; color: var(--text-muted); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.desc || '')}</p>
+                                <h4 style="font-size: 13px; font-weight: 600; color: var(--text-dark); margin: 0 0 4px 0; word-break: break-word;">${esc(rawTitle)}${deletedBadge}</h4>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0; line-height: 1.4; word-break: break-word;">${esc(item.desc || '')}</p>
                             </div>
-                            <div style="text-align: right; min-width: 60px;">
+                            <div style="text-align: right; flex-shrink: 0; max-width: 155px;">
                                 ${actorDisplay}
-                                <div style="font-size: 10px; color: var(--text-muted);">${esc(item.time || '')}</div>
+                                <div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">${esc(item.time || '')}</div>
                             </div>
                         </div>`;
                     });
