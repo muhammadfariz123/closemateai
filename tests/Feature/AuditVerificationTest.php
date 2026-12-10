@@ -1718,6 +1718,14 @@ class AuditVerificationTest extends TestCase
         $statsWithPast = $this->getJson('/api/dashboard/stats')->assertOk()->json();
         $this->assertEquals(1, (int) ($statsWithPast['production_summary']['in_production'] ?? -1));
 
+        // Marking past booking as 'Selesai & Terkirim' must reduce In-Production to 0 in DB
+        $this->postJson('/api/bookings', [
+            'id' => $pastId,
+            'production_status' => 'Selesai & Terkirim',
+        ])->assertOk();
+        $statsAfterDone = $this->getJson('/api/dashboard/stats')->assertOk()->json();
+        $this->assertEquals(0, (int) ($statsAfterDone['production_summary']['in_production'] ?? -1));
+
         // BUG-16: Empty track or deadline before event_date is rejected (422); valid track persists & logs
         $this->postJson('/api/bookings', [
             'id' => $futureId,

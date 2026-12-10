@@ -454,7 +454,7 @@
 
         async function loadProjects() {
             try {
-                let res = await fetch('/api/bookings');
+                let res = await fetch('/api/bookings?_t=' + Date.now(), { cache: 'no-store' });
                 globalBookings = await res.json();
                 renderProjects();
             } catch(e) {
@@ -492,10 +492,12 @@
             const todayMidnight = new Date();
             todayMidnight.setHours(0, 0, 0, 0);
 
+            const completedStatuses = ['delivery', 'selesai', 'selesai & terkirim', 'delivered', 'completed', 'done'];
             let html = '';
             globalBookings.forEach(b => {
-                // BUG-17: Count only bookings where event_date < today and production_status !== 'Delivery'
-                if (b.event_date && b.production_status !== 'Delivery' && b.production_status !== 'Selesai') {
+                // BUG-17: Count only bookings where event_date < today and production_status is not completed/delivered
+                const prodStatusLower = String(b.production_status || '').trim().toLowerCase();
+                if (b.event_date && !completedStatuses.includes(prodStatusLower)) {
                     const evD = new Date(String(b.event_date).substring(0, 10) + 'T00:00:00');
                     if (!isNaN(evD.getTime()) && evD < todayMidnight) {
                         statInProduction++;
