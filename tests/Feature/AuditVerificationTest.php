@@ -1726,6 +1726,19 @@ class AuditVerificationTest extends TestCase
         $statsAfterDone = $this->getJson('/api/dashboard/stats')->assertOk()->json();
         $this->assertEquals(0, (int) ($statsAfterDone['production_summary']['in_production'] ?? -1));
 
+        // Future booking explicitly moved to 'Proses Edit' DOES count as 1 In-Production, and returns to 0 when marked 'Selesai & Terkirim'
+        $this->postJson('/api/bookings', [
+            'id' => $futureId,
+            'production_status' => 'Proses Edit',
+        ])->assertOk();
+        $statsFutureEditing = $this->getJson('/api/dashboard/stats')->assertOk()->json();
+        $this->assertEquals(1, (int) ($statsFutureEditing['production_summary']['in_production'] ?? -1));
+
+        $this->postJson('/api/bookings', [
+            'id' => $futureId,
+            'production_status' => 'Pre-Event',
+        ])->assertOk();
+
         // BUG-16: Empty track or deadline before event_date is rejected (422); valid track persists & logs
         $this->postJson('/api/bookings', [
             'id' => $futureId,

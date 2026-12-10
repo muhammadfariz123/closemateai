@@ -493,15 +493,17 @@
             todayMidnight.setHours(0, 0, 0, 0);
 
             const completedStatuses = ['delivery', 'selesai', 'selesai & terkirim', 'delivered', 'completed', 'done'];
+            const preEventStatuses = ['', 'pre-event', 'pre event'];
             let html = '';
             globalBookings.forEach(b => {
-                // BUG-17: Count only bookings where event_date < today and production_status is not completed/delivered
+                // BUG-17: Count bookings in active production (Hari H / Proses Edit / Revisi) OR past events not yet Delivery/Selesai & Terkirim
                 const prodStatusLower = String(b.production_status || '').trim().toLowerCase();
-                if (b.event_date && !completedStatuses.includes(prodStatusLower)) {
-                    const evD = new Date(String(b.event_date).substring(0, 10) + 'T00:00:00');
-                    if (!isNaN(evD.getTime()) && evD < todayMidnight) {
-                        statInProduction++;
-                    }
+                const isCompleted = completedStatuses.includes(prodStatusLower);
+                const isActiveProdStatus = !isCompleted && !preEventStatuses.includes(prodStatusLower);
+                const evD = b.event_date ? new Date(String(b.event_date).substring(0, 10) + 'T00:00:00') : null;
+                const isPastEvent = evD && !isNaN(evD.getTime()) && evD < todayMidnight;
+                if (!isCompleted && (isPastEvent || isActiveProdStatus)) {
+                    statInProduction++;
                 }
                 
                 let deadlineHtml = '';

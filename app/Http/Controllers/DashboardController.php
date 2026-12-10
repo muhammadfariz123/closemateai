@@ -74,8 +74,11 @@ class DashboardController extends Controller
         $productionSummary = null;
         if ($role === 'owner' || $role === 'production' || $role === 'finance') {
             $inProduction = Booking::where('user_id', $user->id)
-                ->whereDate('event_date', '<', $today)
                 ->whereRaw("LOWER(COALESCE(production_status, '')) NOT IN ('delivery', 'selesai', 'selesai & terkirim', 'delivered', 'completed', 'done')")
+                ->where(function ($q) use ($today) {
+                    $q->whereDate('event_date', '<', $today)
+                      ->orWhereRaw("LOWER(COALESCE(production_status, 'pre-event')) NOT IN ('', 'pre-event', 'pre event')");
+                })
                 ->count();
             $lowStockCount = StockItem::where('user_id', $user->id)
                 ->whereColumn('stock_system', '<=', 'min_stock')
