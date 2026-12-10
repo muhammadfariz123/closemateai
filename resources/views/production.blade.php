@@ -350,8 +350,8 @@
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Nama PIC</label>
-                        <input type="text" class="form-control" id="trackPicName" placeholder="Contoh: bekti">
+                        <label>Nama PIC <span style="color:#ef4444;">*</span></label>
+                        <input type="text" class="form-control" id="trackPicName" placeholder="Contoh: bekti" required>
                     </div>
                     <div class="form-group">
                         <label>Nomor WA PIC</label>
@@ -370,8 +370,8 @@
                 </div>
                 <div class="form-row">
                     <div class="form-group">
-                        <label>Tanggal Deadline Task</label>
-                        <input type="date" class="form-control" id="trackDeadline">
+                        <label>Tanggal Deadline Task <span style="color:#ef4444;">*</span></label>
+                        <input type="date" class="form-control" id="trackDeadline" required>
                     </div>
                     <div class="form-group">
                         <label>Tanggal Reminder WA</label>
@@ -473,6 +473,14 @@
             const container = document.getElementById('projects_container');
             if (globalBookings.length === 0) {
                 container.innerHTML = '<div style="color: var(--text-muted);">Belum ada project booking.</div>';
+                const elInProd = document.getElementById('stat-in-production');
+                const elH3 = document.getElementById('stat-h3');
+                const elOverdue = document.getElementById('stat-overdue');
+                if (elInProd) elInProd.innerText = 0;
+                if (elH3) elH3.innerText = 0;
+                if (elOverdue) elOverdue.innerText = 0;
+                const workloadEl = document.getElementById('pic-workload-container');
+                if (workloadEl) workloadEl.innerHTML = '<div style="color: var(--text-muted); font-size: 13px;">Belum ada task yang ditugaskan.</div>';
                 return;
             }
 

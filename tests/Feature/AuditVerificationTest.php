@@ -1671,4 +1671,94 @@ class AuditVerificationTest extends TestCase
             'cf-turnstile-response' => 'valid-mock-token',
         ])->assertOk()->assertJson(['success' => true]);
     }
+
+    public function test_bug16_bug17_bug18_production_track_in_production_count_and_activity_logs(): void
+    {
+        $owner = User::create([
+            'name' => 'Owner Studio',
+            'email' => 'owner.b16@penapict.my.id',
+            'password' => Hash::make('Secret123!'),
+            'role' => 'owner',
+            'business_name' => 'PENAPICT',
+        ]);
+        $staff = User::create([
+            'name' => 'Sari Admin CS',
+            'email' => 'sari.b16@penapict.my.id',
+            'password' => Hash::make('Secret123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+
+        // BUG-17: Future booking does NOT count as In-Production; past non-Delivery booking DOES count
+        $this->actingAs($owner);
+        $futureRes = $this->postJson('/api/bookings', [
+            'client_name' => 'Acara Masa Depan',
+            'client_wa_number' => '081234560001',
+            'event_date' => now()->addDays(30)->format('Y-m-d'),
+            'package_name' => 'Paket Gold',
+            'package_price' => 5000000,
+            'production_status' => 'Pre-Event',
+        ])->assertOk();
+        $futureId = $futureRes->json('booking.id');
+
+        $statsFutureOnly = $this->getJson('/api/dashboard/stats')->assertOk()->json();
+        $this->assertEquals(0, (int) ($statsFutureOnly['production_summary']['in_production'] ?? -1));
+
+        $pastRes = $this->postJson('/api/bookings', [
+            'client_name' => 'Acara Sudah Lewat',
+            'client_wa_number' => '081234560002',
+            'event_date' => now()->subDays(5)->format('Y-m-d'),
+            'package_name' => 'Paket Gold',
+            'package_price' => 5000000,
+            'production_status' => 'Editing',
+        ])->assertOk();
+        $pastId = $pastRes->json('booking.id');
+
+        $statsWithPast = $this->getJson('/api/dashboard/stats')->assertOk()->json();
+        $this->assertEquals(1, (int) ($statsWithPast['production_summary']['in_production'] ?? -1));
+
+        // BUG-16: Empty track or deadline before event_date is rejected (422); valid track persists & logs
+        $this->postJson('/api/bookings', [
+            'id' => $futureId,
+            'production_tracks' => [['category' => '', 'pic' => '', 'deadline' => '']],
+        ])->assertStatus(422);
+
+        $this->postJson('/api/bookings', [
+            'id' => $futureId,
+            'production_tracks' => [[
+                'category' => 'Foto Editing',
+                'pic' => 'Bekti',
+                'deadline' => now()->addDays(5)->format('Y-m-d'), // before futureId event_date (+30d)
+            ]],
+        ])->assertStatus(422);
+
+        $this->postJson('/api/bookings', [
+            'id' => $futureId,
+            'production_tracks' => [[
+                'category' => 'Foto Editing',
+                'pic' => 'Bekti',
+                'deadline' => now()->addDays(35)->format('Y-m-d'),
+            ]],
+        ])->assertOk()->assertJson(['success' => true]);
+
+        // BUG-18: Actor uses authenticated user's name (not business_name) & logs lead/booking/invoice/quotation/settle
+        $this->actingAs($staff);
+        $this->postJson('/api/invoices', [
+            'client_name' => 'Klien Invoice Sari',
+            'client_wa_number' => '081234560003',
+            'items' => [['name' => 'Paket Gold', 'qty' => 1, 'price' => 5000000]],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'invoice_created',
+            'actor' => 'Sari Admin CS',
+        ]);
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'production_updated',
+            'actor' => 'Owner Studio',
+        ]);
+    }
 }

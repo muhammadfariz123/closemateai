@@ -169,7 +169,7 @@ class BookingController extends Controller
                 foreach ($request->input('production_tracks') as $tIdx => $track) {
                     $cat = trim((string) ($track['category'] ?? ($track['title'] ?? '')));
                     $pic = trim((string) ($track['pic'] ?? ($track['pic_name'] ?? '')));
-                    $dl = trim((string) ($track['deadline'] ?? ''));
+                    $dl = trim((string) ($track['deadline'] ?? ($track['deadline_task'] ?? '')));
                     if ($cat === '' || $pic === '' || $dl === '') {
                         return response()->json([
                             'success' => false,
