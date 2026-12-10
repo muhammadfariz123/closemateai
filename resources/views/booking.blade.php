@@ -2280,7 +2280,7 @@
                         <div><strong>Catatan Khusus:</strong> ${window.escapeHtml(b.notes || b.special_request || '-')}</div>
                     </div>
                     <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
-                        <button type="button" class="btn btn-outline" onclick="editBooking('${b.id}')" style="font-size: 12px;"><i class="fa-solid fa-pen"></i> Edit Rundown, Vendor &amp; Crew</button>
+                        <button type="button" class="btn btn-outline" onclick="openBookingModal('${b.id}')" style="font-size: 12px;"><i class="fa-solid fa-pen"></i> Edit Rundown, Vendor &amp; Crew</button>
                     </div>
                 `;
             }
