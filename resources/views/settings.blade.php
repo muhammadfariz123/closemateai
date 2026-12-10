@@ -829,7 +829,7 @@
                     </div>
 
                     <h3 style="font-size: 18px; font-weight: 600; margin-bottom: 4px; color: var(--text-dark);">{{ $sharedPlanName ?? 'PENAPICT Pro' }}</h3>
-                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">Rp125.000 / bulan atau Rp1.250.000 / tahun</p>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 20px;">{{ $sharedPlanPrice ?? 'Rp125.000 / bulan atau Rp1.250.000 / tahun' }}</p>
                     
                     <button class="btn btn-outline" style="width: 100%; margin-bottom: 24px;" onclick="window.showSettingsToast('Paket aktif: {{ $sharedPlanName ?? 'PENAPICT Pro' }}', false)">Manage Subscription</button>
                     

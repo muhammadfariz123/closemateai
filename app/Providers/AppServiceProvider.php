@@ -33,9 +33,13 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('sharedOwner', $effectiveOwner);
                 $view->with('sharedBusinessName', $effectiveOwner?->business_name ?: 'PENAPICT');
                 $view->with('sharedPlanName', 'Pro Studio');
+                $view->with('sharedPlanPrice', 'Rp125.000 / bulan atau Rp1.250.000 / tahun');
+                $view->with('sharedPlanSeats', 99);
             } else {
                 $view->with('sharedBusinessName', 'PENAPICT');
                 $view->with('sharedPlanName', 'Pro Studio');
+                $view->with('sharedPlanPrice', 'Rp125.000 / bulan atau Rp1.250.000 / tahun');
+                $view->with('sharedPlanSeats', 99);
             }
         });
     }

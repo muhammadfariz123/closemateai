@@ -2856,6 +2856,7 @@
                     if (brand) brand.innerText = state.settings.studio_name;
                 }
                 state.employee = data.employee;
+                state.userRole = data.user_role || (data.role || '');
                 state.employees = data.employees || [];
                 state.todayAttendance = data.today_attendance;
 
@@ -2955,6 +2956,7 @@
             if (json.success) {
                 state.isLoggedIn = true;
                 state.employee = json.employee;
+                state.userRole = json.user_role || (json.role || '');
                 loadInitialData();
             } else {
                 if (errBanner) {
@@ -3046,8 +3048,26 @@
         }
     }
 
+    function showHrisToast(msg, isError = false) {
+        let box = document.getElementById('hris_toast_box');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'hris_toast_box';
+            box.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:99999;display:flex;flex-direction:column;gap:8px;max-width:90vw;';
+            document.body.appendChild(box);
+        }
+        const t = document.createElement('div');
+        t.style.cssText = `background:${isError ? '#dc2626' : '#0f172a'};color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,0.2);text-align:center;`;
+        t.textContent = msg;
+        box.appendChild(t);
+        setTimeout(() => t.remove(), 3500);
+    }
+
     async function handleLogout() {
-        if (!confirm('Yakin ingin keluar dari aplikasi?')) return;
+        const ok = window.confirmModal
+            ? await window.confirmModal({ title: 'Keluar HRIS', message: 'Yakin ingin keluar dari aplikasi?', confirmText: 'Keluar', danger: true })
+            : true;
+        if (!ok) return;
         const res = await fetch('/api/hris/auth/logout', { method: 'POST', headers: { 'X-CSRF-TOKEN': getHrisCsrfToken() } });
         const json = await res.json().catch(() => ({}));
         if (json.csrf_token) setHrisCsrfToken(json.csrf_token);
@@ -3064,7 +3084,8 @@
         const canManage = ['owner', 'admin', 'hr', 'supervisor'].includes((emp.role || '').toLowerCase());
         const backDashBtn = document.getElementById('btnBackToDashboard');
         if (backDashBtn) {
-            backDashBtn.style.display = ((emp.role || '').toLowerCase() !== 'karyawan') ? 'inline-flex' : 'none';
+            const uRole = (state.userRole || (state.user && state.user.role) || emp.role || '').toLowerCase();
+            backDashBtn.style.display = (uRole !== 'karyawan' && uRole !== '') ? 'inline-flex' : 'none';
         }
         const switchBtn = document.getElementById('appRoleSwitchContainer');
         if (switchBtn) {
@@ -3371,10 +3392,10 @@
         document.getElementById('modalCamera').classList.remove('active');
     }
 
-    function handleClockOutClick() {
-        // Validation matching expo app: Clock in first!
+    async function handleClockOutClick() {
+        // Validation: Clock in first!
         if (!state.todayAttendance || !state.todayAttendance.clock_in) {
-            alert('WAJIB CLOCK IN DULU:\n\nAnda belum melakukan Clock In hari ini. Silakan lakukan Clock In terlebih dahulu sebelum Clock Out.');
+            showHrisToast('WAJIB CLOCK IN DULU: Anda belum melakukan Clock In hari ini.', true);
             return;
         }
 
@@ -3382,7 +3403,10 @@
         const now = new Date();
         const hour = now.getHours();
         if (hour < 17) {
-            if (confirm('Belum Waktunya Pulang!\n\nShift Kerja Studio berakhir pada pk 17:00 WIB.\nApakah Anda yakin ingin Izin Pulang Cepat / Simulasi Clock Out?')) {
+            const ok = window.confirmModal
+                ? await window.confirmModal({ title: 'Belum Waktunya Pulang', message: 'Shift Kerja Studio berakhir pada pk 17:00 WIB. Yakin ingin Izin Pulang Cepat / Clock Out sekarang?', confirmText: 'Ya, Clock Out' })
+                : true;
+            if (ok) {
                 openCameraModal('out');
             }
         } else {
@@ -4682,5 +4706,23 @@
     }
 </script>
 
+<script>
+    window.confirmModal = window.confirmModal || function({ title = 'Konfirmasi', message = '', confirmText = 'Ya', cancelText = 'Batal', danger = false } = {}) {
+        return new Promise(resolve => {
+            const ov = document.createElement('div');
+            ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+            const box = document.createElement('div');
+            box.style.cssText = 'background:#fff;border-radius:16px;padding:20px;max-width:360px;width:100%;box-shadow:0 20px 40px rgba(0,0,0,0.2);';
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+            box.innerHTML = `<h3 style="margin:0 0 8px 0;font-size:15px;font-weight:700;color:#0f172a;">${esc(title)}</h3><p style="margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.5;">${esc(message)}</p><div style="display:flex;gap:8px;justify-content:flex-end;"><button type="button" data-act="cancel" style="padding:8px 14px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-weight:600;font-size:12px;cursor:pointer;">${esc(cancelText)}</button><button type="button" data-act="ok" style="padding:8px 14px;border-radius:8px;border:none;background:${danger ? '#dc2626' : '#4f46e5'};color:#fff;font-weight:600;font-size:12px;cursor:pointer;">${esc(confirmText)}</button></div>`;
+            ov.appendChild(box);
+            document.body.appendChild(ov);
+            const done = val => { ov.remove(); resolve(val); };
+            box.querySelector('[data-act="cancel"]').onclick = () => done(false);
+            box.querySelector('[data-act="ok"]').onclick = () => done(true);
+            ov.onclick = e => { if (e.target === ov) done(false); };
+        });
+    };
+</script>
 </body>
 </html>

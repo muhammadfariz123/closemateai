@@ -416,28 +416,28 @@
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-title">TOTAL OMSET</div>
-                    <div class="stat-value" id="val_omset">Rp 0</div>
+                    <div class="stat-value" id="val_omset"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
                     <div class="stat-icon"><i class="fa-solid fa-wallet"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title">UANG MASUK</div>
-                    <div class="stat-value" id="val_masuk">Rp 0</div>
+                    <div class="stat-value" id="val_masuk"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
                     <div class="stat-icon"><i class="fa-solid fa-arrow-trend-up"></i></div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-title">SISA PIUTANG KLIEN</div>
-                    <div class="stat-value" id="val_piutang">Rp 0</div>
+                    <div class="stat-value" id="val_piutang"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
                     <div class="stat-icon"><i class="fa-solid fa-hand-holding-dollar"></i></div>
                 </div>
                 <div class="stat-card red">
                     <div class="stat-title">TOTAL PENGELUARAN</div>
-                    <div class="stat-value" id="val_pengeluaran">Rp 0</div>
+                    <div class="stat-value" id="val_pengeluaran"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
                     <div class="stat-desc">Pengeluaran manual + biaya operasional + vendor (HPP)</div>
                     <div class="stat-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
                 </div>
                 <div class="stat-card green">
                     <div class="stat-title" title="Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara">LABA (NILAI KONTRAK)</div>
-                    <div class="stat-value" id="val_profit">Rp 0</div>
+                    <div class="stat-value" id="val_profit"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
                     <div class="stat-desc">Nilai paket dikurangi seluruh biaya acara</div>
                     <div class="stat-icon"><i class="fa-solid fa-piggy-bank"></i></div>
                 </div>
@@ -2275,7 +2275,7 @@
                 await loadMasterData();
             } catch(e) {
                 console.error("Save master error:", e);
-                alert("Gagal menyimpan data master");
+                showToast("Gagal menyimpan data master", "error");
             } finally {
                 btn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Simpan Perubahan';
                 btn.disabled = false;
@@ -2593,16 +2593,17 @@
                     closeEmployeeModal();
                     loadAnalyticsData();
                 } else {
-                    alert('Gagal menyimpan kru: ' + (json.message || 'Terjadi kesalahan sistem'));
+                    showToast('Gagal menyimpan kru: ' + (json.message || 'Terjadi kesalahan sistem'), 'error');
                 }
             } catch (err) {
                 console.error(err);
-                alert('Gagal menyimpan kru');
+                showToast('Gagal menyimpan kru', 'error');
             }
         }
 
         async function deleteEmployee(id) {
-            if (!confirm('Yakin ingin menghapus personal kru ini dari database?')) return;
+            const ok = await window.confirmModal({ title: 'Hapus Personal Kru', message: 'Yakin ingin menghapus personal kru ini dari database?', confirmText: 'Hapus', danger: true });
+            if (!ok) return;
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             try {
                 const res = await fetch('/api/finance/employees/' + id, {
@@ -2614,11 +2615,11 @@
                     showToast('Personal kru berhasil dihapus dari database', 'success');
                     loadAnalyticsData();
                 } else {
-                    alert('Gagal menghapus kru');
+                    showToast('Gagal menghapus kru', 'error');
                 }
             } catch (err) {
                 console.error(err);
-                alert('Gagal menghapus kru');
+                showToast('Gagal menghapus kru', 'error');
             }
         }
 
@@ -3247,7 +3248,7 @@
                                 <tr>
                                     <td><strong>${ls.channel}</strong></td>
                                     <td style="text-align: center;">${ls.leads} Klien</td>
-                                    <td style="text-align: center;"><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${ls.closing}</span></td>
+                                    <td style="text-align: center;"><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${ls.closing_rate ?? ((ls.leads > 0 ? Math.round((ls.closing / ls.leads) * 100) : 0) + '%')}</span></td>
                                     <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(ls.revenue)}</td>
                                     <td style="text-align: center;"><span class="badge" style="background:#f1f5f9; color:#475569; font-weight:700;">${ls.share_pct}%</span></td>
                                 </tr>
@@ -3580,12 +3581,13 @@
                 closeOfficeEvalModal();
                 loadAnalyticsData();
             } else {
-                alert('Gagal menyimpan penilaian');
+                showToast('Gagal menyimpan penilaian', 'error');
             }
         }
 
         async function deleteOfficeEval(id) {
-            if (!confirm('Yakin ingin menghapus data evaluasi ini?')) return;
+            const ok = await window.confirmModal({ title: 'Hapus Evaluasi', message: 'Yakin ingin menghapus data evaluasi ini?', confirmText: 'Hapus', danger: true });
+            if (!ok) return;
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const res = await fetch('/api/office-evaluations/' + id, {
                 method: 'DELETE',
@@ -3640,7 +3642,7 @@
                 closeClientReviewModal();
                 loadAnalyticsData();
             } else {
-                alert('Gagal menyimpan ulasan klien');
+                showToast('Gagal menyimpan ulasan klien', 'error');
             }
         }
 
@@ -3650,15 +3652,16 @@
                 navigator.clipboard.writeText(url).then(() => {
                     showToast('Link Form Review Klien (Bintang 5) berhasil disalin: ' + url, 'success');
                 }).catch(() => {
-                    prompt('Salin link form review klien:', url);
+                    showToast('Link Form Review: ' + url, 'success');
                 });
             } else {
-                prompt('Salin link form review klien:', url);
+                showToast('Link Form Review: ' + url, 'success');
             }
         }
 
         async function deleteClientReview(id) {
-            if (!confirm('Yakin ingin menghapus ulasan klien ini?')) return;
+            const ok = await window.confirmModal({ title: 'Hapus Ulasan', message: 'Yakin ingin menghapus ulasan klien ini?', confirmText: 'Hapus', danger: true });
+            if (!ok) return;
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
             const res = await fetch('/api/reviews/' + id, {
                 method: 'DELETE',
@@ -3832,11 +3835,11 @@
                     closePackageModal();
                     loadAnalyticsData();
                 } else {
-                    alert('Gagal menyimpan paket: ' + (json.message || 'Terjadi kesalahan sistem.'));
+                    showToast('Gagal menyimpan paket: ' + (json.message || 'Terjadi kesalahan sistem.'), 'error');
                 }
             } catch(err) {
                 console.error('Error saving package:', err);
-                alert('Gagal menyimpan paket. Silakan coba lagi.');
+                showToast('Gagal menyimpan paket. Silakan coba lagi.', 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-regular fa-floppy-disk"></i> Simpan Paket &amp; HPP';
@@ -3844,7 +3847,8 @@
         }
 
         async function deletePackage(id) {
-            if (!confirm('Yakin ingin menghapus master paket foto ini?')) return;
+            const ok = await window.confirmModal({ title: 'Hapus Paket Foto', message: 'Yakin ingin menghapus master paket foto ini?', confirmText: 'Hapus', danger: true });
+            if (!ok) return;
             try {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
                 const res = await fetch('/api/finance/packages/' + id, {
@@ -3935,11 +3939,11 @@
                     closeAddonModal();
                     loadAnalyticsData();
                 } else {
-                    alert('Gagal menyimpan add-on: ' + (json.message || 'Terjadi kesalahan sistem.'));
+                    showToast('Gagal menyimpan add-on: ' + (json.message || 'Terjadi kesalahan sistem.'), 'error');
                 }
             } catch(err) {
                 console.error('Error saving addon:', err);
-                alert('Gagal menyimpan add-on. Silakan coba lagi.');
+                showToast('Gagal menyimpan add-on. Silakan coba lagi.', 'error');
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-regular fa-floppy-disk"></i> Simpan Add-On';
@@ -3947,7 +3951,8 @@
         }
 
         async function deleteAddon(id) {
-            if (!confirm('Yakin ingin menghapus item Add-On ini?')) return;
+            const ok = await window.confirmModal({ title: 'Hapus Add-On', message: 'Yakin ingin menghapus item Add-On ini?', confirmText: 'Hapus', danger: true });
+            if (!ok) return;
             try {
                 const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
                 const res = await fetch('/api/finance/addons/' + id, {
@@ -4383,7 +4388,7 @@
                             loadAnalyticsData();
                             instance.close();
                         } else {
-                            alert("Harap pilih tanggal mulai dan selesai.");
+                            showToast("Harap pilih tanggal mulai dan selesai.", "error");
                         }
                     });
                 },

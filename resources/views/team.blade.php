@@ -502,7 +502,7 @@
                         </div>
                         <div class="user-info">
                             <h4>{{ $ownerName }} <i class="fa-solid fa-chevron-down" style="font-size: 10px; color: #a1a5b7; margin-left: 2px;"></i></h4>
-                            <p>Unlimited</p>
+                            <p>{{ $sharedPlanName ?? 'Pro Studio' }}</p>
                         </div>
                     </div>
                     <div class="profile-dropdown">
@@ -525,7 +525,7 @@
                         {{ $seatsUsed }}/{{ $totalSeats }} User Seats
                     </div>
                     <div class="capacity-subtitle">
-                        Paket Unlimited — 1 Owner + {{ $totalSeats - 1 }} Admin CS
+                        Paket {{ $sharedPlanName ?? 'Pro Studio' }} — 1 Owner + {{ $totalSeats - 1 }} Anggota Tim
                     </div>
                 </div>
                 <button type="button" class="btn-invite" onclick="openInviteModal()">

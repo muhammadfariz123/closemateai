@@ -238,7 +238,7 @@
                         <div class="avatar">{{ auth()->check() ? substr(auth()->user()->name, 0, 1) : 'W' }}</div>
                         <div class="user-info">
                             <h4>{{ auth()->check() ? auth()->user()->name : 'weddingvidgram' }} <i class="fa-solid fa-chevron-down"></i></h4>
-                            <p>Enterprise</p>
+                            <p>{{ $sharedPlanName ?? 'Pro Studio' }}</p>
                         </div>
                     </div>
                     <div class="profile-dropdown">

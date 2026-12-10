@@ -2927,7 +2927,11 @@ Terima kasih banyak! 🤍`;
             });
 
             if (!name && extraPackages.length === 0) {
-                alert("Silakan masukkan nama paket terlebih dahulu");
+                if (typeof showToastNotification === 'function') {
+                    showToastNotification("Silakan masukkan nama paket terlebih dahulu", true);
+                } else if (window.confirmModal) {
+                    window.confirmModal({ title: 'Validasi Paket', message: 'Silakan masukkan nama paket terlebih dahulu.', confirmText: 'Mengerti', cancelText: 'Tutup' });
+                }
                 return;
             }
 

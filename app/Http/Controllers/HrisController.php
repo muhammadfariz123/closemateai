@@ -281,6 +281,7 @@ class HrisController extends Controller
             'user' => $user,
             'employee' => $employee,
             'role' => $isOwnerOrAdmin ? 'owner' : 'karyawan',
+            'user_role' => $user->getNormalizedRole(),
             'is_admin' => $isOwnerOrAdmin,
         ]);
     }
@@ -378,6 +379,7 @@ class HrisController extends Controller
             'employee' => $employee,
             'employees' => $employees,
             'role' => $isOwnerOrAdmin ? 'owner' : 'karyawan',
+            'user_role' => $user->getNormalizedRole(),
             'is_admin' => $isOwnerOrAdmin,
             'shifts' => $shifts,
             'today_attendance' => $todayAttendance,

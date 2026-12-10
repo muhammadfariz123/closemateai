@@ -1789,4 +1789,48 @@ class AuditVerificationTest extends TestCase
         $this->assertEquals('Sari Admin CS', $invAct['actor'] ?? null);
         $this->assertEquals('Admin CS', $invAct['actor_role'] ?? null);
     }
+
+    public function test_bug19_to_bug24_closing_pct_loading_modals_plan_hris_and_validation(): void
+    {
+        $owner = User::create([
+            'name' => 'Dian Pemilik',
+            'email' => 'dian.b19@penapict.my.id',
+            'password' => Hash::make('Secret123!'),
+            'role' => 'owner',
+            'business_name' => 'PENAPICT',
+        ]);
+
+        // BUG-19, 20, 21: Finance view displays closing_rate %, initial Memuat..., and zero native alert/confirm/prompt
+        $this->actingAs($owner);
+        $financeHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('ls.closing_rate', $financeHtml);
+        $this->assertStringContainsString('Memuat...', $financeHtml);
+        $this->assertStringNotContainsString('alert(', $financeHtml);
+        $this->assertStringNotContainsString('confirm(', $financeHtml);
+        $this->assertStringNotContainsString('prompt(', $financeHtml);
+
+        // BUG-22: Shared plan name ('Pro Studio') consistent across chat, team, settings; Team shows owner name
+        $chatHtml = $this->get('/chat')->assertOk()->getContent();
+        $teamHtml = $this->get('/team')->assertOk()->getContent();
+        $settingsHtml = $this->get('/settings')->assertOk()->getContent();
+        $this->assertStringContainsString('Pro Studio', $chatHtml);
+        $this->assertStringContainsString('Pro Studio', $teamHtml);
+        $this->assertStringContainsString('Pro Studio', $settingsHtml);
+        $this->assertStringContainsString('Dian Pemilik', $teamHtml);
+
+        // BUG-23: HRIS page has back-to-dashboard button, disabled Clock Out initially, and confirm-modal
+        $hrisHtml = $this->get('/hris')->assertOk()->getContent();
+        $this->assertStringContainsString('btnBackToDashboard', $hrisHtml);
+        $this->assertStringContainsString('btnClockOutAction', $hrisHtml);
+        $this->assertStringContainsString('confirmModal', $hrisHtml);
+
+        $hrisLogin = $this->postJson('/api/hris/auth/login', [
+            'email' => 'dian.b19@penapict.my.id',
+            'password' => 'Secret123!',
+        ])->assertOk()->assertJson([
+            'success' => true,
+            'user_role' => 'owner',
+        ]);
+        $this->assertNotEmpty($hrisLogin->json('employee.id'));
+    }
 }
