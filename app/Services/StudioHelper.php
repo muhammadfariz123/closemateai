@@ -660,4 +660,47 @@ class StudioHelper
         } catch (\Throwable $e) {
         }
     }
+
+    /**
+     * BUG-37: Verify Cloudflare Turnstile token when secret key is configured.
+     * Returns null when verification passes (or Turnstile is not configured), or a 422 JsonResponse on failure.
+     */
+    public static function verifyTurnstile(\Illuminate\Http\Request $request): ?\Illuminate\Http\JsonResponse
+    {
+        $turnstileSecret = config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY');
+        if (empty($turnstileSecret)) {
+            return null;
+        }
+
+        $cfToken = (string) $request->input('cf-turnstile-response', '');
+        if ($cfToken === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Harap selesaikan verifikasi keamanan (Captcha) terlebih dahulu.',
+            ], 422);
+        }
+
+        try {
+            $verify = \Illuminate\Support\Facades\Http::asForm()
+                ->timeout(8)
+                ->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
+                    'secret' => $turnstileSecret,
+                    'response' => $cfToken,
+                    'remoteip' => $request->ip(),
+                ]);
+            if (!$verify->successful() || !($verify->json('success') === true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Verifikasi keamanan (Captcha) gagal. Silakan coba lagi.',
+                ], 422);
+            }
+        } catch (\Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memverifikasi keamanan. Silakan coba lagi.',
+            ], 422);
+        }
+
+        return null;
+    }
 }

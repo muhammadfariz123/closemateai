@@ -141,6 +141,18 @@
         <!-- Review Comment -->
         <textarea class="comment-box" id="reviewComment" rows="3" placeholder="Tuliskan kesan atau masukan untuk tim foto kami (opsional)..."></textarea>
 
+        <!-- BUG-37: Honeypot & Cloudflare Turnstile -->
+        <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
+            <input type="text" id="reviewWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
+        </div>
+        @php $reviewTurnstileKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'); @endphp
+        @if(!empty($reviewTurnstileKey))
+            <div style="display:flex;justify-content:center;margin-bottom:14px;">
+                <div class="cf-turnstile" data-sitekey="{{ $reviewTurnstileKey }}"></div>
+            </div>
+            <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+        @endif
+
         <button class="btn-submit" id="btnSubmitReview" onclick="submitReview()">
             Kirim Penilaian Layanan
         </button>
@@ -257,7 +269,9 @@
                     rating_punctuality: ratingPunctuality,
                     rating_field_crew: ratingCrewSkill,
                     positive_tags: selectedTags,
-                    review_comment: comment
+                    review_comment: comment,
+                    website_url: document.getElementById('reviewWebsiteUrl')?.value || '',
+                    'cf-turnstile-response': document.querySelector('input[name="cf-turnstile-response"]')?.value || ''
                 })
             });
 

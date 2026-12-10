@@ -54,6 +54,9 @@ class ClientReviewController extends Controller
         if ($request->filled('website_url')) {
             return response()->json(['success' => false, 'message' => 'Permintaan ditolak.'], 422);
         }
+        if ($resp = \App\Services\StudioHelper::verifyTurnstile($request)) {
+            return $resp;
+        }
 
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {

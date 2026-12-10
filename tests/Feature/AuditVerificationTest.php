@@ -1645,5 +1645,30 @@ class AuditVerificationTest extends TestCase
         $this->assertStringContainsString("switchWorkspaceTab('workspace')", $bookingHtml);
         $this->assertStringContainsString('ws_section_workspace', $bookingHtml);
         $this->assertStringContainsString('ws_workspace_details', $bookingHtml);
+
+        // BUG-37 (Turnstile): When Turnstile keys are configured, /book and /review verify cf-turnstile-response
+        config(['services.turnstile.site_key' => 'test-site-key', 'services.turnstile.secret' => 'test-secret']);
+        $bookHtml = $this->get("/book/{$pubToken}")->assertOk()->getContent();
+        $this->assertStringContainsString('cf-turnstile', $bookHtml);
+        $this->postJson("/book/{$pubToken}", [
+            'paket' => 'Paket Gold',
+            'groom_name' => 'Bot',
+            'bride_name' => 'NoToken',
+            'parents_name' => 'Bpk & Ibu',
+            'event_date' => '2026-12-30',
+            'email' => 'bot3@example.com',
+            'whatsapp' => '081234567893',
+            'lead_source' => 'Instagram',
+        ])->assertStatus(422);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://challenges.cloudflare.com/turnstile/v0/siteverify' => \Illuminate\Support\Facades\Http::response(['success' => true], 200),
+        ]);
+        $this->postJson('/review/general', [
+            'client_name' => 'Klien Review',
+            'user_id' => $owner->id,
+            'rating_overall' => 5,
+            'cf-turnstile-response' => 'valid-mock-token',
+        ])->assertOk()->assertJson(['success' => true]);
     }
 }

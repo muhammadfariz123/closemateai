@@ -752,9 +752,10 @@
                     <label for="inputWebsiteUrl">Website</label>
                     <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
                 </div>
-                @if(env('TURNSTILE_SITE_KEY') ?: config('services.turnstile.site_key'))
+                @php $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'); @endphp
+                @if(!empty($turnstileSiteKey))
                     <div class="form-group" style="margin-top: 14px;">
-                        <div class="cf-turnstile" data-sitekey="{{ env('TURNSTILE_SITE_KEY') ?: config('services.turnstile.site_key') }}"></div>
+                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
                     </div>
                     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
                 @else

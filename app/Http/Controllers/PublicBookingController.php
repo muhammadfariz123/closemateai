@@ -142,32 +142,10 @@ class PublicBookingController extends Controller
         ]);
 
         // BUG-37: Verify Cloudflare Turnstile if configured, otherwise strictly require session math captcha
-        $turnstileSecret = env('TURNSTILE_SECRET_KEY') ?: config('services.turnstile.secret');
+        $turnstileSecret = config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY');
         if (!empty($turnstileSecret)) {
-            $cfToken = (string) $request->input('cf-turnstile-response', '');
-            if ($cfToken === '') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Harap selesaikan verifikasi keamanan (Turnstile) terlebih dahulu.',
-                ], 422);
-            }
-            try {
-                $verify = \Illuminate\Support\Facades\Http::asForm()->timeout(8)->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
-                    'secret' => $turnstileSecret,
-                    'response' => $cfToken,
-                    'remoteip' => $request->ip(),
-                ]);
-                if (!$verify->successful() || !($verify->json('success') === true)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Verifikasi keamanan (Turnstile) gagal. Silakan coba lagi.',
-                    ], 422);
-                }
-            } catch (\Throwable $e) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Gagal memverifikasi keamanan. Silakan coba lagi.',
-                ], 422);
+            if ($resp = StudioHelper::verifyTurnstile($request)) {
+                return $resp;
             }
         } else {
             $expected = session('public_booking_captcha');
