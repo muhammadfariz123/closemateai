@@ -746,27 +746,6 @@
                     </label>
                     <input type="number" class="form-control" id="inputTotalDp" readonly style="font-size: 15px; font-weight: 700; color: var(--primary); background:#f8fafc; cursor:not-allowed;">
                 </div>
-
-                <!-- BUG-37: Honeypot & Anti-Bot Verification -->
-                <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
-                    <label for="inputWebsiteUrl">Website</label>
-                    <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
-                </div>
-                @php $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'); @endphp
-                @if(!empty($turnstileSiteKey))
-                    <div class="form-group" style="margin-top: 14px;">
-                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
-                    </div>
-                    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-                @else
-                    <div class="form-group" style="margin-top: 14px;">
-                        <label class="form-label">
-                            <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
-                            <span class="req-badge">* Wajib</span>
-                        </label>
-                        <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
-                    </div>
-                @endif
             </div>
 
             <!-- Rekening Pembayaran Banner -->
@@ -849,6 +828,29 @@
                 </ul>
                 <div style="margin-top: 10px; font-weight: 700; color: #0f172a;">✨ Terima kasih</div>
             </div>
+
+            <!-- BUG-37: Honeypot & Anti-Bot Verification (placed directly above submit button) -->
+            <div style="position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden;" aria-hidden="true">
+                <label for="inputWebsiteUrl">Website</label>
+                <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
+            </div>
+            @php $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'); @endphp
+            @if(!empty($turnstileSiteKey))
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 16px; display: flex; justify-content: center;">
+                    <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
+                </div>
+                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+            @else
+                <div class="form-section" style="margin-bottom: 16px;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">
+                            <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
+                            <span class="req-badge">* Wajib</span>
+                        </label>
+                        <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
+                    </div>
+                </div>
+            @endif
 
             <button type="submit" class="btn-submit-main" id="btnSubmitForm">
                 <i class="fa-solid fa-paper-plane"></i>
