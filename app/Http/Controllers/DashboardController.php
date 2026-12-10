@@ -138,6 +138,7 @@ class DashboardController extends Controller
             return [
                 'type' => $act->type,
                 'actor' => $actorName,
+                'actor_role' => $act->actor_role ?: null,
                 'title' => $title,
                 'desc' => $desc ?: $title,
                 'icon' => $icon,

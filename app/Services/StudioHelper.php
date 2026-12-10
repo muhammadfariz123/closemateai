@@ -176,12 +176,26 @@ class StudioHelper
 
         $latestPayment = $payments->last();
 
+        $oldStatus = (string) ($booking->payment_status ?? '');
         $booking->paid_amount = $totalPaid;
         $booking->payment_status = $bookingStatus;
         if ($latestPayment && $latestPayment->payment_date) {
             $booking->payment_date = $latestPayment->payment_date->format('Y-m-d');
         }
         $booking->save();
+
+        if ($oldStatus !== '' && $oldStatus !== $bookingStatus) {
+            self::logActivity(
+                $ownerId,
+                'booking_payment_status_changed',
+                "Status Bayar Booking: {$booking->client_name}",
+                "Status pembayaran {$booking->client_name} berubah dari {$oldStatus} menjadi {$bookingStatus}",
+                'fa-solid fa-money-check-dollar',
+                'blue',
+                'Booking',
+                (string) $booking->id
+            );
+        }
 
         // Sync all invoices connected to this booking
         if (Schema::hasTable('invoices')) {
@@ -561,8 +575,32 @@ class StudioHelper
         self::syncPaymentsForBooking($ownerId, $booking->id);
     }
 
+    public static function resolveActorRoleLabel($user = null, ?string $actorOverride = null): string
+    {
+        if ($actorOverride) {
+            $lower = strtolower(trim($actorOverride));
+            if (str_starts_with($lower, 'klien')) {
+                return 'Klien';
+            }
+            if ($lower === 'sistem' || $lower === 'ai') {
+                return 'Sistem';
+            }
+        }
+        if ($user && method_exists($user, 'getNormalizedRole')) {
+            return match ($user->getNormalizedRole()) {
+                'owner' => 'Owner',
+                'finance' => 'Finance & Accounting',
+                'admin_cs' => 'Admin CS',
+                'production' => 'Divisi Produksi',
+                'karyawan' => 'Karyawan',
+                default => ucfirst((string) $user->getNormalizedRole()),
+            };
+        }
+        return $actorOverride ? 'Pengguna' : 'Sistem';
+    }
+
     /**
-     * Unified system activity logger using real authenticated user name.
+     * Unified system activity logger using real authenticated user name & role.
      */
     public static function logActivity(int $ownerId, string $type, string $title, string $desc = '', string $icon = 'fa-solid fa-bell', string $color = 'purple', ?string $subjectType = null, ?string $subjectId = null, ?string $actorOverride = null): void
     {
@@ -584,6 +622,9 @@ class StudioHelper
                 'color' => $color,
             ];
 
+            if (Schema::hasColumn('system_activities', 'actor_role')) {
+                $data['actor_role'] = self::resolveActorRoleLabel($user, $actorOverride);
+            }
             if (Schema::hasColumn('system_activities', 'subject_type')) {
                 $data['subject_type'] = $subjectType;
                 $data['subject_id'] = $subjectId;

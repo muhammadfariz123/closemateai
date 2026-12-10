@@ -1775,11 +1775,18 @@ class AuditVerificationTest extends TestCase
             'user_id' => $owner->id,
             'type' => 'invoice_created',
             'actor' => 'Sari Admin CS',
+            'actor_role' => 'Admin CS',
         ]);
         $this->assertDatabaseHas('system_activities', [
             'user_id' => $owner->id,
             'type' => 'production_updated',
             'actor' => 'Owner Studio',
+            'actor_role' => 'Owner',
         ]);
+
+        $acts = $this->actingAs($owner)->getJson('/api/activities')->assertOk()->json();
+        $invAct = collect($acts)->firstWhere('type', 'invoice_created');
+        $this->assertEquals('Sari Admin CS', $invAct['actor'] ?? null);
+        $this->assertEquals('Admin CS', $invAct['actor_role'] ?? null);
     }
 }

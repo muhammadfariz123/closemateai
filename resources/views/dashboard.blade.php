@@ -418,7 +418,8 @@
                 if (data.feed && data.feed.length > 0) {
                     let html = '';
                     data.feed.forEach(item => {
-                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 500; color: var(--text-dark); text-align: right;">${esc(item.actor)}</div>` : '';
+                        let rolePill = item.actor_role ? ` <span style="font-size:9px;background:#eef2ff;color:#4f46e5;padding:1px 5px;border-radius:4px;font-weight:600;margin-left:4px;">${esc(item.actor_role)}</span>` : '';
+                        let actorDisplay = item.actor ? `<div style="font-size: 11px; font-weight: 500; color: var(--text-dark); text-align: right;">${esc(item.actor)}${rolePill}</div>` : '';
                         let rawTitle = String(item.title || '');
                         let displayTitle = rawTitle.length > 35 ? rawTitle.substring(0, 35) + '...' : rawTitle;
                         let deletedBadge = item.is_deleted_subject ? ' <span style="font-size:10px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;">(dihapus)</span>' : '';

@@ -74,6 +74,7 @@ class SystemActivityController extends Controller
             $item->title = $title;
             $item->desc = $desc ?: $title;
             $item->actor = $actor;
+            $item->actor_role = $item->actor_role ?: null;
             $item->icon = $icon ?: 'fa-bolt';
             $item->color = $color ?: 'purple';
             $item->is_deleted_subject = (bool) ($item->is_deleted_subject ?? false);

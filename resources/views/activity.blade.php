@@ -395,6 +395,7 @@
                 let title = esc(a.title || a.type || 'Aktivitas');
                 let desc = esc(a.desc || a.description || '');
                 let actor = esc(a.actor || 'Sistem');
+                let actorRoleBadge = a.actor_role ? ` <span style="font-size:10px;background:#eef2ff;color:#4f46e5;padding:2px 6px;border-radius:4px;font-weight:600;margin-left:4px;">${esc(a.actor_role)}</span>` : '';
                 let icon = esc(a.icon || 'fa-bolt');
                 let color = esc(a.color || 'purple');
                 let deletedTag = a.is_deleted_subject ? ' <span style="font-size:11px;background:#f1f5f9;color:#64748b;padding:2px 6px;border-radius:4px;font-weight:600;margin-left:4px;">(dihapus)</span>' : '';
@@ -410,7 +411,7 @@
                         <p>${desc}</p>
                     </div>
                     <div class="activity-meta">
-                        <span>${actor}</span>
+                        <span>${actor}${actorRoleBadge}</span>
                         <small>${esc(timeStr)}</small>
                     </div>
                 </div>
