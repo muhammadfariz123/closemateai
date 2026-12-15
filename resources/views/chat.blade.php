@@ -414,8 +414,6 @@
                         <label class="form-label">Lead Status</label>
                         <select class="form-select" id="leadStatusSelect" onchange="updateLeadStatus(this.value)">
                             <option value="New Inquiry">New Inquiry</option>
-                            <option value="Hot Lead">Hot Lead</option>
-                            <option value="Warm Lead">Warm Lead</option>
                             <option value="Proposal Sent">Proposal Sent</option>
                             <option value="Follow Up">Follow Up</option>
                             <option value="Done Follow-up 1">Done Follow-up 1</option>
