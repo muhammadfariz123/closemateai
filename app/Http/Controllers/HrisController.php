@@ -450,9 +450,16 @@ class HrisController extends Controller
         $accuracy = is_numeric($request->input('accuracy')) ? (float) $request->input('accuracy') : null;
 
         $settings = HrisSetting::where('user_id', $ownerId)->first();
-        $studioLat = $settings ? floatval($settings->studio_lat) : -6.175392;
-        $studioLng = $settings ? floatval($settings->studio_lng) : 106.827153;
-        $radiusAllowed = $settings ? intval($settings->radius_meters) : 100;
+        if (!$settings || $settings->studio_lat === null || $settings->studio_lng === null || ((float) $settings->studio_lat === 0.0 && (float) $settings->studio_lng === 0.0)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Lokasi studio belum diatur Owner.',
+                'location_status' => 'studio_not_configured',
+            ], 422);
+        }
+        $studioLat = (float) $settings->studio_lat;
+        $studioLng = (float) $settings->studio_lng;
+        $radiusAllowed = intval($settings->radius_meters ?: 100);
 
         $photo = $request->input('photo');
         if (!$photo) {
@@ -569,9 +576,16 @@ class HrisController extends Controller
         $photo = $request->input('photo');
 
         $settings = HrisSetting::where('user_id', $ownerId)->first();
-        $studioLat = $settings ? floatval($settings->studio_lat) : -6.175392;
-        $studioLng = $settings ? floatval($settings->studio_lng) : 106.827153;
-        $radiusAllowed = $settings ? intval($settings->radius_meters) : 100;
+        if (!$settings || $settings->studio_lat === null || $settings->studio_lng === null || ((float) $settings->studio_lat === 0.0 && (float) $settings->studio_lng === 0.0)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Lokasi studio belum diatur Owner.',
+                'location_status' => 'studio_not_configured',
+            ], 422);
+        }
+        $studioLat = (float) $settings->studio_lat;
+        $studioLng = (float) $settings->studio_lng;
+        $radiusAllowed = intval($settings->radius_meters ?: 100);
 
         $outDistance = round($this->calculateDistance($lat, $lng, $studioLat, $studioLng), 1);
         $isMarketing = $employee->isMarketing();

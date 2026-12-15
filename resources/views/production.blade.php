@@ -701,7 +701,7 @@
                 }
             } catch(e) {
                 console.error(e);
-                alert("Gagal menyimpan deadline");
+                window.appAlert("Gagal menyimpan deadline", "Gagal");
             }
         }
 
@@ -858,7 +858,13 @@
         }
 
         async function deleteTrack(bookingId, trackId) {
-            if(!confirm('Hapus task ini?')) return;
+            const ok = await window.confirmModal({
+                title: 'Hapus Task Produksi',
+                message: 'Hapus task ini?',
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if(!ok) return;
             const b = globalBookings.find(x => x.id == bookingId);
             if(!b) return;
             

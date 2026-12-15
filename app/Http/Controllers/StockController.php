@@ -137,7 +137,7 @@ class StockController extends Controller
             'unit' => 'nullable|string|max:50',
             'price' => 'nullable|numeric|min:0',
             'min_stock' => 'nullable|integer|min:0',
-            'stock_system' => 'nullable|integer',
+            'stock_system' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
         ]);
 
@@ -468,11 +468,11 @@ class StockController extends Controller
         $isOwner = $user->hasOwnerAccess();
         $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
 
-        // BUG-33: Reject direct owner purchase or verify balance availability clearly
-        if ($isOwner && (float) $bal->balance < $totalPrice) {
+        // BUG-33: Reject purchase if production balance is insufficient
+        if ((float) $bal->balance < $totalPrice) {
             return response()->json([
                 'success' => false,
-                'error' => 'Saldo operasional produksi tidak mencukupi (Saldo saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
+                'error' => 'Saldo tidak mencukupi (Saldo operasional saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
             ], 422);
         }
 

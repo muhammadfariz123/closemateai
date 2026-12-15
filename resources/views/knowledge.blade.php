@@ -1005,22 +1005,28 @@ Gaya Tulisan & Format:
                             $('#text_file_name').text(res.data.file_name);
                             $('#extracted_text_input').val(res.data.extracted_text);
                         } else {
-                            alert(res.message);
+                            window.appAlert(res.message, 'Perhatian');
                         }
                     }, 500); // end setTimeout
                     },
                     error: function() {
                         clearInterval(progressInterval);
                         btn.html(originalText).prop('disabled', false);
-                        alert('Gagal mengupload file.');
+                        window.appAlert('Gagal mengupload file.', 'Gagal');
                     }
                 });
             });
 
             // Delete File
-            $('#btn_delete_file').click(function(e) {
+            $('#btn_delete_file').click(async function(e) {
                 e.preventDefault();
-                if(!confirm('Hapus file ini beserta teksnya dari Knowledge Base?')) return;
+                const ok = await window.confirmModal({
+                    title: 'Hapus File Knowledge Base',
+                    message: 'Hapus file ini beserta teksnya dari Knowledge Base?',
+                    confirmText: 'Hapus',
+                    danger: true
+                });
+                if (!ok) return;
                 
                 let btn = $(this);
                 btn.prop('disabled', true);
@@ -1037,11 +1043,11 @@ Gaya Tulisan & Format:
                         $('#extracted_text_input').val('');
                         $('#file_upload_input').val('');
                     } else {
-                        alert(res.message);
+                        window.appAlert(res.message, 'Perhatian');
                     }
                 }).fail(function(xhr) {
                     btn.prop('disabled', false);
-                    alert("Error: " + xhr.responseText);
+                    window.appAlert("Error: " + xhr.responseText, 'Gagal');
                 });
             });
 
@@ -1062,13 +1068,18 @@ Gaya Tulisan & Format:
                     }
                 }).fail(function() {
                     btn.html(originalText).prop('disabled', false);
-                    alert('Gagal menyimpan teks.');
+                    window.appAlert('Gagal menyimpan teks.', 'Gagal');
                 });
             });
             
             // Extract Again
-            $('#btn_extract_again').click(function() {
-                if(!confirm('Rincian teks sudah terisi. Ganti dengan hasil ekstraksi baru?')) return;
+            $('#btn_extract_again').click(async function() {
+                const ok = await window.confirmModal({
+                    title: 'Ekstrak Ulang Teks',
+                    message: 'Rincian teks sudah terisi. Ganti dengan hasil ekstraksi baru?',
+                    confirmText: 'Ya, Ekstrak Ulang'
+                });
+                if (!ok) return;
                 
                 let btn = $(this);
                 let originalText = btn.html();
@@ -1080,11 +1091,11 @@ Gaya Tulisan & Format:
                         showToast(res.message);
                         $('#extracted_text_input').val(res.data.extracted_text);
                     } else {
-                        alert(res.message);
+                        window.appAlert(res.message, 'Perhatian');
                     }
                 }).fail(function(xhr) {
                     btn.html(originalText).prop('disabled', false);
-                    alert("Error: " + xhr.responseText);
+                    window.appAlert("Error: " + xhr.responseText, 'Gagal');
                 });
             });
             
@@ -1163,10 +1174,10 @@ Gaya Tulisan & Format:
                 if(res.success) {
                     showToast(res.message);
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
 
@@ -1176,10 +1187,10 @@ Gaya Tulisan & Format:
                 if(res.success) {
                     showToast(res.message);
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
 
@@ -1189,10 +1200,10 @@ Gaya Tulisan & Format:
                 if(res.success) {
                     showToast(res.message);
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
 
@@ -1283,11 +1294,11 @@ Gaya Tulisan & Format:
                         closeFaqModal();
                         showToast(res.message || 'FAQ diperbarui');
                     } else {
-                        alert(res.message);
+                        window.appAlert(res.message, 'Perhatian');
                     }
                 }).fail(function(xhr) {
                     btn.disabled = false;
-                    alert("Error: " + xhr.responseText);
+                    window.appAlert("Error: " + xhr.responseText, 'Gagal');
                 });
             } else {
                 // Add
@@ -1299,27 +1310,33 @@ Gaya Tulisan & Format:
                         closeFaqModal();
                         showToast(res.message || 'FAQ berhasil ditambahkan');
                     } else {
-                        alert(res.message);
+                        window.appAlert(res.message, 'Perhatian');
                     }
                 }).fail(function(xhr) {
                     btn.disabled = false;
-                    alert("Error: " + xhr.responseText);
+                    window.appAlert("Error: " + xhr.responseText, 'Gagal');
                 });
             }
         }
 
-        function deleteFaq(id) {
-            if (!confirm('Hapus pertanyaan FAQ ini?')) return;
+        async function deleteFaq(id) {
+            const ok = await window.confirmModal({
+                title: 'Hapus FAQ',
+                message: 'Hapus pertanyaan FAQ ini?',
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if (!ok) return;
             $.post(`/knowledge/faqs/${id}/delete`, function(res) {
                 if (res.success) {
                     currentFaqsData = currentFaqsData.filter(f => f.id != id);
                     renderFaqList();
                     showToast(res.message || 'FAQ berhasil dihapus');
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
 
@@ -1424,10 +1441,10 @@ Gaya Tulisan & Format:
                 if(res.success) {
                     showToast(customToastMsg ? customToastMsg : res.message);
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
 
@@ -1480,12 +1497,12 @@ Gaya Tulisan & Format:
                 if(res.success) {
                     showToast(res.message);
                 } else {
-                    alert(res.message);
+                    window.appAlert(res.message, 'Perhatian');
                 }
             }).fail(function(xhr) {
                 btn.innerHTML = originalText;
                 btn.disabled = false;
-                alert("Error: " + xhr.responseText);
+                window.appAlert("Error: " + xhr.responseText, 'Gagal');
             });
         }
     </script>

@@ -628,8 +628,11 @@
 
             const cancelBtn = document.createElement('button');
             cancelBtn.type = 'button';
-            cancelBtn.textContent = cfg.cancelText;
+            cancelBtn.textContent = cfg.cancelText || 'Batal';
             cancelBtn.style.cssText = 'height:36px;padding:0 16px;border:1px solid #e2e8f0;background:#fff;color:#334155;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;';
+            if (cfg.cancelText === null) {
+                cancelBtn.style.display = 'none';
+            }
             cancelBtn.onclick = () => { overlay.remove(); resolve(false); };
 
             const okBtn = document.createElement('button');
@@ -658,6 +661,69 @@
             overlay.appendChild(card);
             overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
             document.body.appendChild(overlay);
+        });
+    };
+
+    window.appAlert = function(message, title = 'Informasi') {
+        return window.confirmModal({
+            title: title,
+            message: String(message || ''),
+            confirmText: 'OK',
+            cancelText: null,
+        });
+    };
+
+    window.appCopyModal = function(title, url) {
+        return new Promise((resolve) => {
+            let overlay = document.getElementById('globalConfirmModalOverlay');
+            if (overlay) overlay.remove();
+
+            overlay = document.createElement('div');
+            overlay.id = 'globalConfirmModalOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#fff;border-radius:14px;max-width:460px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.2);font-family:inherit;';
+
+            const titleEl = document.createElement('h3');
+            titleEl.style.cssText = 'margin:0 0 10px 0;font-size:16px;font-weight:700;color:#181c32;';
+            titleEl.textContent = title || 'Salin Link';
+
+            const inputEl = document.createElement('input');
+            inputEl.type = 'text';
+            inputEl.readOnly = true;
+            inputEl.value = String(url || '');
+            inputEl.style.cssText = 'width:100%;height:38px;border:1px solid #cbd5e1;border-radius:8px;padding:0 12px;font-size:13px;margin-bottom:14px;box-sizing:border-box;background:#f8fafc;';
+
+            const btnRow = document.createElement('div');
+            btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;';
+
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.textContent = 'Salin';
+            copyBtn.style.cssText = 'height:36px;padding:0 16px;border:none;border-radius:8px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;background:var(--primary, #4472c4);';
+            copyBtn.onclick = () => {
+                inputEl.select();
+                try { navigator.clipboard?.writeText(inputEl.value); } catch (e) {}
+                overlay.remove();
+                resolve(true);
+            };
+
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.textContent = 'Tutup';
+            closeBtn.style.cssText = 'height:36px;padding:0 16px;border:1px solid #e2e8f0;background:#fff;color:#334155;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;';
+            closeBtn.onclick = () => { overlay.remove(); resolve(false); };
+
+            btnRow.appendChild(closeBtn);
+            btnRow.appendChild(copyBtn);
+            card.appendChild(titleEl);
+            card.appendChild(inputEl);
+            card.appendChild(btnRow);
+            overlay.appendChild(card);
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
+            document.body.appendChild(overlay);
+            setTimeout(() => inputEl.select(), 20);
         });
     };
 

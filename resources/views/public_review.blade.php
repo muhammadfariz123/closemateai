@@ -227,7 +227,7 @@
             clientName = clientNameEl.value.trim();
         }
         if (!clientName) {
-            alert('Silakan masukkan nama Anda terlebih dahulu.');
+            showReviewNoticeModal('Silakan masukkan nama Anda terlebih dahulu.', 'Perhatian');
             if (clientNameEl) clientNameEl.focus();
             return;
         }
@@ -280,16 +280,41 @@
                 document.getElementById('reviewFormContainer').style.display = 'none';
                 document.getElementById('successBox').style.display = 'block';
             } else {
-                alert(`Gagal: ${json.message}`);
+                showReviewNoticeModal(`Gagal: ${json.message}`, 'Gagal');
                 btn.disabled = false;
                 btn.innerText = 'Kirim Penilaian Layanan';
             }
         } catch (e) {
             console.error(e);
-            alert('Terjadi kesalahan saat mengirim ulasan.');
+            showReviewNoticeModal('Terjadi kesalahan saat mengirim ulasan.', 'Kesalahan Jaringan');
             btn.disabled = false;
             btn.innerText = 'Kirim Penilaian Layanan';
         }
+    }
+
+    function showReviewNoticeModal(message, title = 'Informasi') {
+        let overlay = document.getElementById('reviewNoticeOverlay');
+        if (overlay) overlay.remove();
+        overlay = document.createElement('div');
+        overlay.id = 'reviewNoticeOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#fff;border-radius:14px;max-width:420px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.2);font-family:inherit;';
+        const h = document.createElement('h3');
+        h.style.cssText = 'margin:0 0 8px 0;font-size:16px;font-weight:700;color:#0f172a;';
+        h.textContent = title;
+        const p = document.createElement('p');
+        p.style.cssText = 'margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.55;white-space:pre-line;';
+        p.textContent = String(message || '');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'OK';
+        b.style.cssText = 'height:36px;padding:0 18px;border:none;border-radius:8px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;background:#4472c4;float:right;';
+        b.onclick = () => overlay.remove();
+        card.appendChild(h); card.appendChild(p); card.appendChild(b);
+        overlay.appendChild(card);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+        document.body.appendChild(overlay);
     }
 </script>
 

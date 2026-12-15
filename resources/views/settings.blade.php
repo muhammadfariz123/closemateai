@@ -867,7 +867,7 @@
 
             $('#btn-save-token').click(function() {
                 let token = $('#fonnte_token_input').val();
-                if (!token) return alert('Silakan masukkan token!');
+                if (!token) return window.appAlert('Silakan masukkan token!', 'Perhatian');
                 
                 $(this).text('Menyimpan...').prop('disabled', true);
                 
@@ -879,7 +879,7 @@
                         setTimeout(() => location.reload(), 1500);
                     }
                 }).fail(function(err) {
-                    alert('Gagal menyimpan token: ' + err.statusText);
+                    window.appAlert('Gagal menyimpan token: ' + err.statusText, 'Gagal');
                     $('#btn-save-token').text('Hubungkan WhatsApp').prop('disabled', false);
                 });
             });
@@ -910,8 +910,14 @@
                 });
             });
 
-            $('#btn-disconnect').click(function() {
-                if(!confirm('Yakin ingin memutuskan koneksi WhatsApp?')) return;
+            $('#btn-disconnect').click(async function() {
+                const ok = await window.confirmModal({
+                    title: 'Putuskan WhatsApp',
+                    message: 'Yakin ingin memutuskan koneksi WhatsApp?',
+                    confirmText: 'Putuskan',
+                    danger: true
+                });
+                if(!ok) return;
                 $(this).text('Memutuskan...').prop('disabled', true);
                 
                 $.post('/settings/disconnect', function(res) {
@@ -986,7 +992,7 @@
                     }
                 }).fail(function() {
                     btn.html(originalText).prop('disabled', false);
-                    alert('Gagal menyimpan pengaturan notifikasi.');
+                    window.appAlert('Gagal menyimpan pengaturan notifikasi.', 'Gagal');
                 });
             });
         
@@ -998,7 +1004,7 @@
                 const file = e.target.files[0];
                 if (file) {
                     if (file.size > 5 * 1024 * 1024) {
-                        alert('Ukuran file logo terlalu besar. Maksimum 5MB.');
+                        window.appAlert('Ukuran file logo terlalu besar. Maksimum 5MB.', 'Perhatian');
                         $(this).val('');
                         return;
                     }

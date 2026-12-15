@@ -2740,7 +2740,7 @@
                 state.deferredPrompt = null;
             });
         } else {
-            alert('Panduan Instalasi PWA:\n\n1. Di Google Chrome / Edge: Klik ikon titik tiga di kanan atas > pilih "Instal Aplikasi" / "Tambahkan ke Layar Utama".\n2. Di iPhone (Safari): Ketuk tombol Share di bawah > pilih "Add to Home Screen".');
+            hrisNotify('Panduan Instalasi PWA:\n\n1. Di Google Chrome / Edge: Klik ikon titik tiga di kanan atas > pilih "Instal Aplikasi" / "Tambahkan ke Layar Utama".\n2. Di iPhone (Safari): Ketuk tombol Share di bawah > pilih "Add to Home Screen".');
         }
     }
 
@@ -2754,6 +2754,51 @@
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
     };
+
+    // BUG-21: Non-blocking modal helpers replacing native alert/confirm in HRIS
+    function hrisModalDialog({ title = 'Informasi', message = '', confirmText = 'OK', cancelText = null, danger = false }) {
+        return new Promise((resolve) => {
+            let overlay = document.getElementById('hrisModalOverlay');
+            if (overlay) overlay.remove();
+            overlay = document.createElement('div');
+            overlay.id = 'hrisModalOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#fff;border-radius:16px;max-width:380px;width:100%;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,0.22);font-family:inherit;';
+            const h = document.createElement('h3');
+            h.style.cssText = 'margin:0 0 8px 0;font-size:16px;font-weight:700;color:#111827;';
+            h.textContent = title;
+            const p = document.createElement('p');
+            p.style.cssText = 'margin:0 0 16px 0;font-size:13px;color:#4B5563;line-height:1.5;white-space:pre-line;';
+            p.textContent = String(message || '');
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;';
+            if (cancelText) {
+                const cBtn = document.createElement('button');
+                cBtn.type = 'button';
+                cBtn.textContent = cancelText;
+                cBtn.style.cssText = 'height:36px;padding:0 14px;border:1px solid #E5E7EB;background:#fff;color:#374151;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;';
+                cBtn.onclick = () => { overlay.remove(); resolve(false); };
+                row.appendChild(cBtn);
+            }
+            const oBtn = document.createElement('button');
+            oBtn.type = 'button';
+            oBtn.textContent = confirmText;
+            oBtn.style.cssText = `height:36px;padding:0 16px;border:none;border-radius:10px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;background:${danger ? '#DC2626' : 'var(--primary, #059669)'};`;
+            oBtn.onclick = () => { overlay.remove(); resolve(true); };
+            row.appendChild(oBtn);
+            card.appendChild(h); card.appendChild(p); card.appendChild(row);
+            overlay.appendChild(card);
+            overlay.addEventListener('click', (e) => { if (e.target === overlay) { overlay.remove(); resolve(false); } });
+            document.body.appendChild(overlay);
+        });
+    }
+    function hrisNotify(message, title = 'Informasi') {
+        return hrisModalDialog({ title, message, confirmText: 'OK', cancelText: null });
+    }
+    function hrisConfirm(message, title = 'Konfirmasi', danger = true) {
+        return hrisModalDialog({ title, message, confirmText: 'Ya, Lanjutkan', cancelText: 'Batal', danger });
+    }
 
     // Dynamic CSRF management + auto-retry on 419 across all HRIS fetch calls
     window.__hrisCsrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
@@ -2987,12 +3032,12 @@
                     errBanner.innerText = json.message || 'Gagal masuk aplikasi.';
                     errBanner.style.display = 'block';
                 } else {
-                    alert(`❌ ${json.message}`);
+                    hrisNotify(`❌ ${json.message}`);
                 }
             }
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan jaringan.');
+            hrisNotify('Terjadi kesalahan jaringan.');
         } finally {
             btn.disabled = false;
             btn.innerHTML = originalText;
@@ -3016,13 +3061,13 @@
                 document.getElementById('profCurrentPassword').value = '';
                 document.getElementById('profNewPassword').value = '';
                 document.getElementById('profConfirmPassword').value = '';
-                alert(`✅ ${json.message}`);
+                hrisNotify(`✅ ${json.message}`);
             } else {
-                alert(`❌ ${json.message || 'Gagal memperbarui password'}`);
+                hrisNotify(`❌ ${json.message || 'Gagal memperbarui password'}`);
             }
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan koneksi.');
+            hrisNotify('Terjadi kesalahan koneksi.');
         }
     }
 
@@ -3062,13 +3107,13 @@
                 document.title = `${studioName} — HRIS Absensi Studio`;
                 const brand = document.getElementById('loginAppBrandTitle');
                 if (brand) brand.innerText = studioName;
-                alert('✅ Nama aplikasi & studio berhasil disimpan ke database!');
+                hrisNotify('✅ Nama aplikasi & studio berhasil disimpan ke database!');
             } else {
-                alert(`❌ ${json.message || 'Gagal menyimpan pengaturan'}`);
+                hrisNotify(`❌ ${json.message || 'Gagal menyimpan pengaturan'}`);
             }
         } catch(err) {
             console.error(err);
-            alert('Terjadi kesalahan koneksi.');
+            hrisNotify('Terjadi kesalahan koneksi.');
         }
     }
 
@@ -3187,7 +3232,7 @@
         if (!empId) return;
         const canManage = state.employee && ['owner', 'admin', 'hr', 'supervisor'].includes((state.employee.role || '').toLowerCase());
         if (!canManage) {
-            alert('Akses Ditolak: Fitur alih profil hanya untuk akun Owner/Admin.');
+            hrisNotify('Akses Ditolak: Fitur alih profil hanya untuk akun Owner/Admin.');
             return;
         }
 
@@ -3210,7 +3255,7 @@
                 loadLeaves();
                 loadOvertimes();
                 loadEmployeeSlipDetails();
-                alert(`✅ ${json.message}`);
+                hrisNotify(`✅ ${json.message}`);
             }
         } catch(e) {
             console.error(e);
@@ -3220,7 +3265,7 @@
     function toggleAppRoleView() {
         const canManage = state.employee && ['owner', 'admin', 'hr', 'supervisor'].includes((state.employee.role || '').toLowerCase());
         if (!canManage) {
-            alert('Akses Ditolak: Akun Anda adalah akun karyawan dan tidak memiliki akses ke Mode Admin.');
+            hrisNotify('Akses Ditolak: Akun Anda adalah akun karyawan dan tidak memiliki akses ke Mode Admin.');
             return;
         }
 
@@ -3403,7 +3448,7 @@
             const feed = document.getElementById('camera-feed');
             if (feed) feed.srcObject = state.cameraStream;
         } catch (e) {
-            alert('Akses kamera depan wajib diizinkan untuk mengambil foto selfie presensi.');
+            hrisNotify('Akses kamera depan wajib diizinkan untuk mengambil foto selfie presensi.');
             closeCameraModal();
         }
     }
@@ -3452,7 +3497,7 @@
         const photoBase64 = canvas.toDataURL('image/jpeg', 0.85);
 
         if (state.currentLat === null || state.currentLat === undefined || state.currentLng === null || state.currentLng === undefined) {
-            alert('Aktifkan izin lokasi GPS perangkat Anda sebelum melakukan presensi.');
+            hrisNotify('Aktifkan izin lokasi GPS perangkat Anda sebelum melakukan presensi.');
             return;
         }
 
@@ -3488,15 +3533,15 @@
                 throw new Error(`Respon server tidak valid (${res.status}).`);
             }
             if (!res.ok || !json || !json.success) {
-                alert(`❌ ${(json && json.message) ? json.message : 'Gagal mengirim data presensi.'}`);
+                hrisNotify(`❌ ${(json && json.message) ? json.message : 'Gagal mengirim data presensi.'}`);
             } else {
-                alert(`✅ ${json.message}`);
+                hrisNotify(`✅ ${json.message}`);
                 closeCameraModal();
                 loadInitialData();
             }
         } catch (e) {
             console.error(e);
-            alert('Gagal mengirim data presensi: ' + (e.message || 'Koneksi error'));
+            hrisNotify('Gagal mengirim data presensi: ' + (e.message || 'Koneksi error'));
         } finally {
             btn.disabled = false;
             btn.innerHTML = '<ion-icon name="camera"></ion-icon> Ambil Foto & Kirim Presensi';
@@ -3589,11 +3634,11 @@
         });
         const json = await res.json();
         if (json.success) {
-            alert(`✅ ${json.message}`);
+            hrisNotify(`✅ ${json.message}`);
             document.getElementById('formLeaveReason').value = '';
             loadLeaves();
         } else {
-            alert(`❌ ${json.message}`);
+            hrisNotify(`❌ ${json.message}`);
         }
     }
 
@@ -3643,11 +3688,11 @@
         });
         const json = await res.json();
         if (json.success) {
-            alert(`✅ ${json.message}`);
+            hrisNotify(`✅ ${json.message}`);
             document.getElementById('formOtDesc').value = '';
             loadOvertimes();
         } else {
-            alert(`❌ ${json.message}`);
+            hrisNotify(`❌ ${json.message}`);
         }
     }
 
@@ -3753,7 +3798,7 @@
         if (state.activePayrollId) {
             window.open(`/hris/payslip/${state.activePayrollId}/print`, '_blank');
         } else {
-            alert('Slip gaji resmi bulan ini belum diterbitkan Admin. Silakan pilih bulan yang sudah terbit atau hubungi Admin Studio.');
+            hrisNotify('Slip gaji resmi bulan ini belum diterbitkan Admin. Silakan pilih bulan yang sudah terbit atau hubungi Admin Studio.');
         }
     }
 
@@ -3799,7 +3844,7 @@
         });
         const json = await res.json();
         if (json.success) {
-            alert('✅ Biodata kontak berhasil disimpan ke database!');
+            hrisNotify('✅ Biodata kontak berhasil disimpan ke database!');
             loadInitialData();
         }
     }
@@ -3998,7 +4043,7 @@
         });
         const json = await res.json();
         if (json.success) {
-            alert(`✅ ${json.message}`);
+            hrisNotify(`✅ ${json.message}`);
             loadAdminStats();
             loadAdminApprovalList(type);
         }
@@ -4235,16 +4280,16 @@
             });
             const json = await res.json().catch(() => ({}));
             if (res.ok && json.success) {
-                alert(`✅ ${json.message}`);
+                hrisNotify(`✅ ${json.message}`);
                 closeModal('modalAdminEmployee');
                 await loadInitialData();
             } else {
                 const errMsg = json.message || json.error || (json.errors ? Object.values(json.errors).flat().join('\n') : `Gagal menyimpan data (${res.status})`);
-                alert(`❌ ${errMsg}`);
+                hrisNotify(`❌ ${errMsg}`);
             }
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan koneksi.');
+            hrisNotify('Terjadi kesalahan koneksi.');
         } finally {
             btn.disabled = false;
             btn.innerHTML = orig;
@@ -4252,7 +4297,8 @@
     }
 
     async function deleteAdminEmployee(id) {
-        if (!confirm('Hapus karyawan ini dari database?')) return;
+        const ok = await hrisConfirm('Hapus karyawan ini dari database?', 'Hapus Karyawan', true);
+        if (!ok) return;
         const res = await fetch(`/api/hris/admin/employees/${id}`, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' } });
         const json = await res.json();
         if (json.success) {
@@ -4265,7 +4311,7 @@
     // ==========================================
     function setStudioCoordsCurrentGps() {
         if (!navigator.geolocation) {
-            alert('Browser Anda tidak mendukung geolokasi GPS.');
+            hrisNotify('Browser Anda tidak mendukung geolokasi GPS.');
             return;
         }
         navigator.geolocation.getCurrentPosition(
@@ -4320,7 +4366,7 @@
         });
         const json = await res.json();
         if (json.success) {
-            alert('✅ Pengaturan studio & geofence berhasil disimpan ke database!');
+            hrisNotify('✅ Pengaturan studio & geofence berhasil disimpan ke database!');
             await loadInitialData();
         }
     }
@@ -4355,7 +4401,7 @@
             const json = await res.json();
             if (json.success) {
                 localStorage.setItem('app_theme_color', hex);
-                alert('✅ Warna tema aplikasi absensi berhasil diubah dan disimpan!');
+                hrisNotify('✅ Warna tema aplikasi absensi berhasil diubah dan disimpan!');
             }
         } catch(err) {
             console.error(err);
@@ -4563,7 +4609,7 @@
             });
             const json = await res.json();
             if (json.success) {
-                alert(`✅ ${json.message}`);
+                hrisNotify(`✅ ${json.message}`);
                 state.activePayrollId = json.payroll ? json.payroll.id : null;
                 state.activePayrollStatus = json.payroll ? (json.payroll.status || 'paid') : 'paid';
                 const badge = document.getElementById('payStatusBadge');
@@ -4571,11 +4617,11 @@
                 badge.innerText = 'SUDAH DITERBITKAN';
                 updatePayslipPreview();
             } else {
-                alert(`❌ ${json.message}`);
+                hrisNotify(`❌ ${json.message}`);
             }
         } catch (err) {
             console.error(err);
-            alert('Gagal menyimpan slip gaji.');
+            hrisNotify('Gagal menyimpan slip gaji.');
         } finally {
             btn.disabled = false;
             btn.innerHTML = orig;
@@ -4586,7 +4632,7 @@
         if (state.activePayrollId) {
             window.open(`/hris/payslip/${state.activePayrollId}/print`, '_blank');
         } else {
-            alert('Silakan simpan & terbitkan slip gaji terlebih dahulu sebelum mengunduh PDF.');
+            hrisNotify('Silakan simpan & terbitkan slip gaji terlebih dahulu sebelum mengunduh PDF.');
         }
     }
 

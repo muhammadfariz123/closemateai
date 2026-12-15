@@ -837,12 +837,12 @@
                     showTeamToast(data.message || "Undangan terkirim. Admin CS akan menerima email aktivasi akun.");
                     refreshTeamData();
                 } else {
-                    alert(data.error || "Gagal mengirim undangan");
+                    window.appAlert(data.error || "Gagal mengirim undangan", "Gagal");
                 }
             })
             .catch(err => {
                 console.error("Invite error:", err);
-                alert(err?.error || err?.message || "Terjadi kesalahan sistem saat mengirim undangan.");
+                window.appAlert(err?.error || err?.message || "Terjadi kesalahan sistem saat mengirim undangan.", "Gagal");
             })
             .finally(() => {
                 btn.disabled = false;
@@ -851,8 +851,14 @@
         }
 
         // Delete member or invitation
-        function deleteTeamMember(id) {
-            if (!confirm("Yakin ingin menghapus anggota / undangan ini?")) return;
+        async function deleteTeamMember(id) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Anggota / Undangan',
+                message: 'Yakin ingin menghapus anggota / undangan ini?',
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if (!ok) return;
 
             fetch(`/api/team/members/${id}`, {
                 method: 'DELETE',
@@ -871,11 +877,11 @@
                     showTeamToast(data.message || "Berhasil dihapus");
                     refreshTeamData();
                 } else {
-                    alert(data.error || "Gagal menghapus");
+                    window.appAlert(data.error || "Gagal menghapus", "Gagal");
                 }
             })
             .catch(err => {
-                alert(err?.error || err?.message || "Terjadi kesalahan sistem");
+                window.appAlert(err?.error || err?.message || "Terjadi kesalahan sistem", "Gagal");
             });
         }
 
@@ -904,11 +910,11 @@
                 if (data.success) {
                     showTeamToast(data.message || "Undangan berhasil dikirim ulang.");
                 } else {
-                    alert(data.error || "Gagal mengirim ulang undangan");
+                    window.appAlert(data.error || "Gagal mengirim ulang undangan", "Gagal");
                 }
             })
             .catch(err => {
-                alert(err?.error || err?.message || "Terjadi kesalahan sistem");
+                window.appAlert(err?.error || err?.message || "Terjadi kesalahan sistem", "Gagal");
             })
             .finally(() => {
                 if (btn) {
@@ -943,11 +949,11 @@
                 if (data.success) {
                     showTeamToast(data.message || "Email reset password berhasil dikirim.");
                 } else {
-                    alert(data.error || "Gagal mengirim email reset password");
+                    window.appAlert(data.error || "Gagal mengirim email reset password", "Gagal");
                 }
             })
             .catch(err => {
-                alert(err?.error || err?.message || "Terjadi kesalahan sistem");
+                window.appAlert(err?.error || err?.message || "Terjadi kesalahan sistem", "Gagal");
             })
             .finally(() => {
                 if (btn) {
@@ -1029,11 +1035,11 @@
                         refreshTeamData();
                     }
                 } else {
-                    alert(data.error || "Gagal memperbarui status anggota");
+                    window.appAlert(data.error || "Gagal memperbarui status anggota", "Gagal");
                 }
             })
             .catch(() => {
-                alert("Terjadi kesalahan sistem");
+                window.appAlert("Terjadi kesalahan sistem", "Gagal");
             });
         }
 
@@ -1047,12 +1053,18 @@
         }
 
         // Delete Member from 3-dots Dropdown Menu
-        function deleteTeamMemberFromMenu(id, name) {
+        async function deleteTeamMemberFromMenu(id, name) {
             const dropdown = document.getElementById(`memberDropdown-${id}`);
             if (dropdown) dropdown.classList.remove('show');
             document.querySelectorAll('.btn-dots-action.active').forEach(el => el.classList.remove('active'));
 
-            if (!confirm(`Apakah Anda yakin ingin menghapus Admin CS ${name || ''}? Akun mereka tidak akan bisa mengakses workspace ini lagi.`)) {
+            const ok = await window.confirmModal({
+                title: 'Hapus Anggota Tim',
+                message: `Apakah Anda yakin ingin menghapus ${name || 'anggota ini'}? Akun mereka tidak akan bisa mengakses workspace ini lagi.`,
+                confirmText: 'Hapus',
+                danger: true
+            });
+            if (!ok) {
                 return;
             }
 
@@ -1112,11 +1124,11 @@
                         refreshTeamData();
                     }
                 } else {
-                    alert(data.error || "Gagal menghapus anggota");
+                    window.appAlert(data.error || "Gagal menghapus anggota", "Gagal");
                 }
             })
             .catch(() => {
-                alert("Terjadi kesalahan sistem");
+                window.appAlert("Terjadi kesalahan sistem", "Gagal");
             });
         }
 
@@ -1256,7 +1268,7 @@
             navigator.clipboard.writeText(url).then(() => {
                 showTeamToast('Link undangan berhasil disalin! Silakan kirimkan ke anggota tim.');
             }).catch(() => {
-                prompt('Salin link undangan berikut:', url);
+                window.appCopyModal('Salin link undangan berikut', url);
             });
         }
 

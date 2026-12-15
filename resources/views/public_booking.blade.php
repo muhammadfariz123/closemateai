@@ -500,7 +500,7 @@
                     <select class="form-select" id="inputPaket" required onchange="handlePackageChange(this)">
                         <option value="" disabled selected>-- Pilih Paket Foto & Video --</option>
                         @foreach($packages as $pkg)
-                            <option value="{{ $pkg['name'] }}" data-price="{{ $pkg['price'] }}">
+                            <option value="{{ $pkg['name'] }}" data-id="{{ $pkg['id'] ?? '' }}" data-price="{{ $pkg['price'] }}">
                                 {{ $pkg['name'] }} (Rp {{ number_format($pkg['price'], 0, ',', '.') }})
                             </option>
                         @endforeach
@@ -939,14 +939,14 @@
 
         const maxBytes = 5 * 1024 * 1024;
         if (file.size > maxBytes) {
-            alert('Ukuran file bukti transfer maksimal 5MB.');
+            showPublicNoticeModal('Ukuran file bukti transfer maksimal 5MB.', 'Perhatian');
             clearTransferProof();
             return;
         }
 
         const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
         if (file.type && !allowedTypes.includes(file.type)) {
-            alert('Format file harus JPG, PNG, WEBP, atau PDF.');
+            showPublicNoticeModal('Format file harus JPG, PNG, WEBP, atau PDF.', 'Perhatian');
             clearTransferProof();
             return;
         }
@@ -1001,9 +1001,13 @@
         const groomName = document.getElementById('inputGroomName').value;
         const brideName = document.getElementById('inputBrideName').value;
 
+        const paketEl = document.getElementById('inputPaket');
+        const selectedOpt = paketEl ? paketEl.options[paketEl.selectedIndex] : null;
         const formData = new FormData();
-        formData.append('paket', document.getElementById('inputPaket').value);
-        formData.append('package_price', parseFloat(document.getElementById('packagePrice').value || 0));
+        formData.append('paket', paketEl ? paketEl.value : '');
+        if (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.id) {
+            formData.append('package_id', selectedOpt.dataset.id);
+        }
         formData.append('groom_name', groomName);
         formData.append('bride_name', brideName);
         formData.append('parents_name', document.getElementById('inputParentsName').value);
@@ -1090,16 +1094,41 @@
                 if (json.errors) {
                     errMsg = Object.values(json.errors).flat().join('\n');
                 }
-                alert(errMsg);
+                showPublicNoticeModal(errMsg, 'Periksa Formulir');
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Kirim Formulir Booking</span>';
             }
         } catch (err) {
             console.error(err);
-            alert('Terjadi kesalahan jaringan saat mengirim formulir booking. Silakan coba kembali.');
+            showPublicNoticeModal('Terjadi kesalahan jaringan saat mengirim formulir booking. Silakan coba kembali.', 'Kesalahan Jaringan');
             btn.disabled = false;
             btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Kirim Formulir Booking</span>';
         }
+    }
+
+    function showPublicNoticeModal(message, title = 'Informasi') {
+        let overlay = document.getElementById('publicNoticeOverlay');
+        if (overlay) overlay.remove();
+        overlay = document.createElement('div');
+        overlay.id = 'publicNoticeOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#fff;border-radius:14px;max-width:420px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.2);font-family:inherit;';
+        const h = document.createElement('h3');
+        h.style.cssText = 'margin:0 0 8px 0;font-size:16px;font-weight:700;color:#0f172a;';
+        h.textContent = title;
+        const p = document.createElement('p');
+        p.style.cssText = 'margin:0 0 16px 0;font-size:13px;color:#475569;line-height:1.55;white-space:pre-line;';
+        p.textContent = String(message || '');
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'OK';
+        b.style.cssText = 'height:36px;padding:0 18px;border:none;border-radius:8px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;background:#4472c4;float:right;';
+        b.onclick = () => overlay.remove();
+        card.appendChild(h); card.appendChild(p); card.appendChild(b);
+        overlay.appendChild(card);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+        document.body.appendChild(overlay);
     }
 </script>
 

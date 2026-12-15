@@ -28,7 +28,7 @@ class SecurityHeadersMiddleware
 
         // CSP baseline allowing existing trusted CDNs while mitigating external script/object injection
         $csp = "default-src 'self'; "
-            . "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com https://unpkg.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; "
+            . "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://code.jquery.com https://unpkg.com https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; "
             . "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; "
             . "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; "
             . "img-src 'self' data: blob: https:; "

@@ -787,7 +787,13 @@
 
         async function clearChatHistory() {
             if(!activeChatId) return;
-            if(!confirm('Yakin ingin mereset dan menghapus seluruh riwayat chat ini? (Gunakan hanya untuk testing/simulasi)')) return;
+            const ok = await window.confirmModal({
+                title: 'Reset Riwayat Chat',
+                message: 'Yakin ingin mereset dan menghapus seluruh riwayat chat ini? (Gunakan hanya untuk testing/simulasi)',
+                confirmText: 'Ya, Reset',
+                danger: true
+            });
+            if(!ok) return;
             
             try {
                 let res = await fetch(`/api/chats/${activeChatId}/clear-history`, {

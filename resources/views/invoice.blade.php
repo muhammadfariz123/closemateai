@@ -2950,7 +2950,7 @@ Terima kasih banyak! 🤍`;
                 if (data.success) {
                     showToastNotification(currentLang === 'en' ? "Package & price saved" : "Paket & harga disimpan");
                 } else {
-                    alert(data.error || "Gagal menyimpan paket");
+                    window.appAlert(data.error || "Gagal menyimpan paket", "Gagal");
                 }
             })
             .catch(() => {
@@ -3777,7 +3777,7 @@ Terima kasih banyak! 🤍`;
 
         function applyCustomRangeCalendar() {
             if (!tempRangeStart) {
-                alert(currentLang === 'en' ? "Please select a date range" : "Pilih rentang tanggal terlebih dahulu");
+                window.appAlert(currentLang === 'en' ? "Please select a date range" : "Pilih rentang tanggal terlebih dahulu", "Perhatian");
                 return;
             }
             customRangeStart = tempRangeStart;
@@ -3909,7 +3909,7 @@ Terima kasih banyak! 🤍`;
             const note = document.getElementById('inputPaymentNote').value;
 
             if (nominal <= 0) {
-                alert(currentLang === 'en' ? "Please enter a payment amount" : "Masukkan nominal pembayaran");
+                window.appAlert(currentLang === 'en' ? "Please enter a payment amount" : "Masukkan nominal pembayaran", "Perhatian");
                 return;
             }
 
@@ -3958,7 +3958,7 @@ Terima kasih banyak! 🤍`;
                     // Show toast notification
                     showToastNotification(currentLang === 'en' ? "Payment recorded" : "Pembayaran tercatat");
                 } else {
-                    alert(data.error || (currentLang === 'en' ? "Failed to record payment" : "Gagal mencatat pembayaran"));
+                    window.appAlert(data.error || (currentLang === 'en' ? "Failed to record payment" : "Gagal mencatat pembayaran"), "Gagal");
                 }
             })
             .catch(() => {
@@ -3966,12 +3966,18 @@ Terima kasih banyak! 🤍`;
                     btnSubmit.disabled = false;
                     btnSubmit.innerText = "Catat Pembayaran";
                 }
-                alert(currentLang === 'en' ? "System error occurred" : "Terjadi kesalahan sistem");
+                window.appAlert(currentLang === 'en' ? "System error occurred" : "Terjadi kesalahan sistem", "Gagal");
             });
         }
 
-        function hapusPembayaran(invId, payId) {
-            if (!confirm(currentLang === 'en' ? "Delete this payment record?" : "Hapus catatan pembayaran ini?")) {
+        async function hapusPembayaran(invId, payId) {
+            const ok = await window.confirmModal({
+                title: currentLang === 'en' ? 'Delete Payment' : 'Hapus Pembayaran',
+                message: currentLang === 'en' ? "Delete this payment record?" : "Hapus catatan pembayaran ini?",
+                confirmText: currentLang === 'en' ? 'Delete' : 'Hapus',
+                danger: true
+            });
+            if (!ok) {
                 return;
             }
 
@@ -4005,11 +4011,11 @@ Terima kasih banyak! 🤍`;
                     // Show toast notification
                     showToastNotification(currentLang === 'en' ? "Payment deleted" : "Pembayaran dihapus");
                 } else {
-                    alert(data.error || (currentLang === 'en' ? "Failed to delete payment" : "Gagal menghapus pembayaran"));
+                    window.appAlert(data.error || (currentLang === 'en' ? "Failed to delete payment" : "Gagal menghapus pembayaran"), "Gagal");
                 }
             })
             .catch(() => {
-                alert(currentLang === 'en' ? "System error occurred" : "Terjadi kesalahan sistem");
+                window.appAlert(currentLang === 'en' ? "System error occurred" : "Terjadi kesalahan sistem", "Gagal");
             });
         }
 
@@ -4827,12 +4833,18 @@ Terima kasih banyak! 🤍`;
             if (menu) menu.style.display = 'none';
         }
 
-        function hapusPaketTersimpan(id, e) {
+        async function hapusPaketTersimpan(id, e) {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
             }
-            if (!confirm("Hapus paket tersimpan ini?")) return;
+            const ok = await window.confirmModal({
+                title: currentLang === 'en' ? 'Delete Package' : 'Hapus Paket',
+                message: "Hapus paket tersimpan ini?",
+                confirmText: currentLang === 'en' ? 'Delete' : 'Hapus',
+                danger: true
+            });
+            if (!ok) return;
             fetch(`/api/invoices/packages/${id}`, {
                 method: 'DELETE',
                 headers: {

@@ -1039,6 +1039,12 @@ class FinanceController extends Controller
         });
 
         $booking = $booking->fresh();
+        if ($booking) {
+            $profitCalc = \App\Services\BookingProfit::calculate($booking);
+            $booking->total_operational_cost = $profitCalc['ops_cost'];
+            $booking->net_profit = $profitCalc['net_profit'];
+            $booking->save();
+        }
         \App\Services\StudioHelper::logActivity(
             $ownerId,
             'payment_verified',

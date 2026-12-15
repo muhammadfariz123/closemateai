@@ -489,7 +489,7 @@ class StudioHelper
         $booking->total_income = $invGrand;
 
         $profitCalc = self::calculateBookingProfit($booking, $invGrand);
-        $booking->total_operational_cost = $profitCalc['total_cost'];
+        $booking->total_operational_cost = $profitCalc['ops_cost'];
         $booking->net_profit = $profitCalc['net_profit'];
         $booking->save();
 

@@ -1352,7 +1352,7 @@
                 btn.disabled = false;
             }).catch(e => {
                 console.error(e);
-                alert(e.message || 'Gagal menyimpan booking');
+                window.appAlert(e.message || 'Gagal menyimpan booking', 'Gagal');
                 btn.innerHTML = 'Simpan Booking';
                 btn.disabled = false;
             });
@@ -1809,24 +1809,24 @@
                 navigator.clipboard.writeText(url).then(() => {
                     showToast('Link Form Booking Publik berhasil disalin!', 'success');
                 }).catch(() => {
-                    prompt('Salin link form booking publik:', url);
+                    window.appCopyModal('Salin link form booking publik', url);
                 });
             } else {
-                prompt('Salin link form booking publik:', url);
+                window.appCopyModal('Salin link form booking publik', url);
             }
         }
 
         function copyReviewLink(uuid) {
-            if (!uuid) return alert('UUID booking belum tersedia.');
+            if (!uuid) return window.appAlert('UUID booking belum tersedia.', 'Perhatian');
             const url = window.location.origin + '/review/' + uuid;
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(url).then(() => {
                     showToast('Link Form Review Klien berhasil disalin!', 'success');
                 }).catch(() => {
-                    prompt('Salin link review klien:', url);
+                    window.appCopyModal('Salin link review klien', url);
                 });
             } else {
-                prompt('Salin link review klien:', url);
+                window.appCopyModal('Salin link review klien', url);
             }
         }
 
