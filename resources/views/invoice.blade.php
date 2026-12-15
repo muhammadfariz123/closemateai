@@ -3505,12 +3505,17 @@ Terima kasih banyak! 🤍`;
                 const tglDisplay = formatTglIndo(inv.created_at || inv.invoice_date);
                 const acaraDisplay = inv.event_date ? (formatTglIndo(inv.event_date) || inv.event_date) : '';
 
+                const bookingLinkBadge = inv.booking_id
+                    ? `<span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;">Terhubung ke Booking</span>`
+                    : `<span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;">Tidak terhubung ke booking</span>`;
+
                 html += `
                 <div class="saved-inv-row" style="display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid #f1f1f4; background: white; transition: 0.15s;" onmouseover="this.style.backgroundColor='#fafafa'" onmouseout="this.style.backgroundColor='#ffffff'">
                     <div style="cursor: pointer; flex: 1; padding-right: 12px;" onclick="muatInvoiceKeEditor('${inv.id}')" title="${currentLang === 'en' ? 'Click to select and view this invoice' : 'Klik untuk memilih dan menampilkan invoice ini'}">
-                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
                             <span style="font-weight: 600; font-size: 14px; color: #181c32;">${clientDisplay}${invNo}</span>
                             ${badgeHtml}
+                            ${bookingLinkBadge}
                         </div>
                         <div style="font-size: 12px; color: #888; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <span>Rp ${totalDisplay}</span>
@@ -4235,15 +4240,25 @@ Terima kasih banyak! 🤍`;
         let selectedBookingId = null;
         let editingInvoiceId = null;
 
-        function simpanSebagaiSalinan() {
+        async function simpanSebagaiSalinan() {
+            let keepBookingLink = false;
+            if (selectedBookingId) {
+                keepBookingLink = await window.confirmModal({
+                    title: 'Hubungkan Salinan ke Booking?',
+                    message: 'Apakah salinan invoice ini untuk booking yang sama (mis. tagihan termin berikutnya)?\n\nPilih "Hubungkan ke Booking" agar pembayaran pada salinan ikut memperbarui status booking, atau "Buat Terpisah" untuk klien lain.',
+                    confirmText: 'Hubungkan ke Booking',
+                    cancelText: 'Buat Terpisah',
+                    danger: false
+                });
+            }
             editingInvoiceId = null;
             if (document.getElementById('inputNoInvoice')) {
                 document.getElementById('inputNoInvoice').value = '';
             }
-            simpanInvoiceKeDatabase(true);
+            simpanInvoiceKeDatabase(true, keepBookingLink);
         }
 
-        function simpanInvoiceKeDatabase(asCopy = false) {
+        function simpanInvoiceKeDatabase(asCopy = false, keepBookingLink = false) {
             const clientNameVal = (document.getElementById('inputNamaKlien')?.value || '').trim();
             const grandTotalPreCheck = parseCurrency(document.getElementById('calcGrandTotal')?.innerText);
             if (!clientNameVal) {
@@ -4301,7 +4316,7 @@ Terima kasih banyak! 🤍`;
 
             const payload = {
                 id: (!asCopy && editingInvoiceId) ? editingInvoiceId : undefined,
-                booking_id: asCopy ? null : (selectedBookingId || null),
+                booking_id: (asCopy && !keepBookingLink) ? null : (selectedBookingId || null),
                 invoice_number: document.getElementById('inputNoInvoice')?.value?.trim() || '',
                 invoice_date: document.getElementById('inputTglInvoice')?.value || window.formatLocalDateYmd(new Date()),
                 vendor_name: document.getElementById('inputNamaVendor')?.value || '',

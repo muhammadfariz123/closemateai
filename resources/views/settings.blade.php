@@ -516,7 +516,8 @@
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Aturan Biaya Transportasi</label>
-                                    <input type="text" id="transport_rule" class="form-control" value="{{ $user->transport_rule ?? 'Gratis dalam kota, luar kota menyesuaikan jarak' }}" placeholder="Contoh: Gratis dalam kota...">
+                                    <input type="text" id="transport_rule" class="form-control" value="{{ $user->transport_rule ?? 'Gratis untuk area Kebumen & Purwokerto; luar kota menyesuaikan jarak' }}" placeholder="Contoh: Gratis untuk area Kebumen & Purwokerto; kota lain menyesuaikan jarak">
+                                    <div class="form-text">Sebutkan nama kota yang gratis transport agar AI menjawab konsisten (RT-08).</div>
                                 </div>
                             </div>
                         </div>

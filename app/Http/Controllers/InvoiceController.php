@@ -987,7 +987,7 @@ class InvoiceController extends Controller
                 $pelunasanDays = (int) ($user->pelunasan_days ?? 7);
                 $rescheduleMax = (int) ($user->reschedule_max ?? 1);
                 $rescheduleDays = (int) ($user->reschedule_days ?? 60);
-                $transportRule = $user->transport_rule ?: 'Biaya akomodasi & transport luar kota dibebankan ke klien sesuai kesepakatan.';
+                $transportRule = $user->transport_rule ?: 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut dikenakan biaya transport & akomodasi sesuai jarak dan kesepakatan.';
 
                 $defaultTerms = $user->default_terms;
                 if (empty($defaultTerms)) {

@@ -416,7 +416,7 @@ PROMPT;
         $rescheduleMax = (int) ($owner->reschedule_max ?? 1);
         $rescheduleDays = (int) ($owner->reschedule_days ?? 60);
         $transportRule = trim((string) ($owner->transport_rule ?? ''))
-            ?: 'Biaya akomodasi & transport luar kota dibebankan ke klien sesuai jarak & kesepakatan (bukan gratis otomatis).';
+            ?: 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut dikenakan biaya transport & akomodasi sesuai jarak dan kesepakatan.';
 
         $businessRulesSection = "\n\n=== ATURAN BISNIS RESMI {$businessName} (SUMBER KEBENARAN TUNGGAL — WAJIB DIPATUHI) ===\n"
             . "- Uang Muka (DP): Minimal {$dpPct}% dari total harga paket untuk mengunci tanggal acara (DILARANG menyebut persentase DP lain selain {$dpPct}%).\n"
@@ -511,10 +511,14 @@ PROMPT;
                 . "- Jika klien meminta Price List (PL), langsung berikan ringkasan paket dari database & tautan berikut:\n{$formattedLinks}\n";
         }
 
-        // 6. Real Database Bookings + Google Calendar Booked Dates (BUG-27)
+        // 6. Real Database Bookings (paid/verified only) + Google Calendar Booked Dates (BUG-27 & BUG-37)
         $dbBookings = Booking::where('user_id', $owner->id)
             ->whereNotNull('event_date')
             ->whereDate('event_date', '>=', Carbon::today('Asia/Jakarta'))
+            ->where(function ($q) {
+                $q->where('payment_status', '!=', 'Menunggu DP')
+                  ->orWhere('paid_amount', '>', 0);
+            })
             ->orderBy('event_date', 'asc')
             ->take(50)
             ->get();
