@@ -200,9 +200,7 @@ class ClientReviewController extends Controller
         $user = Auth::user();
         $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
 
-        $review = ClientReview::where(function($q) use ($ownerId) {
-            $q->where('user_id', $ownerId)->orWhereNull('user_id');
-        })->find($id) ?: ClientReview::findOrFail($id);
+        $review = ClientReview::where('user_id', $ownerId)->findOrFail($id);
         $review->delete();
 
         return response()->json([
