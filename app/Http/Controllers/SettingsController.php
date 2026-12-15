@@ -360,6 +360,27 @@ class SettingsController extends Controller
         $owner->public_calendar_token = bin2hex(random_bytes(16));
         $owner->save();
 
+        // SEC-05: Rotate dedicated public tokens for progress, review, invoice, and quotation
+        \App\Models\Booking::where('user_id', $owner->id)->chunkById(100, function ($bookings) {
+            foreach ($bookings as $b) {
+                $b->public_progress_token = bin2hex(random_bytes(16));
+                $b->public_review_token = bin2hex(random_bytes(16));
+                $b->save();
+            }
+        });
+        \App\Models\Invoice::where('user_id', $owner->id)->chunkById(100, function ($invoices) {
+            foreach ($invoices as $inv) {
+                $inv->public_token = bin2hex(random_bytes(16));
+                $inv->save();
+            }
+        });
+        \App\Models\Quotation::where('user_id', $owner->id)->chunkById(100, function ($quotations) {
+            foreach ($quotations as $q) {
+                $q->public_token = bin2hex(random_bytes(16));
+                $q->save();
+            }
+        });
+
         \App\Services\StudioHelper::logActivity(
             $owner->id,
             'public_tokens_regenerated',

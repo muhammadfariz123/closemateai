@@ -27,34 +27,43 @@ class AuthController extends Controller
         $emailKey = 'login-fail-email:' . sha1($email);
         $ipKey = 'login-fail-ip:' . sha1($ip);
 
+        $source = (string) $request->input('source', 'web');
+
         if (RateLimiter::tooManyAttempts($emailKey, 5) || RateLimiter::tooManyAttempts($ipKey, 5)) {
             $seconds = max(RateLimiter::availableIn($emailKey), RateLimiter::availableIn($ipKey));
             $minutes = max(1, (int) ceil($seconds / 60));
-            return back()->withErrors([
-                'email' => "Terlalu banyak percobaan login gagal. Coba lagi dalam {$minutes} menit.",
-            ])->withInput($request->only('email'));
+            $msg = "Terlalu banyak percobaan login gagal. Coba lagi dalam {$minutes} menit.";
+            if ($request->expectsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 429);
+            }
+            return back()->withErrors(['email' => $msg])->withInput($request->only('email'));
         }
 
         $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
 
         if ($user && !empty($user->password) && Hash::check($credentials['password'], $user->password)) {
-            // Allowlist check: penapict@gmail.com OR invited team member / HRIS employee
+            // Allowlist check: Owner OR invited team member / HRIS employee
             if (!$user->isOwner() && empty($user->owner_id)) {
                 RateLimiter::hit($emailKey, 900);
                 RateLimiter::hit($ipKey, 900);
-                return back()->withErrors([
-                    'email' => 'Akses ditolak: Akun belum diundang oleh Owner (penapict@gmail.com).',
-                ])->withInput($request->only('email'));
+                $msg = 'Akses ditolak: Akun belum diundang oleh Owner studio.';
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => false, 'message' => $msg], 403);
+                }
+                return back()->withErrors(['email' => $msg])->withInput($request->only('email'));
             }
 
             if ($inactiveMsg = $this->checkInactiveStatus($user, $email)) {
+                if ($request->expectsJson()) {
+                    return response()->json(['success' => false, 'message' => $inactiveMsg], 403);
+                }
                 return back()->withErrors(['email' => $inactiveMsg])->withInput($request->only('email'));
             }
 
             RateLimiter::clear($emailKey);
             RateLimiter::clear($ipKey);
 
-            return $this->completeLogin($request, $user, 'password');
+            return $this->completeLogin($request, $user, 'password', $source);
         }
 
         RateLimiter::hit($emailKey, 900);
@@ -93,8 +102,13 @@ class AuthController extends Controller
             }
         }
 
+        $failMsg = 'Email atau password salah, atau akun belum didaftarkan oleh Owner.';
+        if ($request->expectsJson()) {
+            return response()->json(['success' => false, 'message' => $failMsg], 401);
+        }
+
         return back()->withErrors([
-            'email' => 'Email atau password salah, atau akun belum didaftarkan oleh Owner.',
+            'email' => $failMsg,
         ])->withInput($request->only('email'));
     }
 
@@ -192,18 +206,37 @@ class AuthController extends Controller
                 \Log::error('2FA email failed: ' . $e->getMessage());
             }
 
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'two_factor_required' => true,
+                    'redirect' => '/2fa/verify',
+                    'csrf_token' => csrf_token(),
+                ]);
+            }
+
             return redirect('/2fa/verify');
         }
 
         session()->forget(['pending_2fa_user_id', 'pending_2fa_source']);
 
+        $redirectUrl = '/dashboard';
         if ($source === 'hris' || $user->role === 'karyawan') {
-            return redirect('/hris');
+            $redirectUrl = '/hris';
+        } elseif ($user->isProduction()) {
+            $redirectUrl = '/stock';
         }
-        if ($user->isProduction()) {
-            return redirect('/stock');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'two_factor_required' => false,
+                'redirect' => $redirectUrl,
+                'csrf_token' => csrf_token(),
+            ]);
         }
-        return redirect('/dashboard');
+
+        return redirect($redirectUrl);
     }
 
     public function show2faForm()
@@ -317,7 +350,7 @@ class AuthController extends Controller
     {
         return response()->json([
             'success' => false,
-            'message' => 'Pendaftaran publik dinonaktifkan. Akun hanya dapat dibuat oleh Owner (penapict@gmail.com).'
+            'message' => 'Pendaftaran ditutup. Hubungi Owner studio.'
         ], 403);
     }
 

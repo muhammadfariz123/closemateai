@@ -91,6 +91,12 @@ php artisan optimize:clear || true\n\
 php artisan migrate --force || true\n\
 php artisan storage:link || true\n\
 \n\
+# Cache config in production so APP_DEBUG=false is enforced (RT-06)\n\
+if [ "${APP_ENV:-production}" = "production" ]; then\n\
+    export APP_DEBUG="${APP_DEBUG:-false}"\n\
+    php artisan config:cache || true\n\
+fi\n\
+\n\
 # Automatically wipe and reset database to fresh 0 state on every deploy\n\
 php artisan studio:reset || true\n\
 \n\

@@ -6,16 +6,23 @@ use App\Models\Booking;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 class CalendarController extends Controller
 {
     public function export($token)
     {
-        // UI-11 & SEC-05: Lookup studio owner strictly via token so bookings are tenant-scoped
-        $owner = User::where('public_calendar_token', $token)
-            ->orWhere('public_booking_token', $token)
-            ->orWhere('webhook_secret', $token)
-            ->first();
+        // UI-11 & SEC-05 & RT-12: Lookup studio owner strictly via token safely
+        $hasCalCol = Schema::hasColumn('users', 'public_calendar_token');
+        $owner = User::where(function ($q) use ($token, $hasCalCol) {
+            if ($hasCalCol) {
+                $q->where('public_calendar_token', $token)
+                  ->orWhere('public_booking_token', $token);
+            } else {
+                $q->where('public_booking_token', $token);
+            }
+            $q->orWhere('webhook_secret', $token);
+        })->first();
 
         if (!$owner) {
             abort(404, 'Feed kalender tidak ditemukan.');
@@ -50,7 +57,11 @@ class CalendarController extends Controller
             $ical .= "UID:booking-{$booking->id}@penapict.my.id\r\n";
             $ical .= "DTSTAMP:" . gmdate('Ymd\THis\Z', strtotime((string) ($booking->created_at ?: now()))) . "\r\n";
 
-            $dateStr = Carbon::parse($booking->event_date)->format('Y-m-d');
+            try {
+                $dateStr = Carbon::parse($booking->event_date)->format('Y-m-d');
+            } catch (\Throwable $e) {
+                continue;
+            }
             $rawTime = trim((string) ($booking->akad_time ?: $booking->start_time ?: $booking->reception_time ?: ''));
 
             // UI-11: Emit timed event when akad/start time exists
@@ -64,7 +75,7 @@ class CalendarController extends Controller
                     $eh = str_pad((string) min(23, (int) $em[1]), 2, '0', STR_PAD_LEFT);
                     $emi = str_pad((string) min(59, (int) $em[2]), 2, '0', STR_PAD_LEFT);
                     $parsedEnd = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$eh}:{$emi}", 'Asia/Jakarta');
-                    if ($parsedEnd->greaterThan($startDt)) {
+                    if ($parsedEnd && $parsedEnd->greaterThan($startDt)) {
                         $endDt = $parsedEnd;
                     }
                 }

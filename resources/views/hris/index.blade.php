@@ -2935,7 +2935,8 @@
 
         const payload = {
             email: document.getElementById('loginEmail').value,
-            password: document.getElementById('loginPassword').value
+            password: document.getElementById('loginPassword').value,
+            source: 'hris'
         };
 
         const btn = document.getElementById('btnLoginSubmit');
@@ -2944,19 +2945,31 @@
         btn.innerHTML = '<ion-icon name="sync-outline" class="spin"></ion-icon> Memproses...';
 
         try {
-            const res = await fetch('/api/hris/auth/login', {
+            const res = await fetch('/login', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': getHrisCsrfToken() },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': getHrisCsrfToken()
+                },
                 body: JSON.stringify(payload)
             });
-            const json = await res.json();
+            const rawText = await res.text();
+            let json = {};
+            try {
+                json = JSON.parse(rawText);
+            } catch (_) {
+                json = { success: false, message: res.status === 429 ? 'Terlalu banyak percobaan login. Coba lagi nanti.' : (res.status === 419 ? 'Sesi kedaluwarsa, muat ulang halaman.' : 'Gagal masuk ke sistem.') };
+            }
             if (json.csrf_token) {
                 setHrisCsrfToken(json.csrf_token);
             }
-            if (json.success) {
+            if (res.ok && json.success) {
+                if (json.two_factor_required && json.redirect) {
+                    window.location.href = json.redirect;
+                    return;
+                }
                 state.isLoggedIn = true;
-                state.employee = json.employee;
-                state.userRole = json.user_role || (json.role || '');
                 loadInitialData();
             } else {
                 if (errBanner) {

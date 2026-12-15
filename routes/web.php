@@ -21,7 +21,7 @@ Route::get('/login', function () {
 });
 
 Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,10');
 Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])->name('verification.verify');
 
@@ -271,8 +271,6 @@ Route::middleware('auth')->group(function () {
 Route::get('/api/hris/csrf-token', function () {
     return response()->json(['csrf_token' => csrf_token()]);
 });
-Route::post('/api/hris/auth/login', [\App\Http\Controllers\HrisController::class, 'login']);
-Route::post('/api/hris/auth/register', [\App\Http\Controllers\HrisController::class, 'register']);
 Route::post('/api/hris/auth/logout', [\App\Http\Controllers\HrisController::class, 'logout']);
 
 Route::middleware('auth')->group(function () {

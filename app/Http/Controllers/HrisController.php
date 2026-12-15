@@ -191,7 +191,7 @@ class HrisController extends Controller
         if (!$user || empty($user->password) || !Hash::check($password, $user->password)) {
             return response()->json([
                 'success' => false,
-                'message' => 'Email atau password salah, atau akun belum didaftarkan oleh Owner (penapict@gmail.com).'
+                'message' => 'Email atau password salah, atau akun belum didaftarkan oleh Owner studio.'
             ], 401);
         }
 
@@ -262,7 +262,7 @@ class HrisController extends Controller
         if (!$employee) {
             return response()->json([
                 'success' => false,
-                'message' => 'Profil karyawan belum terdaftar di HRIS. Hubungi Owner (penapict@gmail.com).'
+                'message' => 'Profil karyawan belum terdaftar di HRIS. Hubungi Owner studio.'
             ], 403);
         }
 
@@ -293,7 +293,7 @@ class HrisController extends Controller
     {
         return response()->json([
             'success' => false,
-            'message' => 'Fitur pembuatan akun mandiri dinonaktifkan. Akun hanya dapat dibuat oleh Owner (penapict@gmail.com).'
+            'message' => 'Pendaftaran ditutup. Hubungi Owner studio.'
         ], 403);
     }
 
