@@ -1013,7 +1013,7 @@
                                 <th>Total Nilai</th>
                                 <th>Sudah Dibayar</th>
                                 <th>Sisa Piutang</th>
-                                <th>Jatuh Tempo</th>
+                                <th>Jatuh Tempo Pelunasan</th>
                                 <th style="text-align: center;">Tindakan</th>
                             </tr>
                         </thead>

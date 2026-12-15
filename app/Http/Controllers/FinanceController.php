@@ -1099,7 +1099,38 @@ class FinanceController extends Controller
             ], 422);
         }
 
-        $sampleBookingIds = Booking::where('user_id', $owner->id)->where('is_sample', true)->pluck('id');
+        $sampleBookings = Booking::where('user_id', $owner->id)->where('is_sample', true)->get();
+        $sampleBookingIds = $sampleBookings->pluck('id');
+        $samplePayments = $sampleBookingIds->isNotEmpty()
+            ? \App\Models\Payment::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->get()
+            : collect();
+        $sampleExpenses = FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->get();
+        $sampleEmployees = \App\Models\HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->get();
+        $sampleReviews = \App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->get();
+        $sampleEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->get();
+
+        // Automatic JSON backup before deleting sample rows
+        $backupDir = storage_path('app/backups');
+        if (!\Illuminate\Support\Facades\File::isDirectory($backupDir)) {
+            \Illuminate\Support\Facades\File::makeDirectory($backupDir, 0755, true, true);
+        }
+        $backupFilename = 'sample_backup_' . $owner->id . '_' . date('Ymd_His') . '.json';
+        $backupPayload = [
+            'created_at' => now('Asia/Jakarta')->toIso8601String(),
+            'owner_id' => $owner->id,
+            'actor' => $actor->email,
+            'bookings' => $sampleBookings->toArray(),
+            'payments' => $samplePayments->toArray(),
+            'expenses' => $sampleExpenses->toArray(),
+            'employees' => $sampleEmployees->toArray(),
+            'reviews' => $sampleReviews->toArray(),
+            'evaluations' => $sampleEvals->toArray(),
+        ];
+        \Illuminate\Support\Facades\File::put(
+            $backupDir . DIRECTORY_SEPARATOR . $backupFilename,
+            json_encode($backupPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
+        );
+
         if ($sampleBookingIds->isNotEmpty()) {
             \App\Models\Payment::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->delete();
         }
@@ -1113,7 +1144,7 @@ class FinanceController extends Controller
             $owner->id,
             'sample_data_cleaned',
             'Data Sampel Dibersihkan',
-            "Membersihkan data sampel (Booking: {$deletedBookings}, Pengeluaran: {$deletedExpenses}, Kru: {$deletedEmployees}, Ulasan: {$deletedReviews}, Evaluasi: {$deletedEvals}). Data produksi asli tetap aman.",
+            "Membersihkan data sampel (Booking: {$deletedBookings}, Pengeluaran: {$deletedExpenses}, Kru: {$deletedEmployees}, Ulasan: {$deletedReviews}, Evaluasi: {$deletedEvals}). Backup otomatis: {$backupFilename}. Data produksi asli tetap aman.",
             'fa-solid fa-broom',
             'orange',
             null,
@@ -1123,6 +1154,7 @@ class FinanceController extends Controller
 
         return response()->json([
             'success' => true,
+            'backup_file' => $backupFilename,
             'deleted' => [
                 'bookings' => $deletedBookings,
                 'expenses' => $deletedExpenses,
