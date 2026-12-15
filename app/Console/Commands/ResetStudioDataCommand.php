@@ -29,7 +29,7 @@ class ResetStudioDataCommand extends Command
      *
      * @var string
      */
-    protected $signature = 'studio:reset';
+    protected $signature = 'studio:reset {--force : Wajib diisi untuk menjalankan reset di luar environment local}';
 
     /**
      * The console command description.
@@ -43,6 +43,11 @@ class ResetStudioDataCommand extends Command
      */
     public function handle()
     {
+        if (app()->environment('production') || !$this->option('force')) {
+            $this->error('DIBLOKIR (RT-05): studio:reset tidak boleh dijalankan di produksi atau tanpa flag --force.');
+            return 1;
+        }
+
         $this->warn('Membersihkan seluruh data studio dari database...');
 
         Booking::query()->delete();

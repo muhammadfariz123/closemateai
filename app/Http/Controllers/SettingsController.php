@@ -164,6 +164,7 @@ class SettingsController extends Controller
             'reschedule_days' => 'nullable|integer|between:0,365',
             'ai_persona_name' => 'nullable|string|max:100',
             'transport_rule' => 'nullable|string|max:500',
+            'vendor_address' => 'nullable|string|max:255',
         ], [
             'dp_percentage.required' => 'Persentase DP wajib diisi.',
             'dp_percentage.integer' => 'Persentase DP harus berupa bilangan bulat.',
@@ -205,6 +206,11 @@ class SettingsController extends Controller
         }
         if ($request->has('business_description')) {
             $user->business_description = strip_tags((string) $request->business_description);
+            $owner->business_description = $user->business_description;
+        }
+        if ($request->has('vendor_address')) {
+            $user->vendor_address = strip_tags(trim((string) $request->input('vendor_address', '')));
+            $owner->vendor_address = $user->vendor_address;
         }
 
         if ($request->has('tagline')) {

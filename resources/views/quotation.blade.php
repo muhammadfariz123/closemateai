@@ -438,6 +438,7 @@
                 <div class="tab-item" onclick="setFilter('Terkirim', this)">Terkirim</div>
                 <div class="tab-item" onclick="setFilter('Disetujui', this)">Disetujui</div>
                 <div class="tab-item" onclick="setFilter('Ditolak', this)">Ditolak</div>
+                <div class="tab-item" onclick="setFilter('Arsip', this)">Arsip</div>
             </div>
             
             <div class="search-add">

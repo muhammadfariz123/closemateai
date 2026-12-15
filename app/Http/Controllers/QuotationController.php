@@ -193,14 +193,18 @@ class QuotationController extends Controller
         $qNo = $quotation->q_no;
         $clientName = $quotation->client;
 
-        // Clean up orphan draft bookings linked only to this deleted quotation (if no payments recorded)
-        if ($quotation->booking_id) {
-            $b = Booking::where('user_id', $user->id)->where('id', $quotation->booking_id)->first();
-            if ($b && (float) $b->paid_amount <= 0) {
-                $b->delete();
-                StudioHelper::markActivitySubjectDeleted($user->id, 'Booking', (string) $b->id);
-            }
+        // RT-15: Approved or converted quotations cannot be deleted; archive them instead
+        if (strtolower((string) $quotation->status) === 'disetujui' || !empty($quotation->booking_id)) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Penawaran yang sudah disetujui atau dikonversi menjadi booking tidak boleh dihapus. Silakan arsipkan saja.',
+            ], 422);
         }
+
+        // Detach any residual booking reference without ever deleting bookings
+        Booking::where('user_id', $user->id)
+            ->where('quotation_id', $quotation->id)
+            ->update(['quotation_id' => null]);
 
         $quotation->delete();
 
@@ -218,6 +222,39 @@ class QuotationController extends Controller
         );
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * RT-15: Archive quotation safely without touching converted bookings
+     */
+    public function archiveQuotation($id)
+    {
+        $user = $this->getUser();
+        if (!$user) {
+            return response()->json(['success' => false], 401);
+        }
+
+        $quotation = Quotation::where('user_id', $user->id)->where('id', $id)->first();
+        if (!$quotation) {
+            return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
+        }
+
+        $quotation->status = 'Arsip';
+        $quotation->save();
+
+        StudioHelper::logActivity(
+            $user->id,
+            'quotation_archived',
+            'Penawaran Diarsipkan',
+            "Mengarsipkan penawaran {$quotation->q_no} ({$quotation->client})",
+            'fa-solid fa-box-archive',
+            'gray',
+            'Quotation',
+            (string) $quotation->id,
+            auth()->user()?->name
+        );
+
+        return response()->json(['success' => true, 'quotation' => $quotation]);
     }
 
     /**

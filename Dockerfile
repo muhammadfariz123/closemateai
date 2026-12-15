@@ -97,9 +97,6 @@ if [ "${APP_ENV:-production}" = "production" ]; then\n\
     php artisan config:cache || true\n\
 fi\n\
 \n\
-# Automatically wipe and reset database to fresh 0 state on every deploy\n\
-php artisan studio:reset || true\n\
-\n\
 # Ensure permissions after migrations\n\
 chmod -R 777 "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
 chown -R www-data:www-data "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\

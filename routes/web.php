@@ -119,6 +119,7 @@ Route::middleware(['auth', 'web_console'])->group(function () {
     Route::get('/api/quotations', [QuotationController::class, 'getQuotations'])->middleware('role:owner,admin_cs,finance');
     Route::post('/api/quotations', [QuotationController::class, 'addQuotation'])->middleware('role:owner,admin_cs');
     Route::post('/api/quotations/{id}/convert', [QuotationController::class, 'convertToBooking'])->middleware('role:owner,admin_cs');
+    Route::post('/api/quotations/{id}/archive', [QuotationController::class, 'archiveQuotation'])->middleware('role:owner,admin_cs');
     Route::delete('/api/quotations/{id}', [QuotationController::class, 'deleteQuotation'])->middleware('role:owner,admin_cs');
 
     // Invoices (Owner & Finance full, Admin CS create draft/view)

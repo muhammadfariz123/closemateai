@@ -1034,12 +1034,12 @@
                         
                         <div class="form-group">
                             <label class="form-label" id="labelNamaVendor">Nama Vendor</label>
-                            <input type="text" class="form-control" value="Fariz hidayat" id="inputNamaVendor" oninput="syncPreview('inputNamaVendor', 'previewNamaVendor'); syncPreview('inputNamaVendor', 'previewTtdNama'); updateWaDraft();">
+                            <input type="text" class="form-control" value="{{ $sharedBusinessName ?? 'PENAPICT' }}" id="inputNamaVendor" oninput="syncPreview('inputNamaVendor', 'previewNamaVendor'); syncPreview('inputNamaVendor', 'previewTtdNama'); updateWaDraft();">
                         </div>
                         
                         <div class="form-group">
                             <label class="form-label" id="labelAlamatVendor">Alamat Perusahaan</label>
-                            <input type="text" class="form-control" value="Kombas purwokerto" id="inputAlamatVendor" oninput="syncPreview('inputAlamatVendor', 'previewAlamatVendor')">
+                            <input type="text" class="form-control" value="{{ $sharedOwner?->vendor_address ?? '' }}" placeholder="Alamat studio (atur di Settings &rarr; Profil Bisnis)" id="inputAlamatVendor" oninput="syncPreview('inputAlamatVendor', 'previewAlamatVendor')">
                         </div>
                         
                         <div class="form-row form-group" style="gap: 12px;">
@@ -1396,8 +1396,8 @@
                                 <i class="fa-regular fa-image" id="previewLogoPlaceholder" style="color: #a1a5b7; font-size: 20px;"></i>
                             </div>
                             <div>
-                                <div class="inv-logo-text" id="previewNamaVendor">Fariz hidayat</div>
-                                <div class="inv-addr-text" id="previewAlamatVendor">Kombas purwokerto</div>
+                                <div class="inv-logo-text" id="previewNamaVendor">{{ $sharedBusinessName ?? 'PENAPICT' }}</div>
+                                <div class="inv-addr-text" id="previewAlamatVendor">{{ $sharedOwner?->vendor_address ?? '' }}</div>
                             </div>
                         </div>
                         <div class="inv-meta" id="previewHeaderMeta">
@@ -1509,7 +1509,7 @@
                             <!-- Line divider and signature -->
                             <div style="border-top: 1px solid #eee; padding-top: 20px; display: flex; justify-content: flex-end;">
                                 <div class="inv-signature" style="text-align: center; width: 160px;">
-                                    <div style="margin-bottom: 4px; font-weight: 500; font-size: 13px; color: #333;" id="previewTtdNama">Fariz hidayat</div>
+                                    <div style="margin-bottom: 4px; font-weight: 500; font-size: 13px; color: #333;" id="previewTtdNama">{{ $sharedBusinessName ?? 'PENAPICT' }}</div>
                                     <div id="previewTtdImgBox" style="height: 48px; display: flex; align-items: center; justify-content: center; margin-bottom: 6px;">
                                         <img id="previewTtdImg" src="" style="max-height: 44px; max-width: 130px; display: none;">
                                         <span id="previewTtdPlaceholder" style="font-style: italic; font-size: 11px; color: #999;">signature</span>
@@ -2305,7 +2305,7 @@
 
         function getWaDraftMessage(tone, lang) {
             const clientName = document.getElementById('inputNamaKlien')?.value?.trim() || '';
-            const vendorName = document.getElementById('inputNamaVendor')?.value?.trim() || 'Fariz hidayat';
+            const vendorName = document.getElementById('inputNamaVendor')?.value?.trim() || '{{ $sharedBusinessName ?? "PENAPICT" }}';
             
             // Format termin label according to language
             const selectTermin = document.getElementById('selectTermin');
@@ -5014,18 +5014,19 @@ Terima kasih banyak! 🤍`;
                     if (settings.bank_account_name) {
                         document.getElementById('inputAtasNama').value = settings.bank_account_name;
                     }
-                    if (settings.business_name) {
-                        const vName = document.getElementById('inputNamaVendor');
-                        if (vName) vName.value = settings.business_name;
-                        const pvName = document.getElementById('previewNamaVendor');
-                        if (pvName) pvName.innerText = settings.business_name;
-                    }
-                    if (settings.vendor_address) {
-                        const vAddr = document.getElementById('inputAlamatVendor');
-                        if (vAddr) vAddr.value = settings.vendor_address;
-                        const pvAddr = document.getElementById('previewAlamatVendor');
-                        if (pvAddr) pvAddr.innerText = settings.vendor_address;
-                    }
+                    const resolvedBizName = settings.business_name || settings.vendor_name || '{{ $sharedBusinessName ?? "PENAPICT" }}';
+                    const vName = document.getElementById('inputNamaVendor');
+                    if (vName) vName.value = resolvedBizName;
+                    const pvName = document.getElementById('previewNamaVendor');
+                    if (pvName) pvName.innerText = resolvedBizName;
+                    const ptName = document.getElementById('previewTtdNama');
+                    if (ptName) ptName.innerText = resolvedBizName;
+
+                    const resolvedAddr = settings.vendor_address || '';
+                    const vAddr = document.getElementById('inputAlamatVendor');
+                    if (vAddr) vAddr.value = resolvedAddr;
+                    const pvAddr = document.getElementById('previewAlamatVendor');
+                    if (pvAddr) pvAddr.innerText = resolvedAddr;
                     if (settings.invoice_format) {
                         const vFmt = document.getElementById('inputPrefixInvoice');
                         if (vFmt) vFmt.value = settings.invoice_format;

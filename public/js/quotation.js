@@ -48,6 +48,13 @@ function renderQuotationItems() {
     qItems.forEach((item, index) => {
         let subtotal = item.qty * item.harga;
         
+        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
+        const removeOrArchiveBtnHtml = isLockedFromDelete
+            ? (q.status === 'Arsip'
+                ? ''
+                : `<button class="btn btn-outline btn-small" title="Arsipkan (terkait booking/disetujui)" onclick="archiveQuotation('${q.id}')"><i class="fa-solid fa-box-archive"></i> Arsipkan</button>`)
+            : `<button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>`;
+
         container.innerHTML += `
             <div class="item-card">
                 <div class="item-row">
@@ -142,6 +149,13 @@ function renderTerminItems() {
             ? (grandTotal * (termin.value / 100)) 
             : termin.value;
             
+        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
+        const removeOrArchiveBtnHtml = isLockedFromDelete
+            ? (q.status === 'Arsip'
+                ? ''
+                : `<button class="btn btn-outline btn-small" title="Arsipkan (terkait booking/disetujui)" onclick="archiveQuotation('${q.id}')"><i class="fa-solid fa-box-archive"></i> Arsipkan</button>`)
+            : `<button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>`;
+
         container.innerHTML += `
             <div class="termin-row">
                 <input type="text" class="form-control" value="${termin.name}" onchange="updateQTermin(${termin.id}, 'name', this.value)">
@@ -510,7 +524,7 @@ function handleSearch(query) {
 async function deleteQuotation(id) {
     const ok = await window.confirmModal({
         title: 'Hapus Penawaran',
-        message: 'Yakin ingin menghapus penawaran ini? Data booking terkait di Booking & Operasional juga akan otomatis ikut terhapus.',
+        message: 'Yakin ingin menghapus penawaran ini? Penawaran yang sudah disetujui atau dikonversi menjadi booking tidak akan bisa dihapus (gunakan Arsip).',
         confirmText: 'Hapus',
         danger: true
     });
@@ -519,16 +533,52 @@ async function deleteQuotation(id) {
     fetch('/api/quotations/' + id, {
         method: 'DELETE',
         headers: {
+            'Accept': 'application/json',
             'X-CSRF-TOKEN': csrfToken
         }
     })
-        .then(() => {
-            if (window.showToast) window.showToast('Penawaran dan booking terkait berhasil dihapus!');
+        .then(async res => {
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) {
+                if (window.showToast) window.showToast(json.error || 'Gagal menghapus penawaran', 'error');
+                return;
+            }
+            if (window.showToast) window.showToast('Penawaran berhasil dihapus!');
             loadQuotations();
         })
         .catch(e => {
             console.error(e);
             window.confirmModal({ title: 'Gagal', message: 'Gagal menghapus penawaran.', confirmText: 'Tutup', cancelText: 'OK' });
+        });
+}
+
+async function archiveQuotation(id) {
+    const ok = await window.confirmModal({
+        title: 'Arsipkan Penawaran',
+        message: 'Penawaran ini akan dipindahkan ke Arsip tanpa mempengaruhi data booking.',
+        confirmText: 'Arsipkan',
+        danger: false
+    });
+    if (!ok) return;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+    fetch('/api/quotations/' + id + '/archive', {
+        method: 'POST',
+        headers: {
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': csrfToken
+        }
+    })
+        .then(async res => {
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) {
+                if (window.showToast) window.showToast(json.error || 'Gagal mengarsipkan penawaran', 'error');
+                return;
+            }
+            if (window.showToast) window.showToast('Penawaran berhasil diarsipkan!');
+            loadQuotations();
+        })
+        .catch(e => {
+            console.error(e);
         });
 }
 
@@ -584,6 +634,13 @@ function renderQuotationsList() {
             ? `<button class="btn btn-outline btn-small" disabled title="Ubah status ke Terkirim terlebih dahulu sebelum dibagikan ke klien" style="opacity:0.5;cursor:not-allowed;"><i class="fa-regular fa-copy"></i> Draft (Terkunci)</button>`
             : `<button class="btn btn-outline btn-small" onclick="copyQuotationLink('${publicTok}')"><i class="fa-regular fa-copy"></i> Copy Link</button>`;
 
+        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
+        const removeOrArchiveBtnHtml = isLockedFromDelete
+            ? (q.status === 'Arsip'
+                ? ''
+                : `<button class="btn btn-outline btn-small" title="Arsipkan (terkait booking/disetujui)" onclick="archiveQuotation('${q.id}')"><i class="fa-solid fa-box-archive"></i> Arsipkan</button>`)
+            : `<button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>`;
+
         container.innerHTML += `
             <div class="card" style="padding: 16px; margin-bottom: 12px; border: 1px solid var(--border-color); border-radius: 12px; display: flex; justify-content: space-between; align-items: center; background: white;">
                 <div>
@@ -602,7 +659,7 @@ function renderQuotationsList() {
                     <button class="btn btn-outline btn-small" onclick="openPreviewModal('${q.id}')"><i class="fa-solid fa-download"></i> Preview & PDF</button>
                     <button class="btn btn-outline btn-small" onclick="openQuotationModal('${q.id}')"><i class="fa-solid fa-pen"></i> ${q.status === 'Disetujui' ? 'Lihat' : 'Edit'}</button>
                     ${convertBtnHtml}
-                    <button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>
+                    ${removeOrArchiveBtnHtml}
                 </div>
             </div>
         `;
@@ -1038,6 +1095,7 @@ window.calculateQuotationTotals = calculateQuotationTotals;
 window.saveQuotation = saveQuotation;
 window.copyQuotationLink = copyQuotationLink;
 window.deleteQuotation = deleteQuotation;
+window.archiveQuotation = archiveQuotation;
 window.setFilter = setFilter;
 window.handleSearch = handleSearch;
 window.formatRupiahInput = formatRupiahInput;

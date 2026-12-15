@@ -426,6 +426,11 @@
                     </div>
 
                     <div class="form-group">
+                        <label class="form-label">Alamat Studio (Tampil di Invoice &amp; Profil Bisnis)</label>
+                        <input type="text" id="vendor_address" class="form-control" placeholder="Contoh: Jl. Studio Fotografi No. 10, Purwokerto" value="{{ $user->vendor_address ?? '' }}">
+                    </div>
+
+                    <div class="form-group">
                         <label class="form-label">Business Description</label>
                         <textarea id="business_description" class="form-control" rows="4" placeholder="Ceritakan singkat tentang bisnis kamu...">{{ $user->business_description ?? '' }}</textarea>
                     </div>
@@ -1090,6 +1095,7 @@
                 formData.append('email', $('#business_email').val());
                 formData.append('category', $('#business_category').val());
                 formData.append('business_description', $('#business_description').val());
+                formData.append('vendor_address', $('#vendor_address').val() || '');
                 formData.append('tagline', $('#business_tagline').val());
                 formData.append('bank_name', $('#bank_name').val());
                 formData.append('bank_account_number', $('#bank_account_number').val());
