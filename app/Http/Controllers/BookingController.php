@@ -433,6 +433,13 @@ class BookingController extends Controller
                 $paymentPayload['proof_url'] = $booking->dp_proof_url;
             }
             Payment::create($paymentPayload);
+            if (Schema::hasColumn('bookings', 'verified_by')) {
+                $booking->verified_by = $actor->name;
+            }
+            if (Schema::hasColumn('bookings', 'verified_at')) {
+                $booking->verified_at = Carbon::now('Asia/Jakarta');
+            }
+            $booking->save();
             StudioHelper::syncPaymentsForBooking($user->id, $booking->id);
         });
 

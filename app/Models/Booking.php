@@ -30,6 +30,7 @@ class Booking extends Model
         'is_sample' => 'boolean',
         'wa_form_filled_at' => 'datetime',
         'dp_proof_uploaded_at' => 'datetime',
+        'verified_at' => 'datetime',
         // Financial Breakdown Fields
         'cost_crew_foto' => 'float',
         'cost_cetak_4r' => 'float',
@@ -75,7 +76,7 @@ class Booking extends Model
 
     public function setPaymentStatusAttribute($value)
     {
-        $this->attributes['payment_status'] = (empty($value) || (is_string($value) && trim($value) === '')) ? 'DP 1' : $value;
+        $this->attributes['payment_status'] = (empty($value) || (is_string($value) && trim($value) === '')) ? 'Menunggu DP' : $value;
     }
 
     public function setProductionStatusAttribute($value)

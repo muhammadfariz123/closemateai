@@ -2668,7 +2668,7 @@
                 <!DOCTYPE html>
                 <html>
                 <head>
-                    <title>Slip Gaji - ${currentSelectedCrew.name}</title>
+                    <title>Slip Gaji - ${window.escapeHtml(currentSelectedCrew.name || '')}</title>
                     <style>
                         body { font-family: 'Inter', -apple-system, sans-serif; padding: 30px; color: #181c32; }
                         .badge { padding: 4px 8px; border-radius: 6px; font-size: 11px; }
@@ -2684,14 +2684,14 @@
                         <div style="font-size: 13px; color: #64748b; margin-top: 4px;">CloseMateAI Studio &bull; Periode: ${document.getElementById('report_period')?.innerText || 'Bulan Berjalan'}</div>
                     </div>
                     <div style="margin-bottom: 16px;">
-                        <strong>Nama:</strong> ${currentSelectedCrew.name} <br>
-                        <strong>Jabatan / Divisi:</strong> ${currentSelectedCrew.position || currentSelectedCrew.division}
+                        <strong>Nama:</strong> ${window.escapeHtml(currentSelectedCrew.name || '-')} <br>
+                        <strong>Jabatan / Divisi:</strong> ${window.escapeHtml(currentSelectedCrew.position || currentSelectedCrew.division || '-')}
                     </div>
                     ${printContent}
                     <div style="display: flex; justify-content: space-between; margin-top: 50px;">
                         <div style="text-align: center;">
                             <p style="margin-bottom: 60px;">Penerima,</p>
-                            <p><strong>(${currentSelectedCrew.name})</strong></p>
+                            <p><strong>(${window.escapeHtml(currentSelectedCrew.name || '-')})</strong></p>
                         </div>
                         <div style="text-align: center;">
                             <p style="margin-bottom: 60px;">Finance / Pimpinan Studio,</p>
@@ -2791,8 +2791,8 @@
                         } else {
                             tbodyCrews.innerHTML = d.team.crew_list.map(c => `
                                 <tr>
-                                    <td><strong>${c.name}</strong></td>
-                                    <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600;">${c.position || c.division}</span></td>
+                                    <td><strong>${window.escapeHtml(c.name || '-')}</strong></td>
+                                    <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600;">${window.escapeHtml(c.position || c.division || '-')}</span></td>
                                     <td style="text-align: center;"><strong>${c.sessions} Sesi</strong></td>
                                     <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.base_salary)}</td>
                                     <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.meal_transport)}</td>
@@ -2823,12 +2823,12 @@
                         } else {
                             tbodyOffice.innerHTML = d.team.office_evaluations.map(oe => `
                                 <tr>
-                                    <td><strong>${oe.editor_name || '-'}</strong></td>
-                                    <td>${oe.production_staff_name || '-'}</td>
-                                    <td><span class="badge" style="background:#fee2e2; color:#b91c1c; font-weight:700; padding:3px 8px; border-radius:6px; font-size:11px;">${oe.fast_edit_type}</span></td>
-                                    <td>${oe.edit_completion_hours ? oe.edit_completion_hours + ' Jam' : '-'}</td>
-                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:600; padding:3px 8px; border-radius:6px; font-size:11px;"><i class="fa-solid fa-check"></i> ${oe.edit_status}</span></td>
-                                    <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:3px 8px; border-radius:6px; font-size:11px;">${oe.print_status}</span></td>
+                                    <td><strong>${window.escapeHtml(oe.editor_name || '-')}</strong></td>
+                                    <td>${window.escapeHtml(oe.production_staff_name || '-')}</td>
+                                    <td><span class="badge" style="background:#fee2e2; color:#b91c1c; font-weight:700; padding:3px 8px; border-radius:6px; font-size:11px;">${window.escapeHtml(oe.fast_edit_type || '-')}</span></td>
+                                    <td>${oe.edit_completion_hours ? window.escapeHtml(String(oe.edit_completion_hours)) + ' Jam' : '-'}</td>
+                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:600; padding:3px 8px; border-radius:6px; font-size:11px;"><i class="fa-solid fa-check"></i> ${window.escapeHtml(oe.edit_status || '-')}</span></td>
+                                    <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:3px 8px; border-radius:6px; font-size:11px;">${window.escapeHtml(oe.print_status || '-')}</span></td>
                                     <td style="text-align: right; white-space: nowrap;">
                                         <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px; margin-right: 4px;" onclick="editOfficeEval('${encodeURIComponent(JSON.stringify(oe))}')" title="Edit Evaluasi"><i class="fa-solid fa-pen-to-square" style="color: #6366f1;"></i></button>
                                         <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px;" onclick="deleteOfficeEval(${oe.id})" title="Hapus"><i class="fa-solid fa-trash" style="color: #ef4444;"></i></button>

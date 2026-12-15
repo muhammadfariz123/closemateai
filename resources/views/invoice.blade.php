@@ -2558,7 +2558,7 @@ Terima kasih banyak! 🤍`;
                 liveRowsHtml += `
                 <tr>
                     <td style="padding: 12px 16px; border-bottom: 1px solid #f1f1f4;">
-                        <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${mainName}</div>
+                        <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${window.escapeHtml(mainName)}</div>
                         <div style="font-size: 10px; color: #888;">${currentLang === 'en' ? 'Main Package' : 'Paket Utama'}${mainQty > 1 ? ` &bull; ${mainQty} pcs` : ''}</div>
                     </td>
                     <td style="text-align: right; padding: 12px 16px; border-bottom: 1px solid #f1f1f4; font-size: 13px; color: #333;">
@@ -2582,7 +2582,7 @@ Terima kasih banyak! 🤍`;
                     liveRowsHtml += `
                     <tr>
                         <td style="padding: 12px 16px; border-bottom: 1px solid #f1f1f4;">
-                            <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${name}</div>
+                            <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${window.escapeHtml(name)}</div>
                             <div style="font-size: 10px; color: #888;">${currentLang === 'en' ? 'Additional Package' : 'Paket Tambahan'}</div>
                         </td>
                         <td style="text-align: right; padding: 12px 16px; border-bottom: 1px solid #f1f1f4; font-size: 13px; color: #333;">
@@ -2612,7 +2612,7 @@ Terima kasih banyak! 🤍`;
                     liveRowsHtml += `
                     <tr>
                         <td style="padding: 12px 16px; border-bottom: 1px solid #f1f1f4;">
-                            <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${name}</div>
+                            <div style="font-size: 13px; font-weight: 500; color: #333; margin-bottom: 2px;">${window.escapeHtml(name)}</div>
                             <div style="font-size: 10px; color: #888;">Add-on &bull; ${qty} pcs</div>
                         </td>
                         <td style="text-align: right; padding: 12px 16px; border-bottom: 1px solid #f1f1f4; font-size: 13px; color: #333;">
@@ -4589,8 +4589,8 @@ Terima kasih banyak! 🤍`;
                 html += `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'" onclick="pilihBooking('${b.id}')">
                     <div>
-                        <div style="font-weight: 600; font-size: 14px; color: #181c32;">${b.client_name || '-'}</div>
-                        <div style="font-size: 12px; color: #888;">${b.booking_code || ''} &bull; ${bDateClean || '-'}</div>
+                        <div style="font-weight: 600; font-size: 14px; color: #181c32;">${window.escapeHtml(b.client_name || '-')}</div>
+                        <div style="font-size: 12px; color: #888;">${window.escapeHtml(b.package_name || b.booking_code || '')} &bull; ${window.escapeHtml(bDateClean || '-')}</div>
                     </div>
                     <button type="button" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; border-radius: 6px;">Pilih</button>
                 </div>`;

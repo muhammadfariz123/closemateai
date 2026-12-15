@@ -2744,6 +2744,17 @@
         }
     }
 
+    // SEC-07: HTML escape helper for HRIS dynamic templates
+    window.escapeHtml = function(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    };
+
     // Dynamic CSRF management + auto-retry on 419 across all HRIS fetch calls
     window.__hrisCsrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
     function getHrisCsrfToken() {
@@ -3153,7 +3164,7 @@
                 switchBox.style.display = 'block';
                 switchSel.innerHTML = state.employees.map(e => `
                     <option value="${e.id}" ${e.id === emp.id ? 'selected' : ''}>
-                        ${e.name} (${e.division || 'Studio'} • ${e.employee_code || 'EMP'})
+                        ${window.escapeHtml(e.name)} (${window.escapeHtml(e.division || 'Studio')} • ${window.escapeHtml(e.employee_code || 'EMP')})
                     </option>
                 `).join('');
             } else {
@@ -3595,12 +3606,12 @@
             list.innerHTML = json.leaves.map(l => `
                 <div class="list-item-row">
                     <div>
-                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${l.type} (${l.total_days} hari)</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">${formatIndoDate(l.start_date)} s/d ${formatIndoDate(l.end_date)}</div>
-                        <div style="font-size: 11px; color: #4B5563; margin-top: 2px;"><i>"${l.reason}"</i></div>
+                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${window.escapeHtml(l.type)} (${Number(l.total_days || 0)} hari)</div>
+                        <div style="font-size: 11px; color: var(--text-muted);">${window.escapeHtml(formatIndoDate(l.start_date))} s/d ${window.escapeHtml(formatIndoDate(l.end_date))}</div>
+                        <div style="font-size: 11px; color: #4B5563; margin-top: 2px;"><i>"${window.escapeHtml(l.reason || '')}"</i></div>
                     </div>
                     <span class="badge ${l.status === 'approved' ? 'badge-success' : (l.status === 'rejected' ? 'badge-danger' : 'badge-warning')}">
-                        ${l.status.toUpperCase()}
+                        ${window.escapeHtml((l.status || '').toUpperCase())}
                     </span>
                 </div>
             `).join('');
@@ -3649,7 +3660,7 @@
             list.innerHTML = json.overtimes.map(ot => `
                 <div class="list-item-row">
                     <div>
-                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${ot.project_name || 'Lembur'}</div>
+                        <div style="font-size: 13px; font-weight: 800; color: #111827;">${window.escapeHtml(ot.project_name || 'Lembur')}</div>
                         <div style="font-size: 11px; color: var(--text-muted);">${formatIndoDate(ot.date)} • ${ot.start_time} - ${ot.end_time} (${ot.duration_hours} Jam)</div>
                         <div style="font-size: 11px; color: #059669; font-weight: 700; margin-top: 2px;">Est: Rp ${(ot.estimated_pay||0).toLocaleString('id-ID')}</div>
                     </div>
@@ -3683,8 +3694,8 @@
             box.innerHTML = `
                 <div style="padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${emp.name || (active.employee ? active.employee.name : 'Karyawan')}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${emp.employee_code || (active.employee ? active.employee.employee_code : '-')} • Divisi ${emp.division || (active.employee ? active.employee.division : 'Studio')} • ${emp.position || (active.employee ? active.employee.position : 'Staff')}</div>
+                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${window.escapeHtml(emp.name || (active.employee ? active.employee.name : 'Karyawan'))}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${window.escapeHtml(emp.employee_code || (active.employee ? active.employee.employee_code : '-'))} • Divisi ${window.escapeHtml(emp.division || (active.employee ? active.employee.division : 'Studio'))} • ${window.escapeHtml(emp.position || (active.employee ? active.employee.position : 'Staff'))}</div>
                     </div>
                     <span class="badge badge-success" style="font-size: 11px;">TERBIT</span>
                 </div>
@@ -3718,8 +3729,8 @@
             box.innerHTML = `
                 <div style="padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${emp.name || 'Karyawan'}</div>
-                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${emp.employee_code || '-'} • Divisi ${emp.division || 'Studio'} • ${emp.position || 'Staff'}</div>
+                        <div style="font-size: 14px; font-weight: 800; color: #111827;">${window.escapeHtml(emp.name || 'Karyawan')}</div>
+                        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${window.escapeHtml(emp.employee_code || '-')} • Divisi ${window.escapeHtml(emp.division || 'Studio')} • ${window.escapeHtml(emp.position || 'Staff')}</div>
                     </div>
                     <span class="badge badge-warning" style="font-size: 11px; background: #FEF3C7; color: #92400E;">ESTIMASI</span>
                 </div>
@@ -4055,10 +4066,10 @@
             return `
                 <div class="employee-card">
                     <div class="employee-card-left">
-                        <h4 class="emp-card-name">${emp.name}</h4>
-                        <div class="emp-card-sub">${empCode} · ${empPos} · ${empDiv}</div>
-                        <div class="emp-card-email">${empEmail}</div>
-                        <div class="emp-card-badge">Role: ${empRole} · Wajib &lt;= ${maxRadius}m</div>
+                        <h4 class="emp-card-name">${window.escapeHtml(emp.name || '-')}</h4>
+                        <div class="emp-card-sub">${window.escapeHtml(empCode)} · ${window.escapeHtml(empPos)} · ${window.escapeHtml(empDiv)}</div>
+                        <div class="emp-card-email">${window.escapeHtml(empEmail)}</div>
+                        <div class="emp-card-badge">Role: ${window.escapeHtml(empRole)} · Wajib &lt;= ${maxRadius}m</div>
                     </div>
                     <div class="employee-card-right">
                         <button class="btn-edit-emp" onclick='editAdminEmployee(${serialized})' title="Edit Karyawan">
@@ -4662,10 +4673,10 @@
                     <div class="rekap-card">
                         <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #F3F4F6; padding-bottom: 10px;">
                             <div style="font-weight: 800; font-size: 14px; color: #111827;">
-                                ${emp.name} <span style="font-weight: 500; color: #6B7280; font-size: 12px;">(${emp.employee_code || 'EMP-001'})</span>
+                                ${window.escapeHtml(emp.name || '-')} <span style="font-weight: 500; color: #6B7280; font-size: 12px;">(${window.escapeHtml(emp.employee_code || 'EMP-001')})</span>
                             </div>
                             <span class="badge" style="background: #ECFDF5; color: var(--primary); font-weight: 700; font-size: 11px; padding: 4px 10px; border-radius: 12px; border: 1px solid #A7F3D0;">
-                                ${emp.division || 'Studio'}
+                                ${window.escapeHtml(emp.division || 'Studio')}
                             </span>
                         </div>
 
