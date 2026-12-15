@@ -592,7 +592,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
                                 <div style="display: flex; align-items: center; gap: 8px;">
                                     <div style="font-weight: 600; font-size: 14px; color: var(--text-dark);">${t.kategori || ''}</div>
-                                    <div class="badge badge-gray" style="font-size: 11px;">${t.stage || ''}</div>
+                                    <div class="badge badge-gray" style="font-size: 11px;">${window.escapeHtml(t.stage || '')}</div>
                                 </div>
                                 <div style="display: flex; gap: 8px;">
                                     <i class="fa-solid fa-pencil icon-btn-small" onclick="editTrack(${b.id}, '${t.id}')"></i>
@@ -625,7 +625,7 @@
                                 ${deadlineHtml}
                             </div>
                         </div>
-                        <div class="badge badge-info-soft">${b.production_status || 'In Production'}</div>
+                        <div class="badge badge-info-soft">${window.escapeHtml(b.production_status || 'In Production')}</div>
                     </div>
                     ${bodyHtml}
                     <div class="project-footer">

@@ -690,16 +690,16 @@
                 
                 if (data.chat.handled_by) {
                     btnAmbil.style.display = 'none';
-                    tagTakeoverStatus.innerHTML = `<div style="width:6px; height:6px; border-radius:50%; background:var(--primary); display:inline-block; margin-right:4px;"></div> ${data.chat.handled_by}`;
+                    tagTakeoverStatus.innerHTML = `<div style="width:6px; height:6px; border-radius:50%; background:var(--primary); display:inline-block; margin-right:4px;"></div> ${window.escapeHtml(data.chat.handled_by)}`;
                     if(handlerDropdownName) {
-                        handlerDropdownName.innerHTML = `${data.chat.handled_by} <span style="color:var(--primary); font-size:12px; float:right;"><i class="fa-solid fa-check"></i></span>`;
+                        handlerDropdownName.innerHTML = `${window.escapeHtml(data.chat.handled_by)} <span style="color:var(--primary); font-size:12px; float:right;"><i class="fa-solid fa-check"></i></span>`;
                     }
                 } else {
                     btnAmbil.style.display = 'inline-flex';
                     tagTakeoverStatus.innerText = data.chat.status || 'New Inquiry';
                     const bname = "{{ auth()->check() ? auth()->user()->business_name : 'Admin' }}";
                     if(handlerDropdownName) {
-                        handlerDropdownName.innerHTML = `${bname} (Owner)`;
+                        handlerDropdownName.innerHTML = `${window.escapeHtml(bname)} (Owner)`;
                     }
                 }
 

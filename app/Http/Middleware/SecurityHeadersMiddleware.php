@@ -30,6 +30,7 @@ class SecurityHeadersMiddleware
             . "connect-src 'self' https://unpkg.com https://challenges.cloudflare.com; "
             . "frame-src 'self' https://challenges.cloudflare.com https://www.google.com; "
             . "frame-ancestors 'none'; "
+            . "object-src 'none'; "
             . "base-uri 'self';";
         $response->headers->set('Content-Security-Policy', $csp);
 

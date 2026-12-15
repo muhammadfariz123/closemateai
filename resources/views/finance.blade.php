@@ -2846,10 +2846,10 @@
                         } else {
                             tbodyRev.innerHTML = d.team.reviews.map(r => `
                                 <tr>
-                                    <td><strong>${r.client_name}</strong></td>
-                                    <td>${r.field_crew_names || '-'}</td>
-                                    <td><span style="color:#f59e0b; font-weight:700;"><i class="fa-solid fa-star"></i> ${r.rating_overall}.0</span></td>
-                                    <td style="font-size: 12px; color: #475569;">"${r.review_comment || '-'}"</td>
+                                    <td><strong>${window.escapeHtml(r.client_name || '-')}</strong></td>
+                                    <td>${window.escapeHtml(r.field_crew_names || '-')}</td>
+                                    <td><span style="color:#f59e0b; font-weight:700;"><i class="fa-solid fa-star"></i> ${Number(r.rating_overall || 0)}.0</span></td>
+                                    <td style="font-size: 12px; color: #475569;">"${window.escapeHtml(r.review_comment || '-')}"</td>
                                     <td style="text-align: right;">
                                         <button class="btn btn-outline" style="padding: 3px 8px; font-size: 11px;" onclick="deleteClientReview(${r.id})"><i class="fa-solid fa-trash" style="color: #ef4444;"></i></button>
                                     </td>
@@ -3246,7 +3246,7 @@
                         } else {
                             tbodyLeads.innerHTML = ops.lead_sources.map(ls => `
                                 <tr>
-                                    <td><strong>${ls.channel}</strong></td>
+                                    <td><strong>${window.escapeHtml(ls.channel || '-')}</strong></td>
                                     <td style="text-align: center;">${ls.leads} Klien</td>
                                     <td style="text-align: center;"><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${ls.closing_rate ?? ((ls.leads > 0 ? Math.round((ls.closing / ls.leads) * 100) : 0) + '%')}</span></td>
                                     <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(ls.revenue)}</td>

@@ -81,7 +81,7 @@ class ClientReviewController extends Controller
             'user_id' => $userId,
             'booking_id' => $booking ? $booking->id : null,
             'booking_uuid' => $booking ? $booking->uuid : ($uuid ?: 'REV-' . strtoupper(substr(uniqid(), -6))),
-            'client_name' => $request->input('client_name') ?: ($booking ? $booking->client_name : 'Pelanggan Studio'),
+            'client_name' => strip_tags(trim((string) ($request->input('client_name') ?: ($booking ? $booking->client_name : 'Pelanggan Studio')))),
             'client_phone' => $request->input('client_phone') ?: ($booking ? $booking->client_phone : null),
             'field_crew_names' => $request->input('field_crew_names') ?: ($booking ? (is_array($booking->team_members) ? implode(', ', $booking->team_members) : $booking->team_members) : 'Tim Lapangan'),
             'rating_field_crew' => intval($request->input('rating_field_crew', 5)),
@@ -89,7 +89,7 @@ class ClientReviewController extends Controller
             'rating_hospitality' => intval($request->input('rating_hospitality', 5)),
             'rating_overall' => intval($request->input('rating_overall', 5)),
             'positive_tags' => $tags,
-            'review_comment' => $request->input('review_comment'),
+            'review_comment' => strip_tags(trim((string) $request->input('review_comment', ''))),
             'is_public' => true,
         ]);
 
@@ -115,7 +115,7 @@ class ClientReviewController extends Controller
 
         $review = ClientReview::create([
             'user_id' => $ownerId,
-            'client_name' => $request->input('client_name', 'Klien Studio'),
+            'client_name' => strip_tags(trim((string) $request->input('client_name', 'Klien Studio'))),
             'client_phone' => $request->input('client_phone', '-'),
             'field_crew_names' => $request->input('field_crew_names', 'Tim Lapangan'),
             'rating_field_crew' => intval($request->input('rating_field_crew', 5)),
@@ -123,7 +123,7 @@ class ClientReviewController extends Controller
             'rating_hospitality' => intval($request->input('rating_hospitality', 5)),
             'rating_overall' => intval($request->input('rating_overall', 5)),
             'positive_tags' => $tags,
-            'review_comment' => $request->input('review_comment', 'Pelayanan sangat memuaskan'),
+            'review_comment' => strip_tags(trim((string) $request->input('review_comment', 'Pelayanan sangat memuaskan'))),
             'is_public' => true,
         ]);
 
