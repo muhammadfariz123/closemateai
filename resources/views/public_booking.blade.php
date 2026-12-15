@@ -691,8 +691,8 @@
                             <span>Sortir Sendiri</span>
                         </label>
                         <label class="sortir-card" onclick="toggleSortirCard(this)">
-                            <input type="radio" name="photo_sort" value="Diserahkan Tim Penapict">
-                            <span>Diserahkan Tim Penapict</span>
+                            <input type="radio" name="photo_sort" value="Diserahkan Tim {{ $owner->business_name ?? 'PENAPICT' }}">
+                            <span>Diserahkan Tim {{ $owner->business_name ?? 'PENAPICT' }}</span>
                         </label>
                     </div>
                 </div>
@@ -823,7 +823,7 @@
                     <span>Catatan Penting:</span>
                 </div>
                 <ul class="notes-list">
-                    <li><b>Sortir Foto:</b> Jika request sortir sendiri, estimasi konfirmasi maksimal <b>3 hari setelah acara</b>. Jika melebihi batas waktu tersebut, maka akan otomatis disortir oleh tim produksi Penapict.</li>
+                    <li><b>Sortir Foto:</b> Jika request sortir sendiri, estimasi konfirmasi maksimal <b>3 hari setelah acara</b>. Jika melebihi batas waktu tersebut, maka akan otomatis disortir oleh tim produksi {{ $owner->business_name ?? 'PENAPICT' }}.</li>
                     <li><b>Booking Jadwal:</b> Setelah form ini diisi, mohon kirimkan bukti transfer DP ya Kak, supaya tanggalnya bisa langsung kami amankan. 📅💌</li>
                 </ul>
                 <div style="margin-top: 10px; font-weight: 700; color: #0f172a;">✨ Terima kasih</div>

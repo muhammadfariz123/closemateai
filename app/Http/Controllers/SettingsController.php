@@ -375,7 +375,7 @@ class SettingsController extends Controller
         return response()->json([
             'success' => true,
             'public_booking_url' => url('/book/' . $owner->public_booking_token),
-            'public_calendar_url' => url('/api/public/calendar/' . $owner->public_calendar_token . '.ics'),
+            'public_calendar_url' => preg_replace('/^http:\/\//i', 'https://', url('/api/public/calendar/' . $owner->public_calendar_token . '.ics')),
             'message' => 'Token link publik berhasil diperbarui. Link lama tidak lagi berlaku.',
         ]);
     }

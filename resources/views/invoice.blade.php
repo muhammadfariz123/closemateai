@@ -1583,7 +1583,7 @@
                             </button>
                             
                             <!-- 2-Month Calendar Popover Dropdown (Image 4) -->
-                            <div id="customRangePickerPopover" style="display: none; position: absolute; right: 0; top: calc(100% + 8px); background: #ffffff; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 22px; z-index: 9999; width: 620px;">
+                            <div id="customRangePickerPopover" style="display: none; position: absolute; right: 0; top: calc(100% + 8px); background: #ffffff; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 22px; z-index: 9999; width: 620px; max-width: calc(100vw - 32px);">
                                 <div style="display: flex; gap: 24px;">
                                     <!-- Left Month -->
                                     <div style="flex: 1;">
@@ -1593,7 +1593,7 @@
                                             <span style="width: 24px;"></span>
                                         </div>
                                         <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: #64748b; font-weight: 500; margin-bottom: 8px;">
-                                            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                                            <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
                                         </div>
                                         <div id="calGridMonth1" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px;"></div>
                                     </div>
@@ -1605,7 +1605,7 @@
                                             <button type="button" onclick="nextCalendarMonth(event)" style="background: none; border: none; cursor: pointer; color: #475569; padding: 4px 8px; font-size: 14px;"><i class="fa-solid fa-chevron-right"></i></button>
                                         </div>
                                         <div style="display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; color: #64748b; font-weight: 500; margin-bottom: 8px;">
-                                            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+                                            <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
                                         </div>
                                         <div id="calGridMonth2" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px;"></div>
                                     </div>
@@ -3665,7 +3665,7 @@ Terima kasih banyak! 🤍`;
         }
 
         function renderCalendarMonths() {
-            const mNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            const mNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
             const m1Year = calCurrentYear;
             const m1Month = calCurrentMonth;
             
