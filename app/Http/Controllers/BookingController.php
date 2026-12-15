@@ -262,7 +262,7 @@ class BookingController extends Controller
                 }
 
                 if ($field === 'payment_status' && (empty($val) || (is_string($val) && trim($val) === ''))) {
-                    $val = 'DP 1';
+                    $val = 'Menunggu DP';
                 }
                 if ($field === 'production_status' && (empty($val) || (is_string($val) && trim($val) === ''))) {
                     $val = 'Pre-Event';
@@ -280,20 +280,39 @@ class BookingController extends Controller
                     $booking->package_price = (float) $matchedPkg->price;
                 }
             }
+
+            // RT-16: Enforce mandatory client_name, event_date, and package_price > 0 for booking saves
+            $isPartialProductionPatch = $isExisting && ($actor->isProduction() || $request->has('production_tracks'));
+            if (!$isPartialProductionPatch) {
+                $trimmedClientName = trim((string) ($booking->client_name ?? ''));
+                if ($trimmedClientName === '') {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Nama klien wajib diisi.',
+                    ], 422);
+                }
+                if (empty($booking->event_date)) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Tanggal acara wajib diisi.',
+                    ], 422);
+                }
+                if ((float) ($booking->package_price ?? 0) <= 0) {
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Harga paket harus lebih dari Rp 0.',
+                    ], 422);
+                }
+            }
+
             if (empty($booking->lead_source)) {
                 $booking->lead_source = 'Chat WhatsApp';
             }
             if (empty($booking->source)) {
                 $booking->source = $booking->lead_source;
             }
-            if (empty($booking->client_name)) {
-                $booking->client_name = 'Klien Baru';
-            }
             if (empty($booking->client_wa_number)) {
                 $booking->client_wa_number = '-';
-            }
-            if (empty($booking->payment_status)) {
-                $booking->payment_status = ((float) ($booking->paid_amount ?? 0) > 0) ? 'DP 1' : 'Menunggu DP';
             }
             if (empty($booking->production_status)) {
                 $booking->production_status = 'Pre-Event';
@@ -304,6 +323,26 @@ class BookingController extends Controller
             $booking->total_income = $profitCalc['gross'];
             $booking->total_operational_cost = $profitCalc['ops_cost'];
             $booking->net_profit = $profitCalc['net_profit'];
+
+            // RT-09: Calculate dp_required from Settings dp_percentage and apply unified payment_status rule
+            $dpPct = (float) ($user->dp_percentage ?? 20);
+            $computedDpReq = round($profitCalc['gross'] * ($dpPct / 100));
+            if ((float) ($booking->dp_required ?? 0) <= 0) {
+                $booking->dp_required = $computedDpReq;
+            }
+            if ((float) ($booking->dp_amount ?? 0) <= 0) {
+                $booking->dp_amount = $booking->dp_required;
+            }
+            if (!$hasPaymentRows) {
+                $paidNow = (float) ($booking->paid_amount ?? 0);
+                if ($paidNow <= 0) {
+                    $booking->payment_status = 'Menunggu DP';
+                } elseif ($profitCalc['gross'] > 0 && $paidNow >= $profitCalc['gross']) {
+                    $booking->payment_status = 'Lunas';
+                } else {
+                    $booking->payment_status = 'DP 1';
+                }
+            }
 
             $booking->save();
 

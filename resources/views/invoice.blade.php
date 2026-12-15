@@ -4237,6 +4237,18 @@ Terima kasih banyak! 🤍`;
         }
 
         function simpanInvoiceKeDatabase(asCopy = false) {
+            const clientNameVal = (document.getElementById('inputNamaKlien')?.value || '').trim();
+            const grandTotalPreCheck = parseCurrency(document.getElementById('calcGrandTotal')?.innerText);
+            if (!clientNameVal) {
+                showToastNotification('Nama klien wajib diisi sebelum menyimpan invoice');
+                document.getElementById('inputNamaKlien')?.focus();
+                return;
+            }
+            if (grandTotalPreCheck <= 0) {
+                showToastNotification('Total tagihan invoice harus lebih dari Rp 0');
+                return;
+            }
+
             const extraPkgs = [];
             document.querySelectorAll('.paket-tambahan-box').forEach(box => {
                 const name = box.querySelector('.pkt-extra-name')?.value?.trim();

@@ -1151,12 +1151,32 @@
         }
 
         async function saveBooking() {
+            const clientNameVal = (document.getElementById('b_client_name')?.value || '').trim();
+            const eventDateVal = (document.getElementById('b_event_date')?.value || '').trim();
+            const packagePrice = parseRupiah(document.getElementById('b_package_price').value);
+
+            // RT-16: Prevent saving empty booking from browser
+            if (!clientNameVal) {
+                showToast('Nama klien wajib diisi!', 'error');
+                document.getElementById('b_client_name')?.focus();
+                return;
+            }
+            if (!eventDateVal) {
+                showToast('Tanggal acara wajib diisi!', 'error');
+                document.getElementById('b_event_date')?.focus();
+                return;
+            }
+            if (packagePrice <= 0) {
+                showToast('Harga paket harus lebih dari Rp 0!', 'error');
+                document.getElementById('b_package_price')?.focus();
+                return;
+            }
+
             const btn = document.getElementById('btnSaveBooking');
             btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Menyimpan...';
             btn.disabled = true;
             
             // Re-calculate to ensure variables are fresh
-            const packagePrice = parseRupiah(document.getElementById('b_package_price').value);
             const packageQty = parseFloat(document.getElementById('b_package_qty').value) || 1;
             const discount = parseRupiah(document.getElementById('b_discount').value);
             const totalPackage = packagePrice * packageQty;
@@ -1298,7 +1318,9 @@
             if (!payload.payment_date) payload.payment_date = null;
             if (!payload.start_time) payload.start_time = null;
             if (!payload.end_time) payload.end_time = null;
-            if (!payload.payment_status) payload.payment_status = 'DP 1';
+            if (!payload.payment_status) {
+                payload.payment_status = (parseFloat(payload.paid_amount) || 0) > 0 ? 'DP 1' : 'Menunggu DP';
+            }
             if (!payload.production_status) payload.production_status = 'Pre-Event';
             
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -1317,10 +1339,6 @@
                 }
                 return data;
             }).then(async data => {
-                if(window.logSysActivity && !editingBookingId) {
-                    window.logSysActivity('Lead', 'Sistem', 'Booking / Lead baru ditambahkan', 'Klien: ' + payload.client_name + ' (' + (payload.event_date || '-') + ')', 'fa-bolt', 'purple');
-                }
-
                 showToast(editingBookingId ? 'Booking diperbarui!' : 'Booking ditambahkan!');
                 closeBookingModal();
                 await loadBookings(); // Reload fresh data from DB

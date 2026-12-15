@@ -260,6 +260,13 @@ class InvoiceController extends Controller
             }
 
             $grandTotal = max(0, $subtotalPackage + $totalAddon - $totalDiscount);
+            $cleanClientName = strip_tags(trim((string) $request->input('client_name', '')));
+            if ($cleanClientName === '' || $grandTotal <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Nama klien dan total tagihan lebih dari Rp 0 wajib diisi sebelum menyimpan invoice.',
+                ], 422);
+            }
             $bookingId = $request->input('booking_id') ?: ($existing ? $existing->booking_id : null);
 
             // BUG-01: Never overwrite existing payments / booking paid_amount on invoice save!

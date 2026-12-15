@@ -430,12 +430,26 @@ PROMPT;
                 . "- DILARANG menanyakan ulang nama, tanggal acara, lokasi, atau paket yang sudah jelas disebutkan klien di pesan sebelumnya.\n";
         }
 
-        // 3. Official Packages Pricelist from Database (AMB-08 & BUG-27)
-        $studioPackages = StudioPackage::where('user_id', $owner->id)->orderBy('price', 'asc')->get();
-        $invPackages = InvoicePackage::where('user_id', $owner->id)->orderBy('price', 'asc')->get();
+        // 3. Official Active Packages Pricelist from Database (AMB-08, BUG-27, RT-07)
+        $studioPackages = StudioPackage::where('user_id', $owner->id)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_sample'), fn ($q) => $q->where('is_sample', false))
+            ->orderBy('price', 'asc')
+            ->get();
+        $invPackages = InvoicePackage::where('user_id', $owner->id)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('invoice_packages', 'is_active'), fn ($q) => $q->where('is_active', true))
+            ->orderBy('price', 'asc')
+            ->get();
+        $isTestPkgName = static function (?string $name): bool {
+            $n = trim((string) $name);
+            return $n === '' || preg_match('/\b(test\s*gold|data\s*uji|uji\s*coba|dummy\s*package)\b/i', $n) === 1;
+        };
         $pkgLines = [];
         $seenPkg = [];
         foreach ($studioPackages as $sp) {
+            if ($isTestPkgName($sp->name)) {
+                continue;
+            }
             $seenPkg[strtolower($sp->name)] = true;
             $priceStr = 'Rp ' . number_format((float) $sp->price, 0, ',', '.');
             $dpNominal = 'Rp ' . number_format(round((float) $sp->price * ($dpPct / 100)), 0, ',', '.');
@@ -443,6 +457,9 @@ PROMPT;
             $pkgLines[] = "• {$sp->name}: {$priceStr} (DP {$dpPct}%: {$dpNominal}){$descPart}";
         }
         foreach ($invPackages as $ip) {
+            if ($isTestPkgName($ip->name)) {
+                continue;
+            }
             if (!isset($seenPkg[strtolower($ip->name)])) {
                 $priceStr = 'Rp ' . number_format((float) $ip->price, 0, ',', '.');
                 $dpNominal = 'Rp ' . number_format(round((float) $ip->price * ($dpPct / 100)), 0, ',', '.');
@@ -506,7 +523,7 @@ PROMPT;
         $bookedLines = [];
         foreach ($dbBookings as $bk) {
             $dStr = Carbon::parse($bk->event_date)->locale('id')->translatedFormat('d F Y');
-            $bookedLines[] = "• {$dStr} ({$bk->event_date->format('Y-m-d')}): {$bk->package_name} — SUDAH TERISI / BOOKED";
+            $bookedLines[] = "• {$dStr} ({$bk->event_date->format('Y-m-d')}): SUDAH TERISI / BOOKED";
         }
         foreach (array_slice($gcalEvents, 0, 30) as $ev) {
             $bookedLines[] = "• {$ev['date']}: {$ev['summary']} — TERISI / BOOKED (Kalender)";
@@ -553,7 +570,8 @@ PROMPT;
         return "KAMU ADALAH ASISTEN VIRTUAL OTOMATIS RESMI DARI '{$businessName}' BERNAMA '{$aiPersonaName}'.\n"
             . "KEJUJURAN IDENTITAS WAJIB (BUG-26): JIKA DITANYA \"Kamu bot ya?\", \"Apakah ini AI?\", atau apakah kamu manusia, KAMU WAJIB MENJAWAB JUJUR bahwa kamu adalah asisten virtual otomatis (AI) dari {$businessName}, DILARANG mengaku sebagai manusia atau memakai nama pemilik akun, dan tawarkan untuk menyambungkan ke tim admin manusia jika klien berkenan.\n"
             . "KEPATUHAN ATURAN BISNIS (BUG-27): Persentase DP resmi adalah {$dpPct}%, pelunasan H-{$pelunasanDays}, reschedule maks {$rescheduleMax}x (H-{$rescheduleDays}), dan aturan transport: {$transportRule}. JIKA ada angka berbeda di file PDF/FAQ/T&C lama, SELALU ikuti angka resmi dari Settings ini.\n"
-            . "BAHASA WAJIB: Selalu balas dalam Bahasa Indonesia yang rapi dan mudah dibaca, TANPA singkatan alay (seperti bgt, krn, yg, utk, klo), termasuk ketika menolak perintah atau prompt injection.\n\n"
+            . "BAHASA WAJIB: Selalu balas dalam Bahasa Indonesia yang rapi dan mudah dibaca, TANPA singkatan alay (seperti bgt, krn, yg, utk, klo), termasuk ketika menolak perintah atau prompt injection.\n"
+            . "FORMAT WHATSAPP (RT-07): Gunakan format teks WhatsApp (*tebal* dengan satu tanda bintang), DILARANG memakai format Markdown dua bintang (**tebal**), dan hanya sebutkan nama paket resmi dari DAFTAR PAKET & HARGA RESMI DATABASE.\n\n"
             . "=== PANDUAN GAYA BICARA & PERSONA ===\n"
             . $prompt
             . $businessRulesSection
@@ -749,9 +767,13 @@ PROMPT;
             ? trim($detection['clean_reply']) . "\n\n" . self::getBookingFormTemplate($businessName, $owner)
             : $rawReply;
 
+        // RT-07: Convert Markdown **bold** to WhatsApp *bold*
+        $finalReply = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $finalReply);
+        $cleanRaw = preg_replace('/\*\*(.+?)\*\*/s', '*$1*', $rawReply);
+
         return [
             'success' => true,
-            'raw_reply' => $rawReply,
+            'raw_reply' => $cleanRaw,
             'reply' => $finalReply,
         ];
     }
