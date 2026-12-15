@@ -332,11 +332,11 @@ async function loadQuotations() {
 function saveQuotation() {
     let clientName = document.getElementById('q_client').value;
     if (!clientName) {
-        alert("Nama klien wajib diisi!");
+        if (window.showToast) window.showToast("Nama klien wajib diisi!", "fa-circle-exclamation");
         return;
     }
     if (qItems.length === 0) {
-        alert("Minimal 1 item penawaran wajib ada!");
+        if (window.showToast) window.showToast("Minimal 1 item penawaran wajib ada!", "fa-circle-exclamation");
         return;
     }
     
@@ -385,8 +385,6 @@ function saveQuotation() {
         
         if (window.showToast) {
             window.showToast('Penawaran berhasil disimpan!', 'fa-check-circle');
-        } else {
-            alert("Penawaran berhasil disimpan!");
         }
         
         document.getElementById('quotation-modal').classList.remove('show');
@@ -394,7 +392,11 @@ function saveQuotation() {
         
         loadQuotations();
     }).catch(err => {
-        alert(err?.message || "Gagal menyimpan penawaran");
+        if (window.confirmModal) {
+            window.confirmModal({ title: 'Gagal Menyimpan', message: err?.message || "Gagal menyimpan penawaran", confirmText: 'Tutup', cancelText: 'OK' });
+        } else if (window.showToast) {
+            window.showToast(err?.message || "Gagal menyimpan penawaran", "fa-circle-exclamation");
+        }
         console.error(err);
     });
 }
@@ -627,9 +629,12 @@ function renderQuotationsList() {
         const safeVenue = q.venue ? ' · ' + window.escapeHtml(q.venue) : '';
         const safePhone = q.phone ? ' · ' + window.escapeHtml(q.phone) : '';
         const publicTok = encodeURIComponent(q.public_token || q.id);
+        const isApproved = String(q.status || '').toLowerCase() === 'disetujui';
         const convertBtnHtml = q.booking_id
             ? `<a href="/booking" class="btn btn-outline btn-small" style="text-decoration:none; color:#059669; border-color:#a7f3d0; background:#ecfdf5;"><i class="fa-solid fa-check"></i> Lihat Booking</a>`
-            : `<button class="btn btn-outline btn-small" onclick="window.convertToBooking('${q.id}')"><i class="fa-regular fa-calendar-check"></i> Convert to Booking</button>`;
+            : (isApproved
+                ? `<button class="btn btn-outline btn-small" onclick="window.convertToBooking('${q.id}')"><i class="fa-regular fa-calendar-check"></i> Convert to Booking</button>`
+                : `<button class="btn btn-outline btn-small" disabled style="opacity:0.5;cursor:not-allowed;" title="Penawaran harus berstatus Disetujui terlebih dahulu sebelum dikonversi ke Booking"><i class="fa-regular fa-calendar-check"></i> Convert to Booking</button>`);
         const copyBtnHtml = (q.status === 'Draft')
             ? `<button class="btn btn-outline btn-small" disabled title="Ubah status ke Terkirim terlebih dahulu sebelum dibagikan ke klien" style="opacity:0.5;cursor:not-allowed;"><i class="fa-regular fa-copy"></i> Draft (Terkunci)</button>`
             : `<button class="btn btn-outline btn-small" onclick="copyQuotationLink('${publicTok}')"><i class="fa-regular fa-copy"></i> Copy Link</button>`;
@@ -677,7 +682,6 @@ function copyQuotationLink(id) {
     const url = window.location.origin + '/q/' + id + '?t=' + themeParam;
     navigator.clipboard.writeText(url).then(() => {
         if(window.showToast) window.showToast('Link berhasil disalin!');
-        else alert('Link berhasil disalin!');
     });
 }
 
@@ -963,7 +967,7 @@ function downloadDocPNG() {
     }
     const doc = document.getElementById('preview-document');
     if (!doc || typeof html2canvas === 'undefined') {
-        alert('Pustaka gambar belum siap.');
+        if (window.showToast) window.showToast('Pustaka gambar belum siap.', 'fa-circle-exclamation');
         return;
     }
 
@@ -996,7 +1000,7 @@ function downloadDocPNG() {
         doc.style.height = origHeight;
         doc.style.zoom = origZoom;
         console.error(err);
-        alert('Gagal mendownload PNG.');
+        if (window.showToast) window.showToast('Gagal mendownload PNG.', 'fa-circle-exclamation');
     });
 }
 
@@ -1007,7 +1011,7 @@ function downloadDocPDF() {
     const doc = document.getElementById('preview-document');
     let jsPDFClass = (window.jspdf && window.jspdf.jsPDF) ? window.jspdf.jsPDF : (window.jsPDF || null);
     if (!doc || !jsPDFClass || typeof html2canvas === 'undefined') {
-        alert('Pustaka PDF belum siap.');
+        if (window.showToast) window.showToast('Pustaka PDF belum siap.', 'fa-circle-exclamation');
         return;
     }
 
@@ -1040,7 +1044,7 @@ function downloadDocPDF() {
         doc.style.height = origHeight;
         doc.style.zoom = origZoom;
         console.error(err);
-        alert('Gagal mendownload PDF.');
+        if (window.showToast) window.showToast('Gagal mendownload PDF.', 'fa-circle-exclamation');
     });
 }
 

@@ -363,6 +363,14 @@ class QuotationController extends Controller
             }
         }
 
+        // RT-10: Only Disetujui quotations may be converted to Booking
+        if (strtolower((string) $quotation->status) !== 'disetujui') {
+            return response()->json([
+                'success' => false,
+                'error' => 'Penawaran harus berstatus Disetujui terlebih dahulu sebelum dapat dikonversi menjadi Booking.',
+            ], 422);
+        }
+
         $items = is_array($quotation->items) ? $quotation->items : [];
         $mainPkgName = !empty($items[0]['name']) ? strip_tags(trim((string) $items[0]['name'])) : 'Paket Penawaran';
         $mainPkgQty = !empty($items[0]) ? max(1, (int) ($items[0]['qty'] ?? 1)) : 1;

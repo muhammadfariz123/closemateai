@@ -1452,9 +1452,9 @@
                                 <div style="color: #666;" id="labelPreviewTotalAddon">Total Add-on</div>
                                 <div id="previewAddon" style="color: #333;">Rp 0</div>
                             </div>
-                            <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 11px;" id="rowPreviewDiskon">
+                            <div style="display: none; justify-content: space-between; margin-bottom: 12px; font-size: 11px;" id="rowPreviewDiskon">
                                 <div style="color: #666;" id="labelPreviewDiskon">Diskon</div>
-                                <div id="previewDiskon" style="color: #f1416c;">- Rp 500.000</div>
+                                <div id="previewDiskon" style="color: #f1416c;">Rp 0</div>
                             </div>
                             <!-- Grand Total -->
                             <div style="display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid #eee; font-size: 12px; font-weight: 700;">
@@ -2665,6 +2665,7 @@ Terima kasih banyak! 🤍`;
                 if (pDis) pDis.innerText = '- Rp ' + formatRupiah(totalDiscount);
             } else {
                 if (rowDis) rowDis.style.display = 'none';
+                if (pDis) pDis.innerText = 'Rp 0';
             }
 
             const pGrand = document.getElementById('previewGrandTotal');
@@ -4618,6 +4619,8 @@ Terima kasih banyak! 🤍`;
             if (document.getElementById('inputHargaUtama')) document.getElementById('inputHargaUtama').value = 'Rp 0';
             if (document.getElementById('inputJumlahPaket')) document.getElementById('inputJumlahPaket').value = 1;
             if (document.getElementById('inputDiskon')) document.getElementById('inputDiskon').value = 'Rp 0';
+            if (document.getElementById('previewDiskon')) document.getElementById('previewDiskon').innerText = 'Rp 0';
+            if (document.getElementById('rowPreviewDiskon')) document.getElementById('rowPreviewDiskon').style.display = 'none';
             if (document.getElementById('inputDP1')) document.getElementById('inputDP1').value = 'Rp 0';
             if (document.getElementById('inputDP2')) document.getElementById('inputDP2').value = 'Rp 0';
             if (document.getElementById('inputManualTotalDP')) document.getElementById('inputManualTotalDP').value = 'Rp 0';

@@ -113,10 +113,18 @@ class ProcessFollowUps extends Command
                     ]);
 
                     foreach ($dueChats as $chat) {
+                        $formattedEventDate = '-';
+                        if (!empty($chat->event_date)) {
+                            try {
+                                $formattedEventDate = \Carbon\Carbon::parse($chat->event_date)->locale('id')->translatedFormat('j F Y');
+                            } catch (\Throwable $e) {
+                                $formattedEventDate = (string) $chat->event_date;
+                            }
+                        }
                         $message = $config['template'];
                         $message = str_replace('{nama}', $chat->client_name ?: $chat->client_wa_number, $message);
                         $message = str_replace('{paket}', $chat->package ?: '-', $message);
-                        $message = str_replace('{tanggal}', $chat->event_date ?: '-', $message);
+                        $message = str_replace('{tanggal}', $formattedEventDate, $message);
                         $message = str_replace('{link}', $shareLink ?: ($user->vendor_website ?? ''), $message);
 
                         try {

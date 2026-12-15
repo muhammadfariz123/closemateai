@@ -193,7 +193,15 @@ class FollowUpController extends Controller
                       ->orWhere('client_wa_number', $firstChat->client_wa_number);
                 })->latest()->first();
             $pkgVal = $firstChat->package ?: ($linkedBooking?->package_name ?: '-');
-            $dateVal = $firstChat->event_date ?: ($linkedBooking?->event_date ? \Carbon\Carbon::parse($linkedBooking->event_date)->format('Y-m-d') : '-');
+            $rawDateVal = $firstChat->event_date ?: ($linkedBooking?->event_date ?: '');
+            $dateVal = '-';
+            if (!empty($rawDateVal)) {
+                try {
+                    $dateVal = \Carbon\Carbon::parse($rawDateVal)->locale('id')->translatedFormat('j F Y');
+                } catch (\Throwable $e) {
+                    $dateVal = (string) $rawDateVal;
+                }
+            }
             $sampleMessage = str_replace(
                 ['{nama}', '{paket}', '{tanggal}', '{link}'],
                 [$firstChat->client_name ?: $firstChat->client_wa_number, $pkgVal, $dateVal, $shareLink],
@@ -329,7 +337,15 @@ class FollowUpController extends Controller
                           ->orWhere('client_wa_number', $chat->client_wa_number);
                     })->latest()->first();
                 $pkgVal = $chat->package ?: ($linkedBooking?->package_name ?: '-');
-                $dateVal = $chat->event_date ?: ($linkedBooking?->event_date ? \Carbon\Carbon::parse($linkedBooking->event_date)->format('Y-m-d') : '-');
+                $rawDateVal = $chat->event_date ?: ($linkedBooking?->event_date ?: '');
+                $dateVal = '-';
+                if (!empty($rawDateVal)) {
+                    try {
+                        $dateVal = \Carbon\Carbon::parse($rawDateVal)->locale('id')->translatedFormat('j F Y');
+                    } catch (\Throwable $e) {
+                        $dateVal = (string) $rawDateVal;
+                    }
+                }
 
                 $message = $template;
                 $message = str_replace('{nama}', $chat->client_name ?: $chat->client_wa_number, $message);
