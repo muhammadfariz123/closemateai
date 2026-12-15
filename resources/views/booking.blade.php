@@ -2390,20 +2390,36 @@
             
             let dates = '';
             if (b.event_date) {
-                const d = new Date(b.event_date);
+                const d = new Date(String(b.event_date).substring(0, 10) + 'T00:00:00');
                 const yyyy = d.getFullYear();
                 const mm = String(d.getMonth() + 1).padStart(2, '0');
                 const dd = String(d.getDate()).padStart(2, '0');
                 const startDate = `${yyyy}${mm}${dd}`;
-                
-                const nextDay = new Date(d);
-                nextDay.setDate(nextDay.getDate() + 1);
-                const endYyyy = nextDay.getFullYear();
-                const endMm = String(nextDay.getMonth() + 1).padStart(2, '0');
-                const endDd = String(nextDay.getDate()).padStart(2, '0');
-                const endDate = `${endYyyy}${endMm}${endDd}`;
-                
-                dates = `&dates=${startDate}/${endDate}`;
+
+                const rawTime = String(b.akad_time || b.start_time || b.reception_time || '').trim().replace('.', ':');
+                const timeMatch = rawTime.match(/^(\d{1,2}):(\d{2})/);
+                if (timeMatch) {
+                    const sh = String(parseInt(timeMatch[1], 10)).padStart(2, '0');
+                    const sm = timeMatch[2];
+                    let ehNum = (parseInt(timeMatch[1], 10) + 2) % 24;
+                    let em = sm;
+                    const rawEnd = String(b.end_time || '').trim().replace('.', ':');
+                    const endMatch = rawEnd.match(/^(\d{1,2}):(\d{2})/);
+                    if (endMatch) {
+                        ehNum = parseInt(endMatch[1], 10);
+                        em = endMatch[2];
+                    }
+                    const eh = String(ehNum).padStart(2, '0');
+                    dates = `&dates=${startDate}T${sh}${sm}00/${startDate}T${eh}${em}00&ctz=Asia/Jakarta`;
+                } else {
+                    const nextDay = new Date(d);
+                    nextDay.setDate(nextDay.getDate() + 1);
+                    const endYyyy = nextDay.getFullYear();
+                    const endMm = String(nextDay.getMonth() + 1).padStart(2, '0');
+                    const endDd = String(nextDay.getDate()).padStart(2, '0');
+                    const endDate = `${endYyyy}${endMm}${endDd}`;
+                    dates = `&dates=${startDate}/${endDate}`;
+                }
             }
             
             const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}${dates}&details=${details}&location=${location}`;

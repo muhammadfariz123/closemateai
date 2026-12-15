@@ -173,7 +173,7 @@
         .prompt-badge.active i { color: white; }
         
         /* Toast Notification */
-        .toast-container { position: fixed; top: 24px; right: 24px; z-index: 1000; display: flex; flex-direction: column; gap: 12px; }
+        .toast-container { position: fixed; top: 76px; right: 24px; z-index: 1000; display: flex; flex-direction: column; gap: 12px; }
         .toast { background: white; border-radius: 8px; padding: 12px 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-left: 0; display: flex; align-items: center; gap: 12px; transform: translateX(120%); transition: transform 0.3s ease; font-size: 14px; font-weight: 500; color: var(--text-dark); border: 1px solid var(--border-color); }
         .toast.show { transform: translateX(0); }
         .toast i { color: var(--text-dark); font-size: 16px; }

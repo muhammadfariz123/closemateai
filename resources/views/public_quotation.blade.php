@@ -299,7 +299,7 @@
         
         @php
             $owner = $owner ?? \App\Models\User::first();
-            $ownerName = $owner ? ($owner->business_name ?? $owner->name) : 'Penapict';
+            $ownerName = $owner ? ($owner->business_name ?: $owner->name) : 'PENAPICT';
             $waPhone = $owner ? ($owner->business_wa_number ?? $owner->wa_number ?? '6281234567890') : '6281234567890';
             // clean up number just in case
             $waPhone = preg_replace('/[^0-9]/', '', $waPhone);
