@@ -31,6 +31,13 @@ class AppServiceProvider extends ServiceProvider
                 ->by(sha1(($email !== '' ? $email : 'anon') . '|' . $ip));
         });
 
+        // BUG-37: Public booking & review rate limit (5 per 10 minutes per real client IP)
+        \Illuminate\Support\Facades\RateLimiter::for('public-form', function (\Illuminate\Http\Request $request) {
+            $ip = \App\Services\StudioHelper::getRealClientIp($request);
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 5)
+                ->by('pub:' . sha1($ip));
+        });
+
         if (str_starts_with((string) config('app.url'), 'https://') || app()->environment('production')) {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }

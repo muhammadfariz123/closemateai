@@ -708,4 +708,149 @@ class FinalAuditVerificationTest extends TestCase
             'total_price' => 5000,
         ]);
     }
+
+    public function test_bug37_public_booking_throttle_5_per_10_min_and_captcha_enforcement(): void
+    {
+        $owner = User::ensurePenapictOwner();
+
+        \App\Models\StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Paket Gold',
+            'category' => 'Wedding',
+            'price' => 9000000,
+            'status' => 'aktif',
+        ]);
+
+        // 1. Missing/wrong captcha returns 422 (never creates booking)
+        $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $this->postJson('/book/' . $owner->public_booking_token, [
+            'groom_name' => 'Andi',
+            'bride_name' => 'Maya',
+            'parents_name' => 'Bpk Agus',
+            'whatsapp' => '081234560099',
+            'email' => 'maya@example.com',
+            'event_date' => '2026-12-29',
+            'paket' => 'Paket Gold',
+            'lead_source' => 'Instagram',
+            'captcha_answer' => 999999,
+        ])->assertStatus(422);
+
+        // 2. 6 consecutive POST submissions from same real IP within 10 mins -> 6th returns 429
+        $headers = ['CF-Connecting-IP' => '203.0.113.88'];
+        $server = ['REMOTE_ADDR' => '10.10.1.2'];
+        for ($i = 1; $i <= 5; $i++) {
+            $this->withServerVariables($server)
+                ->withHeaders($headers)
+                ->postJson('/book/' . $owner->public_booking_token, [])
+                ->assertStatus(422);
+        }
+
+        $this->withServerVariables($server)
+            ->withHeaders($headers)
+            ->postJson('/book/' . $owner->public_booking_token, [])
+            ->assertStatus(429);
+    }
+
+    public function test_bug18_activity_logs_record_team_actor_single_booking_log_and_tracks_and_quotation_events(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $cs = User::create([
+            'name' => 'CS Rina Wijaya',
+            'email' => 'rina.cs@penapict.com',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+        ]);
+
+        // 1. Admin CS creates a booking -> exactly ONE booking log with actor = CS Rina Wijaya
+        $this->actingAs($cs);
+        $beforeCount = \App\Models\SystemActivity::where('user_id', $owner->id)->count();
+        $createRes = $this->postJson('/api/bookings', [
+            'client_name' => 'Client Bug18',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Gold',
+            'package_price' => 8000000,
+            'lead_source' => 'WhatsApp',
+        ])->assertOk();
+        $bookingId = $createRes->json('booking.id');
+
+        $afterCreateCount = \App\Models\SystemActivity::where('user_id', $owner->id)->count();
+        $this->assertEquals($beforeCount + 1, $afterCreateCount);
+
+        // 2. Admin CS edits that booking -> logs booking_updated with actor = CS Rina Wijaya (not PENAPICT)
+        $this->postJson('/api/bookings', [
+            'id' => $bookingId,
+            'client_name' => 'Client Bug18 Updated',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Gold',
+            'package_price' => 8500000,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'booking_updated',
+            'actor' => 'CS Rina Wijaya',
+            'actor_role' => 'Admin CS',
+        ]);
+
+        // 3. Updating production track logs production_updated
+        $this->postJson('/api/bookings', [
+            'id' => $bookingId,
+            'production_tracks' => [[
+                'category' => 'Color Grading',
+                'pic' => 'Editor Budi',
+                'deadline' => '2026-12-31',
+                'status' => 'In Progress',
+            ]],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'production_updated',
+            'actor' => 'CS Rina Wijaya',
+        ]);
+
+        // 4. Client quotation approval & CS conversion both log activity
+        $qRes = $this->postJson('/api/quotations', [
+            'client' => 'Client Bug18 Quote',
+            'status' => 'Terkirim',
+            'grandTotal' => 7000000,
+            'items' => [['name' => 'Prewedding', 'qty' => 1, 'harga' => 7000000]],
+        ])->assertOk();
+        $q = Quotation::findOrFail($qRes->json('id'));
+
+        $this->postJson('/q/' . $q->public_token . '/approve', [
+            'approved_by_name' => 'Budi Santoso',
+        ])->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'quotation_approved',
+            'actor' => 'Budi Santoso',
+        ]);
+
+        $this->actingAs($cs)->postJson('/api/quotations/' . $q->id . '/convert')->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'quotation_converted',
+            'actor' => 'CS Rina Wijaya',
+        ]);
+    }
+
+    public function test_bug24_all_save_endpoints_return_422_on_empty_payloads(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $endpoints = [
+            '/api/bookings',
+            '/api/invoices',
+            '/api/chats',
+            '/api/finance/expenses',
+            '/api/quotations',
+        ];
+
+        foreach ($endpoints as $endpoint) {
+            $this->postJson($endpoint, [])->assertStatus(422);
+        }
+    }
 }

@@ -40,17 +40,17 @@ Route::get('/progress/{uuid}', [\App\Http\Controllers\ProgressController::class,
 
 // Public Client Review
 Route::get('/review/{uuid?}', [\App\Http\Controllers\ClientReviewController::class, 'showPublic']);
-Route::post('/review/{uuid?}', [\App\Http\Controllers\ClientReviewController::class, 'submitReview'])->middleware('throttle:5,10');
+Route::post('/review/{uuid?}', [\App\Http\Controllers\ClientReviewController::class, 'submitReview'])->middleware('throttle:public-form');
 
-// Public Client Booking Form (BUG-37: rate-limited 5 requests per 10 mins)
+// Public Client Booking Form (BUG-37: rate-limited 5 requests per 10 mins per real IP)
 Route::get('/book', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
 Route::get('/book/{token}', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
-Route::post('/book', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:5,10');
-Route::post('/book/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:5,10');
+Route::post('/book', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:public-form');
+Route::post('/book/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:public-form');
 Route::get('/booking/form', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
 Route::get('/booking/form/{token}', [\App\Http\Controllers\PublicBookingController::class, 'showForm']);
-Route::post('/booking/form', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:5,10');
-Route::post('/booking/form/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:5,10');
+Route::post('/booking/form', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:public-form');
+Route::post('/booking/form/{token}', [\App\Http\Controllers\PublicBookingController::class, 'submitForm'])->middleware('throttle:public-form');
 
 // Team Invites & Self-Service Password Reset (48h/60m token, single-use)
 Route::get('/invite/accept/{token}', [\App\Http\Controllers\TeamController::class, 'showAcceptInvite']);
