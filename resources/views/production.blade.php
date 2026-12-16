@@ -430,7 +430,7 @@
         @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
     </style>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         let globalBookings = [];
         const csrfToken = '{{ csrf_token() }}';
 
@@ -893,7 +893,7 @@
             loadProjects();
         });
     </script>
-    <script src="/js/activity-logger.js"></script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/activity-logger.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

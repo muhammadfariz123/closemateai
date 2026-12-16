@@ -638,7 +638,7 @@ function renderQuotationsList() {
             ? `<button class="btn btn-outline btn-small" disabled title="Ubah status ke Terkirim terlebih dahulu sebelum dibagikan ke klien" style="opacity:0.5;cursor:not-allowed;"><i class="fa-regular fa-copy"></i> Draft (Terkunci)</button>`
             : `<button class="btn btn-outline btn-small" onclick="copyQuotationLink('${publicTok}')"><i class="fa-regular fa-copy"></i> Copy Link</button>`;
 
-        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
+        const isLockedFromDelete = Boolean(q.booking_id) || Boolean(q.approved_at) || String(q.status || '').toLowerCase() === 'disetujui';
         const removeOrArchiveBtnHtml = isLockedFromDelete
             ? (q.status === 'Arsip'
                 ? ''

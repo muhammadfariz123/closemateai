@@ -1160,7 +1160,7 @@
 
     @include('components.whatsapp-widget')
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const isProductionUser = {{ $isProduction ? 'true' : 'false' }};
         let currentStockBalance = {{ (float) $currentBalance }};

@@ -19,10 +19,12 @@ RUN apt-get update && apt-get install -y \
 # Install PHP extensions
 RUN docker-php-ext-install pdo_mysql pdo_pgsql pgsql mbstring exif pcntl bcmath gd pdo_sqlite zip
 
-# Enable Apache mod_rewrite & headers, and hide PHP/Apache versions (SEC-03)
+# Enable Apache mod_rewrite & headers, and hide PHP/Apache versions (SEC-03, RT-14)
+# Overwrite Debian's default security.conf (which sets ServerTokens OS) AND add z-security-hardening.conf (loaded last alphabetically)
 RUN a2enmod rewrite headers \
-    && printf "ServerTokens Prod\nServerSignature Off\n" > /etc/apache2/conf-available/security-hardening.conf \
-    && a2enconf security-hardening \
+    && printf "ServerTokens Prod\nServerSignature Off\nTraceEnable Off\n" > /etc/apache2/conf-available/security.conf \
+    && printf "ServerTokens Prod\nServerSignature Off\nTraceEnable Off\n<IfModule mod_headers.c>\n    Header always unset X-Powered-By\n</IfModule>\n" > /etc/apache2/conf-available/z-security-hardening.conf \
+    && a2enconf security z-security-hardening \
     && printf "expose_php = Off\n" > /usr/local/etc/php/conf.d/security.ini
 
 # Update Apache DocumentRoot to public folder

@@ -872,8 +872,8 @@
 
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         // Fonnte Logic
         $(document).ready(function() {
             $.ajaxSetup({
@@ -1400,6 +1400,6 @@
 
         });
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

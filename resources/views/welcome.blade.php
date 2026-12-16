@@ -473,7 +473,7 @@
         </div>
     </div>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         function openForgotModal(e) {
             if (e) e.preventDefault();
             document.getElementById('forgotModal').style.display = 'flex';

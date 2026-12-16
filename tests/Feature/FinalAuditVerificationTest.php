@@ -853,4 +853,86 @@ class FinalAuditVerificationTest extends TestCase
             $this->postJson($endpoint, [])->assertStatus(422);
         }
     }
+
+    public function test_sec03_csp_script_src_has_no_unsafe_inline_and_uses_nonce_and_apache_hardening(): void
+    {
+        $res = $this->get('/login')->assertOk();
+
+        $csp = (string) $res->headers->get('Content-Security-Policy');
+        $this->assertNotEmpty($csp);
+        $this->assertStringContainsString('script-src ', $csp);
+        if (preg_match('/script-src\s+([^;]+)/i', $csp, $m)) {
+            $scriptSrc = $m[1];
+            $this->assertStringNotContainsString("'unsafe-inline'", $scriptSrc);
+            $this->assertMatchesRegularExpression("/'nonce-[A-Za-z0-9+\/=]+'/", $scriptSrc, 'CSP script-src must contain cryptographic nonce');
+            preg_match("/'nonce-([A-Za-z0-9+\/=]+)'/", $scriptSrc, $nm);
+            $nonce = $nm[1];
+            $this->assertStringContainsString('nonce="' . $nonce . '"', $res->getContent());
+        } else {
+            $this->fail('Missing script-src directive in CSP');
+        }
+
+        $this->assertFalse($res->headers->has('X-Powered-By'));
+        $this->assertEquals('DENY', $res->headers->get('X-Frame-Options'));
+        $this->assertEquals('nosniff', $res->headers->get('X-Content-Type-Options'));
+
+        $dockerfile = File::get(base_path('Dockerfile'));
+        $this->assertStringContainsString('ServerTokens Prod', $dockerfile);
+        $this->assertStringContainsString('z-security-hardening.conf', $dockerfile);
+    }
+
+    public function test_rt10_draft_cannot_convert_and_approved_or_archived_approved_cannot_delete(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        // Draft quotation cannot convert to booking (422)
+        $draftRes = $this->postJson('/api/quotations', [
+            'client' => 'Client Draft RT10',
+            'status' => 'Draft',
+            'grandTotal' => 5000000,
+            'items' => [['name' => 'Paket Prewed', 'qty' => 1, 'harga' => 5000000]],
+        ])->assertOk();
+        $qId = $draftRes->json('id');
+        $this->postJson("/api/quotations/{$qId}/convert")->assertStatus(422);
+
+        // Publish -> Client Approve
+        $this->postJson('/api/quotations', [
+            'id' => $qId,
+            'client' => 'Client Draft RT10',
+            'status' => 'Terkirim',
+            'grandTotal' => 5000000,
+            'items' => [['name' => 'Paket Prewed', 'qty' => 1, 'harga' => 5000000]],
+        ])->assertOk();
+        $q = Quotation::findOrFail($qId);
+        $this->postJson('/q/' . $q->public_token . '/approve', [
+            'approved_by_name' => 'Budi Penyetuju',
+        ])->assertOk();
+
+        // Approved quotation cannot be deleted (422)
+        $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+
+        // Even after archiving, approved quotation preserves approval proof and still cannot be deleted (422)
+        $this->postJson("/api/quotations/{$qId}/archive")->assertOk();
+        $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->assertDatabaseHas('quotations', [
+            'id' => $qId,
+            'approved_by_name' => 'Budi Penyetuju',
+        ]);
+    }
+
+    public function test_rt14_indonesian_validation_attributes_for_expenses_nominal_and_kategori(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $res = $this->postJson('/api/finance/expenses', []);
+        $res->assertStatus(422);
+
+        $body = $res->getContent();
+        $this->assertStringContainsString('Nominal wajib diisi', $body);
+        $this->assertStringContainsString('Kategori wajib diisi', $body);
+        $this->assertStringNotContainsString('amount wajib diisi', $body);
+        $this->assertStringNotContainsString('category wajib diisi', $body);
+    }
 }

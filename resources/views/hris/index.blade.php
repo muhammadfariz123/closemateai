@@ -21,14 +21,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
-    <script nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" nomodule src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.js"></script>
 
 @php
     $effectiveUser = auth()->user() ? auth()->user()->getEffectiveOwner() : null;
     $appTheme = ($settings && !empty($settings->theme_color)) ? $settings->theme_color : ($effectiveUser ? $effectiveUser->getThemeColor() : '#4472c4');
 @endphp
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         (function() {
             const hrisTheme = localStorage.getItem('app_theme_color') || '{{ $appTheme }}';
             if (hrisTheme && hrisTheme.startsWith('#')) {
@@ -2695,7 +2695,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     // State Store
     const state = {
         isLoggedIn: false,
@@ -4676,7 +4676,7 @@
                 </head>
                 <body>
                     ${docBox.outerHTML}
-                    <script>window.onload = function() { window.print(); }<\/script>
+                    <script nonce="{{ $cspNonce ?? '' }}">window.onload = function() { window.print(); }<\/script>
                 </body>
             </html>
         `);
@@ -4793,7 +4793,7 @@
     }
 </script>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     window.confirmModal = window.confirmModal || function({ title = 'Konfirmasi', message = '', confirmText = 'Ya', cancelText = 'Batal', danger = false } = {}) {
         return new Promise(resolve => {
             const ov = document.createElement('div');

@@ -694,9 +694,9 @@
         </div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const VENDOR_NAME = @json($sharedBusinessName ?? 'PENAPICT');
         // Sidebar Collapse
         document.getElementById('btn-collapse').addEventListener('click', function() {
@@ -732,8 +732,8 @@
             });
         }
     </script>
-    <script src="/js/activity-logger.js"></script>
-    <script src="/js/quotation.js?v={{ time() }}"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/activity-logger.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/quotation.js?v={{ time() }}"></script>
 
     <!-- =====================================================
          EXPORT PNG & PDF (satu halaman A4, tanpa offset)
@@ -742,7 +742,7 @@
          Hanya mengubah cara render hasil download;
          logika simpan/hitung/preview tidak disentuh.
          ===================================================== -->
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
     (function () {
         const PAGE_W = 794;    // lebar A4 @96dpi
         const PAGE_H = 1123;   // tinggi A4 @96dpi
@@ -879,6 +879,6 @@
         };
     })();
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

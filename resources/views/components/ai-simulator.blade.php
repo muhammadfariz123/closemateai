@@ -95,7 +95,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
 document.addEventListener('DOMContentLoaded', function() {
     const backdrop = document.getElementById('aiSimulatorBackdrop');
     const drawer = document.getElementById('aiSimulatorDrawer');

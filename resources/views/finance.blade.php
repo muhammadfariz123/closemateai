@@ -1778,9 +1778,9 @@
     </div>
 
     <div class="toast-container" id="toast-container"></div>
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         let currentFilterStart = null;
         let currentFilterEnd = null;
         let activeFilterType = 'Bulan Ini';
@@ -4406,7 +4406,7 @@
             });
         });
     </script>
-    <script src="/js/activity-logger.js"></script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/activity-logger.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

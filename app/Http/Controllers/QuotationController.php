@@ -198,8 +198,8 @@ class QuotationController extends Controller
         $qNo = $quotation->q_no;
         $clientName = $quotation->client;
 
-        // RT-15: Approved or converted quotations cannot be deleted; archive them instead
-        if (strtolower((string) $quotation->status) === 'disetujui' || !empty($quotation->booking_id)) {
+        // RT-15 & RT-10: Approved or converted quotations cannot be deleted; archive them instead
+        if (strtolower((string) $quotation->status) === 'disetujui' || !empty($quotation->approved_at) || !empty($quotation->booking_id)) {
             return response()->json([
                 'success' => false,
                 'error' => 'Penawaran yang sudah disetujui atau dikonversi menjadi booking tidak boleh dihapus. Silakan arsipkan saja.',

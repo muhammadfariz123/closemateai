@@ -466,7 +466,7 @@
 
     
     
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         let activeChatId = null;
         let chatsData = [];
         let soundEnabled = true;
@@ -1171,7 +1171,7 @@
         }
     </script>
 
-    <script src="/js/activity-logger.js"></script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/activity-logger.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

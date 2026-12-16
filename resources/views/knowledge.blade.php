@@ -9,7 +9,7 @@
     <title>Knowledge Base - CloseMateAI</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     @include('components.theme-styles')
     <style>
         :root {
@@ -795,8 +795,8 @@
     
     <!-- Toast Container -->
     <div class="toast-container" id="toast-container"></div>
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         // Fitur Sidebar Collapse
         const btnCollapse = document.getElementById('btn-collapse');
         btnCollapse.addEventListener('click', () => {
@@ -1506,6 +1506,6 @@ Gaya Tulisan & Format:
             });
         }
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

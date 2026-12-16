@@ -578,7 +578,7 @@
     
     <div class="toast-container" id="toast-container"></div>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         // Fitur Sidebar Collapse
         const btnCollapse = document.getElementById('btn-collapse');
         if (btnCollapse) {
@@ -897,6 +897,6 @@
             }
         }
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

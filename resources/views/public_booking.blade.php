@@ -839,7 +839,7 @@
                 <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 16px; display: flex; justify-content: center;">
                     <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
                 </div>
-                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                <script nonce="{{ $cspNonce ?? '' }}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
             @else
                 <div class="form-section" style="margin-bottom: 16px;">
                     <div class="form-group" style="margin-bottom: 0;">
@@ -891,7 +891,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     const dpPercentRate = {{ $dpPercentage ?? 20 }} / 100;
 
     function toggleSortirCard(label) {

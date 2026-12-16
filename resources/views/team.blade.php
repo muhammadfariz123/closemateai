@@ -749,7 +749,7 @@
 
     @include('components.whatsapp-widget')
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
         // Sidebar collapse
@@ -1297,6 +1297,6 @@
             }
         }
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

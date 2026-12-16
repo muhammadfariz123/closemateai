@@ -448,8 +448,8 @@
 
     <div class="toast-container" id="toast-container" style="position: fixed; bottom: 20px; right: 20px; z-index: 9999;"></div>
 
-    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         let allLeads = [];
         let currentFilteredLeads = [];
         let editingLeadId = null;
@@ -919,6 +919,6 @@
             }
         });
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

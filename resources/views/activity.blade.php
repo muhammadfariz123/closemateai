@@ -307,7 +307,7 @@
 
     </div>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         const mockActivities = [
             { type: 'Lead', actor: 'Sistem', title: 'Proses follow up label Follow Up', desc: '1 pesan terkirim. 0 dibatalkan | 1 barusan.', time: '08 Okt, 20.27', icon: 'fa-bolt', color: 'purple' },
             { type: 'Lead', actor: 'Sistem', title: 'Follow up terkirim ke e', desc: 'Label "Follow Up" -> "Pesan Follow up 1"', time: '08 Okt, 20.27', icon: 'fa-comment-dots', color: 'grey' },
@@ -458,6 +458,6 @@
             document.body.classList.toggle('sidebar-collapsed');
         });
     </script>
-    <script src="/js/responsive.js"></script>
+    <script nonce="{{ $cspNonce ?? '' }}" src="/js/responsive.js"></script>
 </body>
 </html>

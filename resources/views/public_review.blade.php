@@ -150,7 +150,7 @@
             <div style="display:flex;justify-content:center;margin-bottom:14px;">
                 <div class="cf-turnstile" data-sitekey="{{ $reviewTurnstileKey }}"></div>
             </div>
-            <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+            <script nonce="{{ $cspNonce ?? '' }}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
         @endif
 
         <button class="btn-submit" id="btnSubmitReview" onclick="submitReview()">
@@ -167,7 +167,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     let ratingOverall = 5;
     let ratingHospitality = 5;
     let ratingPunctuality = 5;

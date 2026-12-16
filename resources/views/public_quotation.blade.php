@@ -331,7 +331,7 @@
         </div>
     </div>
 
-    <script>
+    <script nonce="{{ $cspNonce ?? '' }}">
         // Apply theme from URL
         const params = new URLSearchParams(window.location.search);
         const theme = params.get('t') || 'minimal';

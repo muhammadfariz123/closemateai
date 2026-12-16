@@ -1,7 +1,7 @@
 @php
     $appThemeColor = auth()->check() ? auth()->user()->getThemeColor() : '#4472c4';
 @endphp
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     (function() {
         const initialTheme = localStorage.getItem('app_theme_color') || '{{ $appThemeColor }}';
         if (initialTheme && initialTheme.startsWith('#')) {
@@ -508,7 +508,7 @@
         max-width: calc(100vw - 32px) !important;
     }
 </style>
-<script>
+<script nonce="{{ $cspNonce ?? '' }}">
     // SEC-06 / SEC-07: Global HTML escaping helper
     window.escapeHtml = function(str) {
         if (str === null || str === undefined) return '';
