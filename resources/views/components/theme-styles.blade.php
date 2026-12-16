@@ -520,6 +520,20 @@
             .replace(/'/g, '&#39;');
     };
 
+    // RT-23: Unregister stale root-scoped (/) service workers on non-HRIS pages so Dashboard never gets "Network offline"
+    if ('serviceWorker' in navigator && !window.location.pathname.startsWith('/hris')) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+            regs.forEach(function(reg) {
+                try {
+                    const scopePath = new URL(reg.scope).pathname;
+                    if (scopePath === '/' || !scopePath.startsWith('/hris')) {
+                        reg.unregister();
+                    }
+                } catch (e) {}
+            });
+        }).catch(function() {});
+    }
+
     // Format WhatsApp input strictly for phone numbers (digits + optional leading '+')
     window.sanitizeWaInput = function(raw) {
         const s = String(raw ?? '').trim();

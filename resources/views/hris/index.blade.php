@@ -2714,10 +2714,21 @@
         deferredPrompt: null
     };
 
-    // Service Worker for PWA
+    // Service Worker for PWA (RT-23: restricted strictly to /hris scope, remove legacy root registrations)
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/sw.js').catch(err => console.log('SW register fail:', err));
+            navigator.serviceWorker.getRegistrations().then((regs) => {
+                regs.forEach((reg) => {
+                    try {
+                        const scopePath = new URL(reg.scope).pathname;
+                        if (scopePath === '/' || !scopePath.startsWith('/hris')) {
+                            reg.unregister();
+                        }
+                    } catch (e) {}
+                });
+            }).finally(() => {
+                navigator.serviceWorker.register('/sw.js', { scope: '/hris' }).catch(err => console.log('SW register fail:', err));
+            });
         });
     }
 

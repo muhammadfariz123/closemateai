@@ -2093,10 +2093,10 @@
                 html += `
                     <tr>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
-                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_name_${item.id}" value="${item.name || ''}" placeholder="Nama staf">
+                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_name_${item.id}" value="${escapeHtml(item.name || '')}" placeholder="Nama staf">
                         </td>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
-                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_pos_${item.id}" value="${item.position || ''}" placeholder="Jabatan">
+                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_pos_${item.id}" value="${escapeHtml(item.position || '')}" placeholder="Jabatan">
                         </td>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
                             <input type="number" min="0" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_qty_${item.id}" value="${qtyVal}" oninput="updateStudioTotal()" onblur="handleMasterQtyBlur(this, 'studio')" onfocus="if(this.value === '1' || this.value === '0') this.select();">
@@ -2149,7 +2149,7 @@
                 html += `
                     <tr>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
-                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_name_${item.id}" value="${item.name || ''}" placeholder="Nama channel / pos">
+                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_name_${item.id}" value="${escapeHtml(item.name || '')}" placeholder="Nama channel / pos">
                         </td>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
                             <input type="number" min="0" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="ms_qty_${item.id}" value="${qtyVal}" oninput="updateSosmedTotal()" onblur="handleMasterQtyBlur(this, 'sosmed')" onfocus="if(this.value === '1' || this.value === '0') this.select();">
@@ -2201,7 +2201,7 @@
                 html += `
                     <tr>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
-                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="mop_name_${item.id}" value="${item.name || ''}" placeholder="Nama pengeluaran">
+                            <input type="text" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="mop_name_${item.id}" value="${escapeHtml(item.name || '')}" placeholder="Nama pengeluaran">
                         </td>
                         <td style="padding: 6px 10px; border: 1px solid #cbd5e1;">
                             <input type="number" min="0" class="form-control" style="font-size: 12px; padding: 4px 8px;" id="mop_qty_${item.id}" value="${qtyVal}" oninput="updateOpsTotal()" onblur="handleMasterQtyBlur(this, 'ops')" onfocus="if(this.value === '1' || this.value === '0') this.select();">
@@ -2866,10 +2866,10 @@
                         } else {
                             tbodyMkt.innerHTML = d.team.marketing.map(m => `
                                 <tr>
-                                    <td><strong>${m.name}</strong></td>
+                                    <td><strong>${escapeHtml(m.name)}</strong></td>
                                     <td>${m.leads} Leads</td>
                                     <td><strong>${m.closing} Booking</strong></td>
-                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700; padding:4px 8px; border-radius:6px;">${m.rate}</span></td>
+                                    <td><span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700; padding:4px 8px; border-radius:6px;">${escapeHtml(m.rate)}</span></td>
                                     <td>Rp ${new Intl.NumberFormat('id-ID').format(m.omset)}</td>
                                     <td style="color:#10b981; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(m.commission)}</td>
                                 </tr>
@@ -2975,8 +2975,8 @@
 
                                 return `
                                 <tr>
-                                    <td><strong>${p.name}</strong></td>
-                                    <td><span class="badge" style="background:#f1f5f9; color:#334155;">${p.category}</span></td>
+                                    <td><strong>${escapeHtml(p.name)}</strong></td>
+                                    <td><span class="badge" style="background:#f1f5f9; color:#334155;">${escapeHtml(p.category)}</span></td>
                                     <td style="font-weight:600;">Rp ${new Intl.NumberFormat('id-ID').format(p.price)}</td>
                                     <td style="font-size: 11px; color: #475569; line-height: 1.4;">
                                         <div>• Cetak: Rp ${new Intl.NumberFormat('id-ID').format(p.cost_cetak || 0)}</div>
@@ -3016,8 +3016,8 @@
 
                                 return `
                                 <tr>
-                                    <td><strong>${a.item}</strong></td>
-                                    <td><span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px;">${a.category}</span></td>
+                                    <td><strong>${escapeHtml(a.item)}</strong></td>
+                                    <td><span class="badge" style="background:#f1f5f9; color:#475569; font-size:11px;">${escapeHtml(a.category)}</span></td>
                                     <td>Rp ${new Intl.NumberFormat('id-ID').format(a.price)}</td>
                                     <td style="color:#d97706;">Rp ${new Intl.NumberFormat('id-ID').format(a.hpp)}</td>
                                     <td style="text-align: center;"><strong>${a.sold}x</strong></td>
@@ -3047,10 +3047,10 @@
                                 peakHtml = `
                                     <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                            <strong style="color: #15803d; font-size: 13px;"><i class="fa-solid fa-fire"></i> PEAK SEASON (Bulan ${d.packages.peak_season.month_name})</strong>
+                                            <strong style="color: #15803d; font-size: 13px;"><i class="fa-solid fa-fire"></i> PEAK SEASON (Bulan ${escapeHtml(d.packages.peak_season.month_name)})</strong>
                                             <span class="badge" style="background:#dcfce7; color:#15803d; font-weight:700;">${d.packages.peak_season.count} Acara (${d.packages.peak_season.pct}%)</span>
                                         </div>
-                                        <p style="font-size: 12px; color: #166534; margin: 0;">${d.packages.peak_season.message}</p>
+                                        <p style="font-size: 12px; color: #166534; margin: 0;">${escapeHtml(d.packages.peak_season.message)}</p>
                                     </div>
                                 `;
                             }
@@ -3059,10 +3059,10 @@
                                 lowHtml = `
                                     <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                            <strong style="color: #b45309; font-size: 13px;"><i class="fa-solid fa-cloud-sun"></i> LOW SEASON (Bulan ${d.packages.low_season.month_name})</strong>
+                                            <strong style="color: #b45309; font-size: 13px;"><i class="fa-solid fa-cloud-sun"></i> LOW SEASON (Bulan ${escapeHtml(d.packages.low_season.month_name)})</strong>
                                             <span class="badge" style="background:#fef3c7; color:#b45309; font-weight:700;">${d.packages.low_season.count} Acara</span>
                                         </div>
-                                        <p style="font-size: 12px; color: #92400e; margin: 0;">${d.packages.low_season.message}</p>
+                                        <p style="font-size: 12px; color: #92400e; margin: 0;">${escapeHtml(d.packages.low_season.message)}</p>
                                     </div>
                                 `;
                             }
@@ -3076,12 +3076,12 @@
                                     const isPeak = d.packages.peak_season && d.packages.peak_season.month_name === m.full_name;
                                     const barColor = isPeak ? '#10b981' : (m.count > 0 ? '#6366f1' : '#cbd5e1');
                                     return `
-                                        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;" title="${m.full_name}: ${m.count} Acara (Rp ${new Intl.NumberFormat('id-ID').format(m.revenue)})">
+                                        <div style="flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;" title="${escapeHtml(m.full_name)}: ${m.count} Acara (Rp ${new Intl.NumberFormat('id-ID').format(m.revenue)})">
                                             <div style="font-size: 10px; font-weight: 700; color: ${barColor};">${m.count > 0 ? m.count : ''}</div>
                                             <div style="width: 100%; height: 50px; display: flex; align-items: flex-end; justify-content: center; background: #f1f5f9; border-radius: 4px;">
                                                 <div style="width: 80%; height: ${heightPct}%; background: ${barColor}; border-radius: 4px 4px 0 0; transition: height 0.3s;"></div>
                                             </div>
-                                            <div style="font-size: 9px; color: #64748b; font-weight: 600;">${m.name}</div>
+                                            <div style="font-size: 9px; color: #64748b; font-weight: 600;">${escapeHtml(m.name)}</div>
                                         </div>
                                     `;
                                 }).join('');
@@ -3187,7 +3187,7 @@
                                 return `
                                     <div style="margin-bottom: 10px;">
                                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
-                                            <span><strong>${item.day}</strong> <span style="font-size: 11px; color: #64748b;">(${item.count} Sesi)</span></span>
+                                            <span><strong>${escapeHtml(item.day)}</strong> <span style="font-size: 11px; color: #64748b;">(${item.count} Sesi)</span></span>
                                             <strong style="color: ${barBg};">${item.pct}% (${statusTag})</strong>
                                         </div>
                                         <div style="height: 8px; background: #f1f5f9; border-radius: 4px; overflow: hidden;">
@@ -3211,7 +3211,7 @@
                                 return `
                                     <div style="margin-bottom: 8px;">
                                         <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px;">
-                                            <span>${item.slot}</span>
+                                            <span>${escapeHtml(item.slot)}</span>
                                             <strong style="color: ${slotColor};">${item.count} Sesi (${item.pct}%)</strong>
                                         </div>
                                         <div style="height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden;">
@@ -3230,7 +3230,7 @@
                             containerTips.innerHTML = `
                                 <div style="font-size: 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 12px; color: #92400e; margin-top: 10px;">
                                     <i class="fa-solid fa-lightbulb" style="color: #f59e0b; margin-right: 6px;"></i>
-                                    <strong>Tips Penjadwalan:</strong> Hari <strong>${ops.busiest_day.name}</strong> adalah jadwal terpadat studio. Pastikan kru disiapkan maksimal dan tawarkan promo khusus untuk mengalihkan pemesanan ke hari lain yang sepi.
+                                    <strong>Tips Penjadwalan:</strong> Hari <strong>${escapeHtml(ops.busiest_day.name)}</strong> adalah jadwal terpadat studio. Pastikan kru disiapkan maksimal dan tawarkan promo khusus untuk mengalihkan pemesanan ke hari lain yang sepi.
                                 </div>
                             `;
                         } else {
@@ -4054,13 +4054,13 @@
                     let acaraName = '-';
                     if (e.acaraId) {
                         const b = allBookings.find(x => x.id == e.acaraId);
-                        if (b) acaraName = `<span style="background: rgba(107,92,216,0.1); color: var(--primary); padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 500;">${b.client_name || 'Klien'}</span>`;
+                        if (b) acaraName = `<span style="background: rgba(107,92,216,0.1); color: var(--primary); padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 500;">${escapeHtml(b.client_name || 'Klien')}</span>`;
                     }
                     expHtml += `
                     <tr>
-                        <td>${e.tanggal || '-'}</td>
-                        <td style="font-weight: 500;">${e.judul || '-'}</td>
-                        <td><span style="color: var(--text-muted); font-size: 12px;">${e.kategori || '-'}</span></td>
+                        <td>${escapeHtml(e.tanggal || '-')}</td>
+                        <td style="font-weight: 500;">${escapeHtml(e.judul || '-')}</td>
+                        <td><span style="color: var(--text-muted); font-size: 12px;">${escapeHtml(e.kategori || '-')}</span></td>
                         <td>${acaraName}</td>
                         <td style="color: var(--danger); font-weight: 600; display: flex; align-items: center; justify-content: space-between;">
                             - Rp ${formatRupiah(e.nominal)}
@@ -4104,9 +4104,9 @@
                     
                     profHtml += `
                     <tr>
-                        <td style="font-weight: 600;">${b.client_name || '-'}</td>
-                        <td style="color: var(--text-muted);">${b.event_date || '-'}</td>
-                        <td>${b.package_name || '-'}</td>
+                        <td style="font-weight: 600;">${escapeHtml(b.client_name || '-')}</td>
+                        <td style="color: var(--text-muted);">${escapeHtml(b.event_date || '-')}</td>
+                        <td>${escapeHtml(b.package_name || '-')}</td>
                         <td>Rp ${formatRupiah(bookingIncome)}</td>
                         <td style="color: var(--danger);">Rp ${formatRupiah(bookingCost)}</td>
                         <td style="color: ${profitColor}; font-weight: 600;">${displayProfit}</td>

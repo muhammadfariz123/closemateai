@@ -330,4 +330,114 @@ class FinalAuditVerificationTest extends TestCase
             ->firstOrFail();
         $this->assertStringContainsString('198.51.100.20', (string) $latestSuccessLog->desc);
     }
+
+    public function test_rt23_service_worker_restricted_to_hris_scope_with_offline_reload_page(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        // HRIS registers sw.js strictly with scope /hris and cleans up root registrations
+        $hrisHtml = $this->get('/hris')->assertOk()->getContent();
+        $this->assertStringContainsString("navigator.serviceWorker.register('/sw.js', { scope: '/hris' })", $hrisHtml);
+
+        // Non-HRIS dashboard unregisters stale root / registrations
+        $dashHtml = $this->get('/dashboard')->assertOk()->getContent();
+        $this->assertStringContainsString("reg.unregister()", $dashHtml);
+
+        // sw.js itself restricts intercepting to /hris and renders HTML Koneksi terputus + Muat Ulang
+        $swContent = File::get(public_path('sw.js'));
+        $this->assertStringContainsString("url.pathname.startsWith('/hris')", $swContent);
+        $this->assertStringNotContainsString("new Response('Network offline'", $swContent);
+        $this->assertStringContainsString('Koneksi terputus', $swContent);
+        $this->assertStringContainsString('Muat Ulang', $swContent);
+    }
+
+    public function test_bug04_public_booking_with_proof_keeps_paid_amount_zero_until_verified(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->dp_percentage = 30;
+        $owner->save();
+
+        \App\Models\StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Paket Platinum',
+            'category' => 'Wedding',
+            'price' => 8000000,
+            'status' => 'aktif',
+        ]);
+
+        // 1. Public user submits booking form with uploaded transfer proof & tampered browser price
+        $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $captchaAns = session('public_booking_captcha');
+
+        $fakeImg = \Illuminate\Http\UploadedFile::fake()->create('bukti_transfer.jpg', 50, 'image/jpeg');
+        $pubRes = $this->post('/book/' . $owner->public_booking_token, [
+            'groom_name' => 'Rizky',
+            'bride_name' => 'Putri',
+            'parents_name' => 'Bpk Hendra',
+            'whatsapp' => '081234561234',
+            'email' => 'putri@example.com',
+            'event_date' => '2026-12-28',
+            'paket' => 'Paket Platinum',
+            'package_price' => 80000, // tampered by DevTools
+            'lead_source' => 'Instagram',
+            'captcha_answer' => $captchaAns,
+            'transfer_proof' => $fakeImg,
+        ]);
+        $pubRes->assertOk();
+
+        // DB booking must use server price (8jt), paid_amount = 0, payment_status = Menunggu DP, and NO Payment row
+        $booking = Booking::where('user_id', $owner->id)->latest('id')->firstOrFail();
+        $this->assertEquals(8000000.0, (float) $booking->package_price);
+        $this->assertEquals(2400000.0, (float) $booking->dp_required);
+        $this->assertEquals(0.0, (float) $booking->paid_amount);
+        $this->assertEquals('Menunggu DP', $booking->payment_status);
+        $this->assertEquals(0, \App\Models\Payment::where('booking_id', $booking->id)->count());
+
+        // Finance Uang Masuk must remain 0 before DP verification
+        $this->actingAs($owner);
+        $financeBefore = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(0.0, (float) $financeBefore->json('data.operations.cash_inflow'));
+
+        // 2. Owner verifies DP transfer -> records paid_amount, verified_by, verified_at, and increases Uang Masuk
+        $verifyRes = $this->postJson("/api/bookings/{$booking->id}/verify-dp");
+        $verifyRes->assertOk()->assertJson(['success' => true]);
+
+        $booking->refresh();
+        $this->assertEquals(2400000.0, (float) $booking->paid_amount);
+        $this->assertEquals('DP 1', $booking->payment_status);
+        $this->assertEquals($owner->name, $booking->verified_by);
+        $this->assertNotNull($booking->verified_at);
+
+        $financeAfter = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(2400000.0, (float) $financeAfter->json('data.operations.cash_inflow'));
+
+        if ($booking->dp_proof_url && File::exists(public_path(ltrim($booking->dp_proof_url, '/')))) {
+            File::delete(public_path(ltrim($booking->dp_proof_url, '/')));
+        }
+    }
+
+    public function test_sec07_finance_view_escapes_all_dynamic_render_expressions(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $financeView = File::get(resource_path('views/finance.blade.php'));
+        $mustNotExistUnescaped = [
+            '${b.client_name',
+            '${b.package_name',
+            '${p.name',
+            '${m.name',
+            '${m.full_name',
+            '${item.name',
+            '${item.position',
+        ];
+        foreach ($mustNotExistUnescaped as $needle) {
+            $this->assertStringNotContainsString($needle, $financeView, "Found unescaped expression {$needle} in finance.blade.php");
+        }
+        $this->assertStringContainsString('${escapeHtml(b.client_name', $financeView);
+        $this->assertStringContainsString('${escapeHtml(p.name', $financeView);
+        $this->assertStringContainsString('${escapeHtml(item.name', $financeView);
+        $this->assertStringContainsString('${escapeHtml(item.position', $financeView);
+    }
 }
