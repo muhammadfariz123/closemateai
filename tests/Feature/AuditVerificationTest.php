@@ -172,6 +172,7 @@ class AuditVerificationTest extends TestCase
             'client' => 'Calon Pengantin',
             'status' => 'Terkirim',
             'grandTotal' => 8000000,
+            'items' => [['name' => 'Prewedding', 'price' => 8000000]],
         ])->assertOk();
 
         // Now public /q/{token} returns 200
@@ -192,6 +193,7 @@ class AuditVerificationTest extends TestCase
         $this->postJson('/api/quotations', [
             'id' => $qId,
             'client' => 'Diubah Paksa',
+            'items' => [['name' => 'Prewedding', 'price' => 8000000]],
         ])->assertStatus(422);
 
         // Convert approved quotation explicitly to booking (BUG-14)

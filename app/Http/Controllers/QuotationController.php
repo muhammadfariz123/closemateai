@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StoreQuotationRequest;
 use App\Models\Booking;
 use App\Models\Quotation;
 use App\Models\User;
@@ -70,14 +71,14 @@ class QuotationController extends Controller
         });
     }
 
-    public function addQuotation(Request $request)
+    public function addQuotation(StoreQuotationRequest $request)
     {
         $user = $this->getUser();
         if (!$user) {
             return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
         }
 
-        $data = $request->all();
+        $data = $request->validated();
         $id = $data['id'] ?? null;
 
         $existing = null;
@@ -116,17 +117,19 @@ class QuotationController extends Controller
             ], 422);
         }
 
+        $status = in_array(($data['status'] ?? 'Draft'), ['Draft', 'Terkirim', 'Disetujui', 'Ditolak'], true)
+            ? ($data['status'] ?? 'Draft')
+            : 'Draft';
+
         $payload = [
             'user_id' => $user->id,
             'q_no' => $qNo,
-            'client' => strip_tags(trim((string) ($data['client'] ?? 'Klien Baru'))),
+            'client' => strip_tags(trim((string) ($data['client'] ?? ''))),
             'phone' => StudioHelper::normalizePhone($rawPhone),
             'venue' => strip_tags(trim((string) ($data['venue'] ?? ''))),
             'event_date' => $data['event_date'] ?? null,
             'valid_until' => $data['valid_until'] ?? null,
-            'status' => in_array(($data['status'] ?? 'Draft'), ['Draft', 'Terkirim', 'Disetujui', 'Ditolak'], true)
-                ? $data['status']
-                : 'Draft',
+            'status' => $status,
             'items' => $data['items'] ?? [],
             'termins' => $data['termins'] ?? [],
             'grandTotal' => (float) ($data['grandTotal'] ?? 0),
@@ -321,14 +324,14 @@ class QuotationController extends Controller
         $quotation->status = 'Disetujui';
         $quotation->approved_at = now();
         $quotation->approved_by_name = $approverName;
-        $quotation->approved_ip = $request->ip();
+        $quotation->approved_ip = StudioHelper::getRealClientIp($request);
         $quotation->save();
 
         StudioHelper::logActivity(
             $quotation->user_id,
             'quotation_approved',
             'Penawaran Disetujui Klien',
-            "{$quotation->q_no} disetujui oleh {$approverName} (IP: " . ($request->ip() ?? '-') . ")",
+            "{$quotation->q_no} disetujui oleh {$approverName} (IP: " . $quotation->approved_ip . ")",
             'fa-solid fa-circle-check',
             'green',
             'Quotation',

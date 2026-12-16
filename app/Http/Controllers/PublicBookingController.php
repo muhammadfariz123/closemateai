@@ -45,7 +45,10 @@ class PublicBookingController extends Controller
 
         $owner = $effectiveOwner;
 
-        $studioPackages = \App\Models\StudioPackage::where('user_id', $ownerId)->get();
+        $studioPackages = \App\Models\StudioPackage::where('user_id', $ownerId)
+            ->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(COALESCE(status, 'aktif'))"), ['aktif', 'active'])
+            ->whereRaw("COALESCE(description, '') != ?", ['Otomatis ditarik dari data transaksi booking'])
+            ->get();
         $packages = [];
 
         foreach ($studioPackages as $pkg) {
@@ -191,7 +194,9 @@ class PublicBookingController extends Controller
                     $paketName = $invPkg->name;
                 }
             } else {
-                $studioPkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($pkgId);
+                $studioPkg = \App\Models\StudioPackage::where('user_id', $ownerId)
+                    ->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(COALESCE(status, 'aktif'))"), ['aktif', 'active'])
+                    ->find($pkgId);
                 if ($studioPkg) {
                     $packagePrice = (float) $studioPkg->price;
                     $paketName = $studioPkg->name;
@@ -201,6 +206,7 @@ class PublicBookingController extends Controller
 
         if ($packagePrice <= 0) {
             $matchedPkg = \App\Models\StudioPackage::where('user_id', $ownerId)
+                ->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(COALESCE(status, 'aktif'))"), ['aktif', 'active'])
                 ->whereRaw('LOWER(name) = ?', [strtolower($paketName)])
                 ->first();
             if ($matchedPkg && $matchedPkg->price > 0) {

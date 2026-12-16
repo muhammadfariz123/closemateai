@@ -509,6 +509,8 @@ class BookingController extends Controller
             return response()->json(['success' => false, 'data' => []], 401);
         }
         $packages = StudioPackage::where('user_id', $user->id)
+            ->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(COALESCE(status, 'aktif'))"), ['aktif', 'active'])
+            ->whereRaw("COALESCE(description, '') != ?", ['Otomatis ditarik dari data transaksi booking'])
             ->orderBy('name', 'asc')
             ->get()
             ->map(fn ($p) => [
@@ -516,6 +518,7 @@ class BookingController extends Controller
                 'name' => $p->name,
                 'price' => (float) $p->price,
                 'category' => $p->category,
+                'status' => $p->status,
             ]);
         return response()->json(['success' => true, 'data' => $packages]);
     }

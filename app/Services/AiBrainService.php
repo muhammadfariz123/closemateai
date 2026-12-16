@@ -430,10 +430,12 @@ PROMPT;
                 . "- DILARANG menanyakan ulang nama, tanggal acara, lokasi, atau paket yang sudah jelas disebutkan klien di pesan sebelumnya.\n";
         }
 
-        // 3. Official Active Packages Pricelist from Database (AMB-08, BUG-27, RT-07)
+        // 3. Official Active Packages Pricelist from Database (AMB-08, BUG-27, RT-07, RT-21)
         $studioPackages = StudioPackage::where('user_id', $owner->id)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'status'), fn ($q) => $q->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif', 'active')"))
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_active'), fn ($q) => $q->where('is_active', true))
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_sample'), fn ($q) => $q->where('is_sample', false))
+            ->whereRaw("COALESCE(description, '') != ?", ['Otomatis ditarik dari data transaksi booking'])
             ->orderBy('price', 'asc')
             ->get();
         $invPackages = InvoicePackage::where('user_id', $owner->id)
@@ -442,7 +444,7 @@ PROMPT;
             ->get();
         $isTestPkgName = static function (?string $name): bool {
             $n = trim((string) $name);
-            return $n === '' || preg_match('/\b(test\s*gold|data\s*uji|uji\s*coba|dummy\s*package)\b/i', $n) === 1;
+            return $n === '' || preg_match('/^tes\b|\b(tes\s*paket|test\s*gold|data\s*uji|uji\s*coba|dummy\s*package)\b/i', $n) === 1;
         };
         $pkgLines = [];
         $seenPkg = [];

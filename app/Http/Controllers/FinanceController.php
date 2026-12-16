@@ -860,6 +860,7 @@ class FinanceController extends Controller
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:100',
             'price' => 'required|numeric|min:0',
+            'status' => 'nullable|string|in:aktif,active,draft,nonaktif,inactive',
             'cost_cetak' => 'nullable|numeric|min:0',
             'cost_bingkai' => 'nullable|numeric|min:0',
             'cost_album' => 'nullable|numeric|min:0',
@@ -874,6 +875,10 @@ class FinanceController extends Controller
         $costKru = (float) ($validated['cost_kru'] ?? 0);
         $costLainnya = (float) ($validated['cost_lainnya'] ?? 0);
         $hppTotal = $costCetak + $costBingkai + $costAlbum + $costKru + $costLainnya;
+        $statusVal = strtolower(trim((string) ($validated['status'] ?? 'aktif')));
+        if ($statusVal === '') {
+            $statusVal = 'aktif';
+        }
 
         $data = array_merge($validated, [
             'user_id' => $ownerId,
@@ -883,7 +888,7 @@ class FinanceController extends Controller
             'cost_kru' => $costKru,
             'cost_lainnya' => $costLainnya,
             'hpp_total' => $hppTotal,
-            'status' => 'active',
+            'status' => $statusVal,
         ]);
 
         if ($request->filled('id') && is_numeric($request->id)) {
@@ -1846,7 +1851,9 @@ class FinanceController extends Controller
                     $cat = 'Event / Personal';
                 }
 
-                $newPkg = \App\Models\StudioPackage::create([
+                // RT-21: Do NOT insert custom booking package names into studio_packages table.
+                // Keep custom booking stats in-memory only so AI and official catalog remain strictly Owner-managed.
+                $virtualPkg = new \App\Models\StudioPackage([
                     'user_id' => $ownerId,
                     'name' => $trimmedBp,
                     'category' => $cat,
@@ -1858,9 +1865,9 @@ class FinanceController extends Controller
                     'cost_lainnya' => 0,
                     'hpp_total' => 0,
                     'status' => 'aktif',
-                    'description' => 'Otomatis ditarik dari data transaksi booking'
+                    'description' => 'Paket custom dari transaksi booking (analitik in-memory, tidak masuk katalog resmi)',
                 ]);
-                $definedPackages->push($newPkg);
+                $definedPackages->push($virtualPkg);
                 $existingPkgNames[] = strtolower($trimmedBp);
             }
         }

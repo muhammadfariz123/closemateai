@@ -727,7 +727,7 @@ class StudioHelper
                 ->post('https://challenges.cloudflare.com/turnstile/v0/siteverify', [
                     'secret' => $turnstileSecret,
                     'response' => $cfToken,
-                    'remoteip' => $request->ip(),
+                    'remoteip' => self::getRealClientIp($request),
                 ]);
             if (!$verify->successful() || !($verify->json('success') === true)) {
                 return response()->json([
@@ -743,5 +743,31 @@ class StudioHelper
         }
 
         return null;
+    }
+
+    /**
+     * RT-22: Resolve real public client IP behind Render/Cloudflare trusted proxies.
+     */
+    public static function getRealClientIp(\Illuminate\Http\Request $request): string
+    {
+        if ($request->isFromTrustedProxy()) {
+            foreach (['CF-Connecting-IP', 'True-Client-IP'] as $header) {
+                $val = trim((string) $request->headers->get($header, ''));
+                if ($val !== '' && filter_var($val, FILTER_VALIDATE_IP)) {
+                    return $val;
+                }
+            }
+
+            $xff = trim((string) $request->headers->get('X-Forwarded-For', ''));
+            if ($xff !== '') {
+                foreach (array_map('trim', explode(',', $xff)) as $candidate) {
+                    if (filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+                        return $candidate;
+                    }
+                }
+            }
+        }
+
+        return (string) ($request->ip() ?: $request->server('REMOTE_ADDR') ?: 'unknown');
     }
 }

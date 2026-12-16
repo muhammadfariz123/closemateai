@@ -23,14 +23,13 @@ class AuthController extends Controller
         User::ensurePenapictOwner();
 
         $email = strtolower(trim($credentials['email']));
-        $ip = $request->ip() ?: 'unknown';
-        $emailKey = 'login-fail-email:' . sha1($email);
-        $ipKey = 'login-fail-ip:' . sha1($ip);
+        $ip = StudioHelper::getRealClientIp($request);
+        $throttleKey = 'login-fail:' . sha1($email . '|' . $ip);
 
         $source = (string) $request->input('source', 'web');
 
-        if (RateLimiter::tooManyAttempts($emailKey, 5) || RateLimiter::tooManyAttempts($ipKey, 5)) {
-            $seconds = max(RateLimiter::availableIn($emailKey), RateLimiter::availableIn($ipKey));
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
             $minutes = max(1, (int) ceil($seconds / 60));
             $msg = "Terlalu banyak percobaan login gagal. Coba lagi dalam {$minutes} menit.";
             if ($request->expectsJson()) {
@@ -44,8 +43,7 @@ class AuthController extends Controller
         if ($user && !empty($user->password) && Hash::check($credentials['password'], $user->password)) {
             // Allowlist check: Owner OR invited team member / HRIS employee
             if (!$user->isOwner() && empty($user->owner_id)) {
-                RateLimiter::hit($emailKey, 900);
-                RateLimiter::hit($ipKey, 900);
+                RateLimiter::hit($throttleKey, 900);
                 $msg = 'Akses ditolak: Akun belum diundang oleh Owner studio.';
                 if ($request->expectsJson()) {
                     return response()->json(['success' => false, 'message' => $msg], 403);
@@ -60,16 +58,14 @@ class AuthController extends Controller
                 return back()->withErrors(['email' => $inactiveMsg])->withInput($request->only('email'));
             }
 
-            RateLimiter::clear($emailKey);
-            RateLimiter::clear($ipKey);
+            RateLimiter::clear($throttleKey);
 
             return $this->completeLogin($request, $user, 'password', $source);
         }
 
-        RateLimiter::hit($emailKey, 900);
-        RateLimiter::hit($ipKey, 900);
+        RateLimiter::hit($throttleKey, 900);
 
-        $attempts = max(RateLimiter::attempts($emailKey), RateLimiter::attempts($ipKey));
+        $attempts = RateLimiter::attempts($throttleKey);
         $owner = User::whereRaw('LOWER(email) = ?', [User::OWNER_EMAIL])->first();
         if ($owner) {
             StudioHelper::logActivity(
@@ -152,7 +148,7 @@ class AuthController extends Controller
         }
 
         $ownerId = $user->getEffectiveOwnerId();
-        $ip = $request->ip() ?: '-';
+        $ip = StudioHelper::getRealClientIp($request);
         $ua = substr((string) $request->userAgent(), 0, 120);
 
         StudioHelper::logActivity(

@@ -23,6 +23,14 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\DB::prohibitDestructiveCommands($this->app->isProduction());
 
+        // RT-22: Login rate limit uses combined normalized email + true client IP
+        \Illuminate\Support\Facades\RateLimiter::for('login', function (\Illuminate\Http\Request $request) {
+            $email = strtolower(trim((string) $request->input('email', '')));
+            $ip = \App\Services\StudioHelper::getRealClientIp($request);
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(15, 6)
+                ->by(sha1(($email !== '' ? $email : 'anon') . '|' . $ip));
+        });
+
         if (str_starts_with((string) config('app.url'), 'https://') || app()->environment('production')) {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
