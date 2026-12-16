@@ -81,7 +81,7 @@ class QuotationController extends Controller
         $id = $data['id'] ?? null;
 
         $existing = null;
-        if (!empty($id)) {
+        if (!empty($id) && Str::isUuid((string) $id)) {
             $existing = Quotation::where('user_id', $user->id)->where('id', $id)->first();
             // BUG-05: Lock quotation read-only once approved by client
             if ($existing && $existing->status === 'Disetujui') {
@@ -185,7 +185,9 @@ class QuotationController extends Controller
             return response()->json(['success' => false], 401);
         }
 
-        $quotation = Quotation::where('user_id', $user->id)->where('id', $id)->first();
+        $quotation = Str::isUuid((string) $id)
+            ? Quotation::where('user_id', $user->id)->where('id', $id)->first()
+            : null;
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }
@@ -234,7 +236,9 @@ class QuotationController extends Controller
             return response()->json(['success' => false], 401);
         }
 
-        $quotation = Quotation::where('user_id', $user->id)->where('id', $id)->first();
+        $quotation = Str::isUuid((string) $id)
+            ? Quotation::where('user_id', $user->id)->where('id', $id)->first()
+            : null;
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }
@@ -258,12 +262,12 @@ class QuotationController extends Controller
     }
 
     /**
-     * BUG-05 & SEC-05: Draft quotations return 404 on public route; lookup via public_token or id.
+     * BUG-05 & SEC-05 & RT-19: Draft quotations return 404; guard UUID before querying id.
      */
     public function showPublic($id)
     {
         $quotation = Quotation::where('public_token', $id)->first();
-        if (!$quotation) {
+        if (!$quotation && Str::isUuid((string) $id)) {
             $quotation = Quotation::where('id', $id)->first();
         }
 
@@ -276,12 +280,17 @@ class QuotationController extends Controller
     }
 
     /**
-     * BUG-05: Only Terkirim quotations can be approved; requires confirmation identity; locks after approval.
+     * BUG-05 & RT-19: Only Terkirim quotations can be approved; guard UUID before querying id.
      */
     public function approveQuotation(Request $request, $id)
     {
-        $quotation = Quotation::where('public_token', $id)->first()
-            ?: Quotation::findOrFail($id);
+        $quotation = Quotation::where('public_token', $id)->first();
+        if (!$quotation && Str::isUuid((string) $id)) {
+            $quotation = Quotation::where('id', $id)->first();
+        }
+        if (!$quotation) {
+            abort(404, 'Penawaran tidak ditemukan.');
+        }
 
         if (strtolower((string) $quotation->status) === 'draft') {
             abort(404, 'Penawaran belum dikirim.');
@@ -345,7 +354,9 @@ class QuotationController extends Controller
             return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
         }
 
-        $quotation = Quotation::where('user_id', $user->id)->where('id', $id)->first();
+        $quotation = Str::isUuid((string) $id)
+            ? Quotation::where('user_id', $user->id)->where('id', $id)->first()
+            : null;
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }

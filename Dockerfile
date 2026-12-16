@@ -74,35 +74,36 @@ RUN chown -R www-data:www-data /app /var/www/html/database /var/www/html/storage
 
 # Create a startup script
 RUN echo '#!/bin/bash\n\
-TARGET_DB="${DB_DATABASE:-/var/www/html/database/database.sqlite}"\n\
-TARGET_DIR=$(dirname "$TARGET_DB")\n\
-mkdir -p "$TARGET_DIR" /app/database /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache\n\
-touch "$TARGET_DB" /app/database/database.sqlite /var/www/html/database/database.sqlite || true\n\
-chmod -R 777 "$TARGET_DIR" /app /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
-chown -R www-data:www-data "$TARGET_DIR" /app /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
-\n\
-# Update Apache to listen on Render PORT\n\
-sed -i "s/80/${PORT:-8000}/g" /etc/apache2/sites-available/000-default.conf /etc/apache2/ports.conf\n\
-\n\
-# Clear cache to guarantee latest views and routes are loaded\n\
-php artisan optimize:clear || true\n\
-\n\
-# Run database migrations automatically\n\
-php artisan migrate --force || true\n\
-php artisan storage:link || true\n\
-\n\
-# Cache config in production so APP_DEBUG=false is enforced (RT-06)\n\
-if [ "${APP_ENV:-production}" = "production" ]; then\n\
-    export APP_DEBUG="${APP_DEBUG:-false}"\n\
+    TARGET_DB="${DB_DATABASE:-/var/www/html/database/database.sqlite}"\n\
+    TARGET_DIR=$(dirname "$TARGET_DB")\n\
+    mkdir -p "$TARGET_DIR" /app/database /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache\n\
+    touch "$TARGET_DB" /app/database/database.sqlite /var/www/html/database/database.sqlite || true\n\
+    chmod -R 777 "$TARGET_DIR" /app /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
+    chown -R www-data:www-data "$TARGET_DIR" /app /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
+    \n\
+    # Update Apache to listen on Render PORT\n\
+    sed -i "s/80/${PORT:-8000}/g" /etc/apache2/sites-available/000-default.conf /etc/apache2/ports.conf\n\
+    \n\
+    # Clear cache to guarantee latest views and routes are loaded\n\
+    php artisan optimize:clear || true\n\
+    \n\
+    # Run database migrations automatically\n\
+    php artisan migrate --force || true\n\
+    php artisan storage:link || true\n\
+    \n\
+    # Enforce production mode and APP_DEBUG=false (RT-06)\n\
+    export APP_ENV="${APP_ENV:-production}"\n\
+    if [ "$APP_ENV" = "production" ]; then\n\
+    export APP_DEBUG=false\n\
     php artisan config:cache || true\n\
-fi\n\
-\n\
-# Ensure permissions after migrations\n\
-chmod -R 777 "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
-chown -R www-data:www-data "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
-\n\
-# Start apache in foreground\n\
-apache2-foreground' > /usr/local/bin/start.sh
+    fi\n\
+    \n\
+    # Ensure permissions after migrations\n\
+    chmod -R 777 "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
+    chown -R www-data:www-data "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
+    \n\
+    # Start apache in foreground\n\
+    apache2-foreground' > /usr/local/bin/start.sh
 
 RUN chmod +x /usr/local/bin/start.sh
 

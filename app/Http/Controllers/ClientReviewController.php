@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use App\Models\Booking;
 use App\Models\ClientReview;
 use App\Models\User;
@@ -18,8 +19,11 @@ class ClientReviewController extends Controller
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
             $booking = Booking::where('public_review_token', $uuid)->first();
-            if (!$booking) {
+            if (!$booking && Str::isUuid((string) $uuid)) {
                 $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
+            }
+            if (!$booking) {
+                abort(404, 'Halaman ulasan tidak ditemukan.');
             }
         }
 
@@ -61,8 +65,11 @@ class ClientReviewController extends Controller
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
             $booking = Booking::where('public_review_token', $uuid)->first();
-            if (!$booking) {
+            if (!$booking && Str::isUuid((string) $uuid)) {
                 $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
+            }
+            if (!$booking) {
+                abort(404, 'Halaman ulasan tidak ditemukan.');
             }
         }
 

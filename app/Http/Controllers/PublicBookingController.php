@@ -17,11 +17,12 @@ class PublicBookingController extends Controller
 {
     protected function resolveBookingOwner(?string $token = null): ?User
     {
-        $owner = null;
-        if ($token) {
+        if ($token !== null && trim($token) !== '') {
             $owner = User::where('public_booking_token', $token)->first();
+            return $owner ? $owner->getEffectiveOwner() : null;
         }
-        if (!$owner && auth()->check()) {
+        $owner = null;
+        if (auth()->check()) {
             $owner = auth()->user()?->getEffectiveOwner();
         }
         if (!$owner) {

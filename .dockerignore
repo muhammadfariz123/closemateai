@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+.git
+.github
+node_modules
+database/*.sqlite
+database/*.sqlite-journal
+storage/logs/*
+storage/app/backups/*
+scratch

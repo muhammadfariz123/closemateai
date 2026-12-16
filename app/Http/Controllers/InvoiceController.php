@@ -182,6 +182,15 @@ class InvoiceController extends Controller
         }
     }
 
+    protected function findUserInvoice(int $userId, $idOrNumber): ?Invoice
+    {
+        $query = Invoice::where('user_id', $userId);
+        if (Str::isUuid((string) $idOrNumber)) {
+            return $query->where(fn ($q) => $q->where('id', $idOrNumber)->orWhere('invoice_number', $idOrNumber))->first();
+        }
+        return $query->where('invoice_number', $idOrNumber)->first();
+    }
+
     public function getInvoice($id)
     {
         $user = $this->getUser();
@@ -189,10 +198,7 @@ class InvoiceController extends Controller
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
-        $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
-        if (!$invoice) {
-            $invoice = Invoice::where('user_id', $user->id)->where('invoice_number', $id)->first();
-        }
+        $invoice = $this->findUserInvoice($user->id, $id);
         if (!$invoice) {
             return response()->json(['error' => 'Not found'], 404);
         }
@@ -222,7 +228,7 @@ class InvoiceController extends Controller
 
             $payloadId = $routeId ?: $request->input('id');
             $existing = null;
-            if (!empty($payloadId)) {
+            if (!empty($payloadId) && Str::isUuid((string) $payloadId)) {
                 $existing = Invoice::where('user_id', $user->id)->where('id', $payloadId)->first();
             }
 
@@ -488,9 +494,7 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat melunasi invoice.'], 403);
             }
 
-            $invoice = Invoice::where('user_id', $user->id)
-                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
-                ->first();
+            $invoice = $this->findUserInvoice($user->id, $id);
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
@@ -566,9 +570,7 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat mengubah status pelunasan.'], 403);
             }
 
-            $invoice = Invoice::where('user_id', $user->id)
-                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
-                ->first();
+            $invoice = $this->findUserInvoice($user->id, $id);
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
@@ -635,9 +637,7 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat mencatat pembayaran.'], 403);
             }
 
-            $invoice = Invoice::where('user_id', $user->id)
-                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
-                ->first();
+            $invoice = $this->findUserInvoice($user->id, $id);
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
@@ -715,9 +715,7 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat menghapus pembayaran.'], 403);
             }
 
-            $invoice = Invoice::where('user_id', $user->id)
-                ->where(fn ($q) => $q->where('id', $id)->orWhere('invoice_number', $id))
-                ->first();
+            $invoice = $this->findUserInvoice($user->id, $id);
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
@@ -767,13 +765,13 @@ class InvoiceController extends Controller
     }
 
     /**
-     * SEC-05 & BUG-08: Public invoice page reads live synced payment totals dynamically.
+     * SEC-05 & BUG-08 & RT-19: Public invoice page; validate UUID before querying uuid column.
      */
     public function showPublic($id)
     {
         $invoice = Invoice::where('public_token', $id)->first();
-        if (!$invoice) {
-            $invoice = Invoice::where('id', $id)->orWhere('invoice_number', $id)->first();
+        if (!$invoice && Str::isUuid((string) $id)) {
+            $invoice = Invoice::where('id', $id)->first();
         }
         if (!$invoice) {
             abort(404, 'Invoice tidak ditemukan');
@@ -828,7 +826,9 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
             }
 
-            $source = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+            $source = Str::isUuid((string) $id)
+                ? Invoice::where('user_id', $user->id)->where('id', $id)->first()
+                : null;
             if (!$source) {
                 return response()->json(['success' => false, 'error' => 'Invoice sumber tidak ditemukan'], 404);
             }
@@ -908,7 +908,9 @@ class InvoiceController extends Controller
             return response()->json(['success' => false], 401);
         }
 
-        $invoice = Invoice::where('user_id', $user->id)->where('id', $id)->first();
+        $invoice = Str::isUuid((string) $id)
+            ? Invoice::where('user_id', $user->id)->where('id', $id)->first()
+            : null;
         if (!$invoice) {
             return response()->json(['success' => false, 'error' => 'Not found'], 404);
         }
