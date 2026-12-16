@@ -3419,15 +3419,21 @@
                 state.currentLng = pos.coords.longitude;
                 state.currentAccuracy = pos.coords.accuracy ? Math.round(pos.coords.accuracy) : null;
 
-                const studioLat = parseFloat(state.settings.studio_lat || -6.175392);
-                const studioLng = parseFloat(state.settings.studio_lng || 106.827153);
+                const studioLat = parseFloat(state.settings.studio_lat);
+                const studioLng = parseFloat(state.settings.studio_lng);
                 const maxRadius = parseInt(state.settings.radius_meters || 100);
+
+                const distEl = document.getElementById('geofenceDistanceText');
+                if (!Number.isFinite(studioLat) || !Number.isFinite(studioLng) || (studioLat === 0 && studioLng === 0)) {
+                    state.currentDistance = null;
+                    if (distEl) distEl.innerText = 'Lokasi studio belum diatur Owner';
+                    return;
+                }
 
                 const dist = calculateDistance(state.currentLat, state.currentLng, studioLat, studioLng);
                 state.currentDistance = dist;
 
                 const isMarketing = (state.employee && state.employee.division || '').toLowerCase() === 'marketing';
-                const distEl = document.getElementById('geofenceDistanceText');
                 if (distEl) distEl.innerText = `${dist} m dari Studio` + (state.currentAccuracy ? ` (±${state.currentAccuracy}m)` : '');
 
                 const mktBadge = document.getElementById('marketingBypassBadge');

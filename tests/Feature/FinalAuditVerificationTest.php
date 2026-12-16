@@ -440,4 +440,168 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringContainsString('${escapeHtml(item.name', $financeView);
         $this->assertStringContainsString('${escapeHtml(item.position', $financeView);
     }
+
+    public function test_rt15_deleting_converted_quotation_is_rejected_422_and_booking_remains(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $qRes = $this->postJson('/api/quotations', [
+            'client' => 'Client Konversi RT15',
+            'phone' => '081234560015',
+            'event_date' => '2026-12-28',
+            'status' => 'Terkirim',
+            'grandTotal' => 9000000,
+            'items' => [['name' => 'Paket Gold', 'qty' => 1, 'harga' => 9000000]],
+        ])->assertOk();
+        $qId = $qRes->json('id');
+        $q = Quotation::findOrFail($qId);
+
+        $this->postJson('/q/' . $q->public_token . '/approve', [
+            'approved_by_name' => 'Client Konversi RT15',
+        ])->assertOk();
+
+        $conv = $this->postJson("/api/quotations/{$qId}/convert")->assertOk();
+        $bookingId = $conv->json('booking.id');
+        $this->assertNotNull($bookingId);
+
+        // API delete on converted quotation must return 422 and keep booking intact
+        $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->assertDatabaseHas('quotations', ['id' => $qId]);
+        $this->assertDatabaseHas('bookings', [
+            'id' => $bookingId,
+            'client_name' => 'Client Konversi RT15',
+        ]);
+    }
+
+    public function test_bug25_no_monas_fallback_and_server_enforces_studio_geofence_and_auth_employee(): void
+    {
+        $hrisBlade = File::get(resource_path('views/hris/index.blade.php'));
+        $this->assertStringNotContainsString('-6.175392', $hrisBlade);
+        $this->assertStringNotContainsString('106.827153', $hrisBlade);
+
+        $owner = User::ensurePenapictOwner();
+        $crewUser = User::create([
+            'name' => 'Crew Kebumen',
+            'email' => 'crew.kebumen@penapict.com',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'karyawan',
+            'owner_id' => $owner->id,
+        ]);
+        $crewEmp = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'auth_user_id' => $crewUser->id,
+            'employee_code' => 'CRW-01',
+            'name' => 'Crew Kebumen',
+            'email' => 'crew.kebumen@penapict.com',
+            'division' => 'Produksi',
+            'position' => 'Videographer',
+            'role' => 'staff',
+            'status' => 'active',
+        ]);
+        $otherEmp = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'CRW-02',
+            'name' => 'Karyawan Lain',
+            'email' => 'other@penapict.com',
+            'division' => 'Editing',
+            'position' => 'Editor',
+            'role' => 'staff',
+            'status' => 'active',
+        ]);
+
+        // Unconfigured studio (0,0) rejects attendance
+        \App\Models\HrisSetting::create([
+            'user_id' => $owner->id,
+            'studio_name' => 'PENAPICT Studio',
+            'studio_lat' => 0,
+            'studio_lng' => 0,
+            'radius_meters' => 100,
+        ]);
+
+        $this->actingAs($crewUser);
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'lat' => -7.672585,
+            'lng' => 109.649065,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422)->assertJson(['location_status' => 'studio_not_configured']);
+
+        // Configure studio at Kebumen & test outside radius (~15km away) -> rejected 422
+        \App\Models\HrisSetting::where('user_id', $owner->id)->update([
+            'studio_lat' => -7.672585,
+            'studio_lng' => 109.649065,
+            'radius_meters' => 100,
+        ]);
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'lat' => -7.800000,
+            'lng' => 109.700000,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422)->assertJson(['location_status' => 'outside_radius']);
+
+        // Clock in at studio with tampered employee_id -> accepted & strictly records logged-in employee
+        $ok = $this->postJson('/api/hris/attendance/clock-in', [
+            'employee_id' => $otherEmp->id,
+            'lat' => -7.672585,
+            'lng' => 109.649065,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertOk()->assertJson(['success' => true, 'location_status' => 'inside_radius']);
+
+        $this->assertEquals($crewEmp->id, $ok->json('attendance.employee_id'));
+    }
+
+    public function test_sec09_owner_2fa_blocks_bypass_and_admin_cs_gets_403_on_finance_analytics(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $cs = User::create([
+            'name' => 'CS Admin Test',
+            'email' => 'cs.sec09@penapict.com',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+        ]);
+
+        // 1. Admin CS gets 403 on /api/finance/analytics
+        $this->actingAs($cs)->getJson('/api/finance/analytics')->assertStatus(403);
+
+        // 2. Owner enables 2FA in DB via Settings (and invalid dp_percentage like 150 is still rejected 422)
+        $this->actingAs($owner)->postJson('/settings/business-profile', [
+            'dp_percentage' => 150,
+        ])->assertStatus(422);
+
+        $this->actingAs($owner)->postJson('/settings/business-profile', [
+            'two_factor_enabled' => 1,
+        ])->assertOk();
+        $owner->refresh();
+        $this->assertTrue((bool) $owner->two_factor_enabled);
+
+        auth()->logout();
+        \Illuminate\Support\Facades\Mail::fake();
+
+        // Owner logs in -> redirected to /2fa/verify and OTP stored
+        $login = $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ]);
+        $login->assertRedirect('/2fa/verify');
+
+        // Unverified pending-2FA session cannot bypass to /dashboard or /api/finance/analytics
+        $this->get('/dashboard')->assertRedirect('/2fa/verify');
+        $this->getJson('/api/finance/analytics')->assertStatus(401);
+
+        // Wrong 2FA code fails cleanly
+        $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '000000'])
+            ->assertRedirect('/2fa/verify')
+            ->assertSessionHasErrors('code');
+
+        // Valid 2FA code unlocks dashboard & finance analytics
+        $owner->refresh();
+        $owner->two_factor_code = \Illuminate\Support\Facades\Hash::make('654321');
+        $owner->two_factor_expires_at = now()->addMinutes(10);
+        $owner->save();
+        app('auth')->forgetGuards();
+
+        $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '654321'])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+        $this->getJson('/api/finance/analytics')->assertOk();
+    }
 }

@@ -69,8 +69,15 @@ class WebConsoleAccess
             }
         }
 
-        // Require 2FA verification if pending
-        if (session('two_factor_pending_user_id') && session('two_factor_pending_user_id') == $user->id && !$request->is('2fa*') && !$request->is('logout')) {
+        // Require 2FA verification if pending (check both session keys)
+        $pending2faUserId = session('pending_2fa_user_id') ?: session('two_factor_pending_user_id');
+        if ($pending2faUserId && (int) $pending2faUserId === (int) $user->id && !$request->is('2fa*') && !$request->is('logout')) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Verifikasi 2FA diperlukan sebelum mengakses fitur ini.'
+                ], 401);
+            }
             return redirect('/2fa/verify');
         }
 

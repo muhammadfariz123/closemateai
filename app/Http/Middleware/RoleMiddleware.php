@@ -22,6 +22,14 @@ class RoleMiddleware
             return redirect('/');
         }
 
+        $pending2faUserId = session('pending_2fa_user_id') ?: session('two_factor_pending_user_id');
+        if ($pending2faUserId && (int) $pending2faUserId === (int) $user->id) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json(['success' => false, 'error' => 'Verifikasi 2FA diperlukan.'], 401);
+            }
+            return redirect('/2fa/verify');
+        }
+
         $userRole = $user->getNormalizedRole();
         $hasAccess = in_array($userRole, $roles, true)
             || ($userRole === 'finance' && in_array('owner', $roles, true));
