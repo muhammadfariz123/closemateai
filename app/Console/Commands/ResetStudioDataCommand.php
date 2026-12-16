@@ -43,7 +43,11 @@ class ResetStudioDataCommand extends Command
      */
     public function handle()
     {
-        if (app()->environment('production') || !$this->option('force')) {
+        if (
+            app()->environment('production')
+            || str_contains(strtolower((string) config('app.url')), 'penapict.my.id')
+            || !$this->option('force')
+        ) {
             $this->error('DIBLOKIR (RT-05): studio:reset tidak boleh dijalankan di produksi atau tanpa flag --force.');
             return 1;
         }
@@ -114,9 +118,9 @@ class ResetStudioDataCommand extends Command
         if (\Illuminate\Support\Facades\Schema::hasTable('sessions')) {
             \Illuminate\Support\Facades\DB::table('sessions')->delete();
         }
-        User::query()->delete();
+        User::whereRaw('LOWER(email) != ?', [User::OWNER_EMAIL])->delete();
 
-        // Buat akun tunggal Owner utama (penapict@gmail.com) karena registrasi publik dinonaktifkan
+        // Pastikan akun tunggal Owner utama (penapict@gmail.com) tetap utuh tanpa mengubah ID aslinya
         $owner = User::ensurePenapictOwner();
 
         HrisSetting::create([

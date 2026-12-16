@@ -458,4 +458,92 @@ class SettingsController extends Controller
             'message' => 'Password login berhasil diperbarui! Gunakan password baru saat login berikutnya.'
         ]);
     }
+
+    /**
+     * RT-05: List persistent database backups stored in PostgreSQL/SQLite (Owner only)
+     */
+    public function listBackups()
+    {
+        $actor = Auth::user();
+        if (!$actor || !$actor->isOwner()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner studio yang dapat mengakses backup database.'], 403);
+        }
+
+        if (!\Illuminate\Support\Facades\Schema::hasTable('database_backups')) {
+            return response()->json(['success' => true, 'backups' => []]);
+        }
+
+        $backups = \App\Models\DatabaseBackup::orderByDesc('id')
+            ->limit(14)
+            ->get(['id', 'filename', 'driver', 'size_bytes', 'summary', 'is_automatic', 'created_by', 'created_at']);
+
+        return response()->json([
+            'success' => true,
+            'backups' => $backups,
+        ]);
+    }
+
+    /**
+     * RT-05: Trigger immediate persistent backup snapshot (Owner only)
+     */
+    public function createBackup()
+    {
+        $actor = Auth::user();
+        if (!$actor || !$actor->isOwner()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner studio yang dapat membuat backup database.'], 403);
+        }
+
+        \Illuminate\Support\Facades\Artisan::call('db:backup-daily', ['--manual' => true]);
+
+        $owner = $actor->getEffectiveOwner();
+        \App\Services\StudioHelper::logActivity(
+            $owner->id,
+            'database_backup_created',
+            'Backup Database Dibuat',
+            'Owner membuat snapshot backup database penuh secara manual.',
+            'fa-solid fa-database',
+            'blue',
+            null,
+            null,
+            $actor->name
+        );
+
+        return $this->listBackups();
+    }
+
+    /**
+     * RT-05: Download off-site .json.gz database backup (Owner only)
+     */
+    public function downloadBackup($id)
+    {
+        $actor = Auth::user();
+        if (!$actor || !$actor->isOwner()) {
+            abort(403, 'Hanya Owner studio yang dapat mengunduh backup database.');
+        }
+
+        $backup = \App\Models\DatabaseBackup::findOrFail($id);
+        $binary = base64_decode($backup->payload_base64, true);
+        if ($binary === false) {
+            abort(500, 'File backup rusak.');
+        }
+
+        $owner = $actor->getEffectiveOwner();
+        \App\Services\StudioHelper::logActivity(
+            $owner->id,
+            'database_backup_downloaded',
+            'Backup Database Diunduh',
+            "Owner mengunduh file backup {$backup->filename}.",
+            'fa-solid fa-download',
+            'orange',
+            null,
+            null,
+            $actor->name
+        );
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/gzip',
+            'Content-Disposition' => 'attachment; filename="' . basename($backup->filename) . '"',
+            'Content-Length' => (string) strlen($binary),
+        ]);
+    }
 }

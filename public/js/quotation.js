@@ -1,6 +1,19 @@
 let qItems = [];
 let qTermins = [];
 let editingQuotationId = null;
+let defaultQTnc = null;
+
+function escQHtml(str) {
+    if (typeof window.escapeHtml === 'function') {
+        return window.escapeHtml(str);
+    }
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
 function parseRupiahStr(rupiahString) {
     if (!rupiahString) return 0;
@@ -43,33 +56,27 @@ function removeQuotationItem(id) {
 
 function renderQuotationItems() {
     const container = document.getElementById('q_items_container');
+    if (!container) return;
     container.innerHTML = '';
     
     qItems.forEach((item, index) => {
-        let subtotal = item.qty * item.harga;
-        
-        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
-        const removeOrArchiveBtnHtml = isLockedFromDelete
-            ? (q.status === 'Arsip'
-                ? ''
-                : `<button class="btn btn-outline btn-small" title="Arsipkan (terkait booking/disetujui)" onclick="archiveQuotation('${q.id}')"><i class="fa-solid fa-box-archive"></i> Arsipkan</button>`)
-            : `<button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>`;
+        let subtotal = (parseFloat(item.qty) || 0) * (parseFloat(item.harga) || 0);
 
         container.innerHTML += `
             <div class="item-card">
                 <div class="item-row">
                     <div class="form-group">
                         <label class="form-label">Section (opsional)</label>
-                        <input type="text" class="form-control" value="${item.section}" placeholder="Paket Utama / Layanan Tambahan" onchange="updateQItem(${item.id}, 'section', this.value)">
+                        <input type="text" class="form-control" value="${escQHtml(item.section || '')}" placeholder="Paket Utama / Layanan Tambahan" onchange="updateQItem(${item.id}, 'section', this.value)">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Nama Layanan / Produk</label>
-                        <input type="text" class="form-control" value="${item.name}" onchange="updateQItem(${item.id}, 'name', this.value)" placeholder="Contoh: Makeup Akad + Resepsi">
+                        <input type="text" class="form-control" value="${escQHtml(item.name || '')}" onchange="updateQItem(${item.id}, 'name', this.value)" placeholder="Contoh: Makeup Akad + Resepsi">
                     </div>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Deskripsi Detail</label>
-                    <textarea class="form-control" onchange="updateQItem(${item.id}, 'desc', this.value)" placeholder="Rincian layanan yang didapatkan klien">${item.desc}</textarea>
+                    <textarea class="form-control" onchange="updateQItem(${item.id}, 'desc', this.value)" placeholder="Rincian layanan yang didapatkan klien">${escQHtml(item.desc || '')}</textarea>
                 </div>
                 <div class="item-calc-row" style="margin-top: 8px;">
                     <div class="form-group">
@@ -91,13 +98,13 @@ function renderQuotationItems() {
                     </div>
                     <div class="form-group">
                         <label class="form-label">Harga Satuan</label>
-                        <input type="text" class="form-control" value="${item.harga ? item.harga.toLocaleString('id-ID') : ''}" placeholder="0" onkeyup="formatRupiahInput(this); updateQItem(${item.id}, 'harga', this.value)">
+                        <input type="text" class="form-control" value="${item.harga ? Number(item.harga).toLocaleString('id-ID') : ''}" placeholder="0" onkeyup="formatRupiahInput(this); updateQItem(${item.id}, 'harga', this.value)">
                     </div>
                     <div class="form-group">
                         <label class="form-label">Subtotal</label>
                         <input type="text" class="form-control" id="q_item_subtotal_${item.id}" value="Rp ${subtotal.toLocaleString('id-ID')}" readonly style="background: #f1f1f4; border: none;">
                     </div>
-                    <button class="icon-btn" style="margin-top: 24px;" onclick="removeQuotationItem(${item.id})"><i class="fa-solid fa-trash-can"></i></button>
+                    <button type="button" class="icon-btn" style="margin-top: 24px;" title="Hapus Item" onclick="removeQuotationItem(${item.id})"><i class="fa-solid fa-trash-can"></i></button>
                 </div>
             </div>
         `;
@@ -108,13 +115,13 @@ function renderQuotationItems() {
 
 function updateQItem(id, field, value) {
     let item = qItems.find(x => x.id === id);
-    if(item) {
-        if(field === 'harga') item[field] = parseRupiahStr(value);
-        else item[field] = value;
-    }
+    if (!item) return;
+    if (field === 'harga') item[field] = parseRupiahStr(value);
+    else if (field === 'qty') item[field] = parseFloat(value) || 0;
+    else item[field] = value;
     
     if (field === 'qty' || field === 'harga') {
-        let subtotal = item.qty * item.harga;
+        let subtotal = (parseFloat(item.qty) || 0) * (parseFloat(item.harga) || 0);
         let subElement = document.getElementById('q_item_subtotal_' + id);
         if (subElement) subElement.value = 'Rp ' + subtotal.toLocaleString('id-ID');
         
@@ -140,31 +147,25 @@ function removeTerminItem(id) {
 
 function renderTerminItems() {
     const container = document.getElementById('q_termins_container');
+    if (!container) return;
     container.innerHTML = '';
     
     let grandTotal = parseRupiahStr(document.getElementById('q_sum_grandtotal').innerText.replace('Rp ', ''));
     
     qTermins.forEach((termin) => {
         let terminValueRp = termin.type === 'Persentase (%)' 
-            ? (grandTotal * (termin.value / 100)) 
-            : termin.value;
-            
-        const isLockedFromDelete = Boolean(q.booking_id) || String(q.status || '').toLowerCase() === 'disetujui';
-        const removeOrArchiveBtnHtml = isLockedFromDelete
-            ? (q.status === 'Arsip'
-                ? ''
-                : `<button class="btn btn-outline btn-small" title="Arsipkan (terkait booking/disetujui)" onclick="archiveQuotation('${q.id}')"><i class="fa-solid fa-box-archive"></i> Arsipkan</button>`)
-            : `<button class="btn-icon btn-del" style="height: 32px; width: 32px;" title="Hapus" onclick="deleteQuotation('${q.id}')"><i class="fa-solid fa-trash-can"></i></button>`;
+            ? (grandTotal * ((parseFloat(termin.value) || 0) / 100)) 
+            : (parseFloat(termin.value) || 0);
 
         container.innerHTML += `
             <div class="termin-row">
-                <input type="text" class="form-control" value="${termin.name}" onchange="updateQTermin(${termin.id}, 'name', this.value)">
+                <input type="text" class="form-control" value="${escQHtml(termin.name || '')}" onchange="updateQTermin(${termin.id}, 'name', this.value)">
                 <select class="form-control" onchange="updateQTermin(${termin.id}, 'type', this.value)">
                     <option value="Persentase (%)" ${termin.type === 'Persentase (%)' ? 'selected' : ''}>Persentase (%)</option>
                     <option value="Nominal (Rp)" ${termin.type === 'Nominal (Rp)' ? 'selected' : ''}>Nominal (Rp)</option>
                 </select>
                 <input type="number" class="form-control" value="${termin.value || ''}" placeholder="0" onchange="updateQTermin(${termin.id}, 'value', this.value)">
-                <button class="icon-btn" onclick="removeTerminItem(${termin.id})"><i class="fa-solid fa-trash-can"></i></button>
+                <button type="button" class="icon-btn" title="Hapus Termin" onclick="removeTerminItem(${termin.id})"><i class="fa-solid fa-trash-can"></i></button>
             </div>
             <div class="termin-value">Nilai termin: Rp ${terminValueRp.toLocaleString('id-ID')}</div>
         `;
@@ -232,6 +233,9 @@ function openQuotationModal(id = null) {
         document.getElementById('q_venue').value = '';
         document.getElementById('q_valid_until').value = '';
         document.getElementById('q_discount').value = '';
+        if (defaultQTnc !== null && document.getElementById('q_tnc')) {
+            document.getElementById('q_tnc').value = defaultQTnc;
+        }
         document.getElementById('q_internal_notes').value = '';
         
         qItems = [];
@@ -378,11 +382,6 @@ function saveQuotation() {
         }
         return json;
     }).then(data => {
-        // Log Activity
-        if(window.logSysActivity && !editingQuotationId) {
-            window.logSysActivity('Lead', 'Penapict', 'Membuat penawaran baru', 'Penawaran untuk: ' + clientName + ' (' + (data?.q_no || payload.q_no) + ')', 'fa-file-contract', 'purple');
-        }
-        
         if (window.showToast) {
             window.showToast('Penawaran berhasil disimpan!', 'fa-check-circle');
         }
@@ -701,6 +700,10 @@ window.showToast = function(message, iconClass = 'fa-check-circle') {
 
 // Initial Render
 document.addEventListener('DOMContentLoaded', () => {
+    const tncEl = document.getElementById('q_tnc');
+    if (tncEl && defaultQTnc === null) {
+        defaultQTnc = tncEl.value;
+    }
     loadQuotations();
     
     // Search listener
@@ -740,7 +743,7 @@ function populatePreviewDocument(q) {
     if (!q) return;
 
     // Vendor info
-    let vName = (typeof VENDOR_NAME !== 'undefined' && VENDOR_NAME) ? VENDOR_NAME : 'Penapict';
+    let vName = (typeof VENDOR_NAME !== 'undefined' && VENDOR_NAME) ? VENDOR_NAME : 'PENAPICT';
     const elVendor = document.getElementById('doc_vendor_name');
     if (elVendor) elVendor.innerText = vName;
     
@@ -798,23 +801,23 @@ function populatePreviewDocument(q) {
     }
 
     for (let sec in sections) {
-        itemsHtml += `<tr><td colspan="4" class="doc-section-title">${sec}</td></tr>`;
+        itemsHtml += `<tr><td colspan="4" class="doc-section-title">${escQHtml(sec)}</td></tr>`;
         sections[sec].forEach(item => {
             let qty = parseFloat(item.qty) || 1;
             let harga = parseFloat(item.harga) || 0;
             let subtotal = qty * harga;
             let descText = (item.desc !== null && item.desc !== undefined) ? String(item.desc).trim() : '';
             let descHtml = descText 
-                ? `<div style="font-size: 11px; color: #666; margin-top: 4px; line-height: 1.4;">${descText.replace(/\\n/g, '<br>').replace(/\n/g, '<br>')}</div>` 
+                ? `<div style="font-size: 11px; color: #666; margin-top: 4px; line-height: 1.4;">${escQHtml(descText.replace(/\\n/g, '\n')).replace(/\n/g, '<br>')}</div>` 
                 : '';
 
             itemsHtml += `
                 <tr>
                     <td>
-                        <div style="font-weight: 600;">${item.name || 'Layanan / Produk'}</div>
+                        <div style="font-weight: 600;">${escQHtml(item.name || 'Layanan / Produk')}</div>
                         ${descHtml}
                     </td>
-                    <td style="text-align: center;">${qty} ${item.satuan || 'Paket'}</td>
+                    <td style="text-align: center;">${qty} ${escQHtml(item.satuan || 'Paket')}</td>
                     <td style="text-align: right;">Rp ${Math.round(harga).toLocaleString('id-ID')}</td>
                     <td style="text-align: right; font-weight: 600;">Rp ${Math.round(subtotal).toLocaleString('id-ID')}</td>
                 </tr>
@@ -861,7 +864,7 @@ function populatePreviewDocument(q) {
         terminsHtml += `
             <div class="doc-termin-card">
                 <h5>TAHAP ${idx + 1}</h5>
-                <p>${t.name || ('Tahap ' + (idx + 1))}${suffix}</p>
+                <p>${escQHtml(t.name || ('Tahap ' + (idx + 1)))}${suffix}</p>
                 <div class="termin-val">Rp ${Math.round(nominal).toLocaleString('id-ID')}</div>
             </div>
         `;

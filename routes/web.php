@@ -254,6 +254,9 @@ Route::middleware(['auth', 'web_console'])->group(function () {
         Route::post('/settings/theme-color', [SettingsController::class, 'saveThemeColor']);
         Route::post('/settings/password', [SettingsController::class, 'changePassword']);
         Route::post('/settings/regenerate-tokens', [SettingsController::class, 'regeneratePublicTokens']);
+        Route::get('/settings/backups', [SettingsController::class, 'listBackups']);
+        Route::post('/settings/backups', [SettingsController::class, 'createBackup']);
+        Route::get('/settings/backups/{id}/download', [SettingsController::class, 'downloadBackup']);
     });
 
     Route::get('/logout', [AuthController::class, 'logout'])->name('logout')->withoutMiddleware(['web_console']);

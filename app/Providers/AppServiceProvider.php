@@ -21,6 +21,8 @@ class AppServiceProvider extends ServiceProvider
     {
         \Carbon\Carbon::setLocale('id');
 
+        \Illuminate\Support\Facades\DB::prohibitDestructiveCommands($this->app->isProduction());
+
         if (str_starts_with((string) config('app.url'), 'https://') || app()->environment('production')) {
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }

@@ -587,6 +587,28 @@
                     </div>
                 </div>
 
+                @if(auth()->check() && auth()->user()->isOwner())
+                <!-- RT-05: Backup Database Harian Otomatis & Unduh Snapshot -->
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-header-left">
+                            <div class="header-icon"><i class="fa-solid fa-database"></i></div>
+                            <div class="header-title">
+                                <h3>Backup Database Otomatis &amp; Pemulihan</h3>
+                                <p>Snapshot harian tersimpan otomatis ke database (retensi 14 hari) dan dapat diunduh sebagai salinan luar server</p>
+                            </div>
+                        </div>
+                        <button type="button" id="btn-create-backup" class="btn btn-primary" onclick="createDatabaseBackup()" style="white-space: nowrap;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Buat Backup Sekarang
+                        </button>
+                    </div>
+
+                    <div id="db-backup-list" style="display: flex; flex-direction: column; gap: 8px;">
+                        <div style="font-size: 13px; color: var(--text-muted);">Memuat daftar backup database...</div>
+                    </div>
+                </div>
+                @endif
+
                 <!-- Onboarding WhatsApp Card -->
                 <div class="card">
                     <div class="card-header">
@@ -1285,6 +1307,60 @@
                     window.showSettingsToast('Gagal menyimpan warna tema.', true);
                 });
             };
+
+            window.loadDatabaseBackups = function() {
+                const container = document.getElementById('db-backup-list');
+                if (!container) return;
+                $.get('/settings/backups', function(res) {
+                    const list = (res && Array.isArray(res.backups)) ? res.backups : [];
+                    if (list.length === 0) {
+                        container.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Belum ada snapshot backup. Klik "Buat Backup Sekarang" atau tunggu backup harian otomatis pukul 02.00 WIB.</div>';
+                        return;
+                    }
+                    container.innerHTML = list.map(b => {
+                        const s = b.summary || {};
+                        const kb = Math.max(1, Math.round((Number(b.size_bytes) || 0) / 1024));
+                        const dt = b.created_at ? new Date(b.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '-';
+                        const badge = b.is_automatic ? 'Otomatis' : 'Manual';
+                        return `
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--border-color); border-radius:8px; background:#fafbfc;">
+                                <div style="font-size:12.5px;">
+                                    <div style="font-weight:600; color:var(--text-dark);">${window.escapeHtml(b.filename)} <span style="font-size:11px; font-weight:500; padding:2px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; margin-left:6px;">${badge}</span></div>
+                                    <div style="color:var(--text-muted); margin-top:2px;">${window.escapeHtml(dt)} · ${kb} KB · Booking: ${Number(s.bookings || 0)}, Invoice: ${Number(s.invoices || 0)}, Penawaran: ${Number(s.quotations || 0)}, Aktivitas: ${Number(s.system_activities || 0)}</div>
+                                </div>
+                                <a href="/settings/backups/${encodeURIComponent(b.id)}/download" class="btn btn-outline" style="font-size:12px; padding:6px 12px; text-decoration:none;">
+                                    <i class="fa-solid fa-download"></i> Unduh (.json.gz)
+                                </a>
+                            </div>
+                        `;
+                    }).join('');
+                }).fail(function() {
+                    container.innerHTML = '<div style="font-size:13px; color:var(--danger);">Gagal memuat daftar backup.</div>';
+                });
+            };
+
+            window.createDatabaseBackup = function() {
+                const btn = $('#btn-create-backup');
+                const orig = btn.html();
+                btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Membuat Backup...').prop('disabled', true);
+                $.ajax({
+                    url: '/settings/backups',
+                    type: 'POST',
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function() {
+                        btn.html(orig).prop('disabled', false);
+                        window.showSettingsToast('Snapshot backup database berhasil dibuat & disimpan!', false);
+                        window.loadDatabaseBackups();
+                    },
+                    error: function(xhr) {
+                        btn.html(orig).prop('disabled', false);
+                        const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal membuat backup database.';
+                        window.showSettingsToast(msg, true);
+                    }
+                });
+            };
+
+            window.loadDatabaseBackups();
 
             window.saveAccountPassword = function() {
                 let current_password = $('#sec_current_password').val();

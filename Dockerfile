@@ -98,6 +98,12 @@ RUN echo '#!/bin/bash\n\
     php artisan config:cache || true\n\
     fi\n\
     \n\
+    # Ensure today daily persistent backup exists (RT-05)\n\
+    php artisan db:backup-daily --if-missing-today || true\n\
+    \n\
+    # Run Laravel scheduler loop in background for daily automated backups & reminders\n\
+    (while true; do sleep 60; php artisan schedule:run >> /var/www/html/storage/logs/scheduler.log 2>&1 || true; done) &\n\
+    \n\
     # Ensure permissions after migrations\n\
     chmod -R 777 "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\
     chown -R www-data:www-data "$TARGET_DIR" /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache || true\n\

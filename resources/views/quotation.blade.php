@@ -445,7 +445,7 @@
                 <div class="search-box">
                     <input type="text" id="quotation_search_input" placeholder="Cari klien, no. penawaran, WA, venue, item..." oninput="handleSearch(this.value)">
                 </div>
-                <button class="btn btn-primary" onclick="openQuotationModal()">
+                <button type="button" id="btn-create-quotation" class="btn btn-primary" onclick="openQuotationModal()">
                     <i class="fa-solid fa-plus"></i> Buat Penawaran
                 </button>
             </div>
@@ -575,7 +575,7 @@
                 </div>
                 <div style="display: flex; gap: 12px;">
                     <button type="button" class="btn btn-outline" id="btn-cancel-modal">Batal</button>
-                    <button type="button" class="btn btn-primary" onclick="saveQuotation()"><i class="fa-solid fa-floppy-disk"></i> Simpan Penawaran</button>
+                    <button type="button" id="btn-save-quotation" class="btn btn-primary" onclick="saveQuotation()"><i class="fa-solid fa-floppy-disk"></i> Simpan Penawaran</button>
                 </div>
             </div>
         </div>
@@ -605,7 +605,7 @@
                     
                     <div class="doc-header">
                         <div class="doc-vendor">
-                            <h1 id="doc_vendor_name">Penapict</h1>
+                            <h1 id="doc_vendor_name">{{ $sharedBusinessName ?? 'PENAPICT' }}</h1>
                             <div class="doc-status" id="doc_status">Draft</div>
                         </div>
                         <div class="doc-meta">
@@ -678,7 +678,7 @@
                         <div class="doc-sig-box">
                             <p>Hormat kami,</p>
                             <div class="sig-line"></div>
-                            <div class="sig-name" id="doc_sig_vendor">Penapict</div>
+                            <div class="sig-name" id="doc_sig_vendor">{{ $sharedBusinessName ?? 'PENAPICT' }}</div>
                         </div>
                         <div class="doc-sig-box">
                             <p>Disetujui oleh,</p>
@@ -697,7 +697,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script>
-        const VENDOR_NAME = "{{ auth()->check() ? (auth()->user()->business_name ?: auth()->user()->name) : 'Penapict' }}";
+        const VENDOR_NAME = @json($sharedBusinessName ?? 'PENAPICT');
         // Sidebar Collapse
         document.getElementById('btn-collapse').addEventListener('click', function() {
             document.body.classList.toggle('sidebar-collapsed');

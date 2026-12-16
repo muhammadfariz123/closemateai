@@ -16,6 +16,15 @@ class User extends Authenticatable
     public const OWNER_EMAIL = 'penapict@gmail.com';
     public const DEFAULT_OWNER_PASSWORD = 'Penapict2026!';
 
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user) {
+            if (strtolower((string) $user->email) === self::OWNER_EMAIL && !app()->runningUnitTests()) {
+                throw new \RuntimeException('DIBLOKIR (RT-05): Akun Owner ' . self::OWNER_EMAIL . ' dilindungi dan tidak dapat dihapus.');
+            }
+        });
+    }
+
     public static function ensurePenapictOwner(): self
     {
         $owner = self::whereRaw('LOWER(email) = ?', [self::OWNER_EMAIL])->first();
