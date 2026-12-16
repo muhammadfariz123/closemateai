@@ -61,7 +61,7 @@
         @else
             <div class="header-logo"><i class="fa-solid fa-camera"></i></div>
         @endif
-        <h2 class="studio-title">{{ $owner->business_name ?? 'Penapict Studio' }}</h2>
+        <h2 class="studio-title">{{ $owner->business_name ?? 'PENAPICT' }}</h2>
         <p class="sub-title">Bagaimana pengalaman sesi foto Anda bersama tim kami?</p>
 
         @if(isset($booking) && $booking)

@@ -1,4 +1,4 @@
-// Global Responsive JS for CloseMateAI
+// Global Responsive JS for PENAPICT App
 
 document.addEventListener('DOMContentLoaded', () => {
     // 1. Center the active menu item in the horizontal scroll view on mobile

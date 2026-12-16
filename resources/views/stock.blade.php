@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $isProduction ? 'Dashboard Produksi & Stok' : 'Stock Opname & Inventaris' }} - CloseMateAI</title>
+    <title>{{ $isProduction ? 'Dashboard Produksi & Stok' : 'Stock Opname & Inventaris' }} - {{ config('app.name', 'PENAPICT App') }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @include('components.theme-styles')
@@ -172,7 +172,7 @@
                 @endif
             </div>
             <div class="sidebar-title">
-                <h2>{{ $owner->business_name ?? 'CloseMateAI' }}</h2>
+                <h2>{{ $owner->business_name ?? 'PENAPICT' }}</h2>
                 <p>{{ $isProduction ? 'Divisi Produksi' : (auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special') }}</p>
             </div>
         </div>

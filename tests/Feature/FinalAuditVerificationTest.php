@@ -935,4 +935,101 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringNotContainsString('amount wajib diisi', $body);
         $this->assertStringNotContainsString('category wajib diisi', $body);
     }
+
+    public function test_ui11_calendar_ics_and_google_calendar_emit_timed_events_for_08_to_10(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->public_calendar_token = 'caltok_' . Str::random(24);
+        $owner->save();
+
+        // Range "08.00–10.00" inside akad_time
+        Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Rafi & Nisa',
+            'event_date' => '2026-12-28',
+            'akad_time' => '08.00–10.00',
+            'package_name' => 'Paket Akad',
+            'package_price' => 5000000,
+            'paid_amount' => 1500000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+
+        // Separate start_time + end_time
+        Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Doni & Tia',
+            'event_date' => '2026-12-29',
+            'start_time' => '08:00',
+            'end_time' => '10:00',
+            'package_name' => 'Paket Resepsi',
+            'package_price' => 8000000,
+            'paid_amount' => 2000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'WhatsApp',
+        ]);
+
+        $icsRes = $this->get('/api/public/calendar/' . $owner->public_calendar_token . '.ics')->assertOk();
+        $ics = $icsRes->getContent();
+
+        $this->assertStringContainsString('X-WR-CALNAME:PENAPICT', $ics);
+        $this->assertStringContainsString('X-WR-TIMEZONE:Asia/Jakarta', $ics);
+        $this->assertStringContainsString("BEGIN:VTIMEZONE\r\nTZID:Asia/Jakarta", $ics);
+        $this->assertStringContainsString('DTSTART;TZID=Asia/Jakarta:20261228T080000', $ics);
+        $this->assertStringContainsString('DTEND;TZID=Asia/Jakarta:20261228T100000', $ics);
+        $this->assertStringContainsString('DTSTART;TZID=Asia/Jakarta:20261229T080000', $ics);
+        $this->assertStringContainsString('DTEND;TZID=Asia/Jakarta:20261229T100000', $ics);
+        $this->assertStringNotContainsString('DTSTART;VALUE=DATE:20261228', $ics);
+        $this->assertStringNotContainsString('DTSTART;VALUE=DATE:20261229', $ics);
+    }
+
+    public function test_ui04_zero_mixed_case_penapict_and_closemateai_in_views_and_js(): void
+    {
+        $this->assertEquals('PENAPICT App', config('app.name'));
+
+        $roots = [resource_path('views'), public_path('js')];
+        foreach ($roots as $root) {
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+            foreach ($it as $file) {
+                if (!$file->isFile() || !in_array($file->getExtension(), ['php', 'js'], true)) {
+                    continue;
+                }
+                $content = File::get($file->getPathname());
+                $this->assertFalse(
+                    str_contains($content, 'Penapict'),
+                    "Found mixed-case 'Penapict' in " . $file->getPathname()
+                );
+                $this->assertFalse(
+                    stripos($content, 'CloseMateAI') !== false,
+                    "Found 'CloseMateAI' in " . $file->getPathname()
+                );
+            }
+        }
+    }
+
+    public function test_sec05_review_page_rejects_booking_uuid_and_only_accepts_public_review_token(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $booking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Mempelai SEC05',
+            'event_date' => '2026-12-28',
+            'package_name' => 'Paket Gold',
+            'package_price' => 8000000,
+            'paid_amount' => 2000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+
+        // Accessing /review/{booking.uuid} must return 404 (even if public_review_token exists or is null)
+        $this->get('/review/' . $booking->uuid)->assertStatus(404);
+        $this->postJson('/review/' . $booking->uuid, ['rating_overall' => 5])->assertStatus(404);
+
+        // Accessing via dedicated public_review_token works (200)
+        $this->get('/review/' . $booking->public_review_token)->assertOk()->assertSee('Mempelai SEC05');
+
+        // Progress UUID also cannot open review, and review token cannot open progress
+        $this->get('/progress/' . $booking->public_review_token)->assertStatus(404);
+        $this->get('/review/' . $booking->public_progress_token)->assertStatus(404);
+    }
 }

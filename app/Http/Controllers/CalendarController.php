@@ -42,11 +42,20 @@ class CalendarController extends Controller
 
         $ical = "BEGIN:VCALENDAR\r\n";
         $ical .= "VERSION:2.0\r\n";
-        $ical .= "PRODID:-//CloseMateAI//{$businessName}//ID\r\n";
+        $ical .= "PRODID:-//{$businessName}//PENAPICT App//ID\r\n";
         $ical .= "CALSCALE:GREGORIAN\r\n";
         $ical .= "METHOD:PUBLISH\r\n";
         $ical .= "X-WR-CALNAME:" . $this->escapeIcalString("{$businessName} – Jadwal Acara") . "\r\n";
         $ical .= "X-WR-TIMEZONE:Asia/Jakarta\r\n";
+        $ical .= "BEGIN:VTIMEZONE\r\n";
+        $ical .= "TZID:Asia/Jakarta\r\n";
+        $ical .= "BEGIN:STANDARD\r\n";
+        $ical .= "TZOFFSETFROM:+0700\r\n";
+        $ical .= "TZOFFSETTO:+0700\r\n";
+        $ical .= "TZNAME:WIB\r\n";
+        $ical .= "DTSTART:19700101T000000\r\n";
+        $ical .= "END:STANDARD\r\n";
+        $ical .= "END:VTIMEZONE\r\n";
 
         foreach ($bookings as $booking) {
             if (!$booking->event_date) {
@@ -64,16 +73,23 @@ class CalendarController extends Controller
             }
             $rawTime = trim((string) ($booking->akad_time ?: $booking->start_time ?: $booking->reception_time ?: ''));
 
-            // UI-11: Emit timed event when akad/start time exists
-            if ($rawTime !== '' && preg_match('/(\d{1,2})[:.](\d{2})/', $rawTime, $m)) {
-                $hour = str_pad((string) min(23, (int) $m[1]), 2, '0', STR_PAD_LEFT);
-                $min = str_pad((string) min(59, (int) $m[2]), 2, '0', STR_PAD_LEFT);
+            // UI-11: Emit timed event when akad/start/reception time exists (supports "08:00", "08.00", or "08.00-10.00")
+            if ($rawTime !== '' && preg_match_all('/(\d{1,2})[:.](\d{2})/', $rawTime, $matches, PREG_SET_ORDER)) {
+                $hour = str_pad((string) min(23, (int) $matches[0][1]), 2, '0', STR_PAD_LEFT);
+                $min = str_pad((string) min(59, (int) $matches[0][2]), 2, '0', STR_PAD_LEFT);
                 $startDt = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$hour}:{$min}", 'Asia/Jakarta');
 
                 $endDt = $startDt->copy()->addHours(2);
                 if (!empty($booking->end_time) && preg_match('/(\d{1,2})[:.](\d{2})/', (string) $booking->end_time, $em)) {
                     $eh = str_pad((string) min(23, (int) $em[1]), 2, '0', STR_PAD_LEFT);
                     $emi = str_pad((string) min(59, (int) $em[2]), 2, '0', STR_PAD_LEFT);
+                    $parsedEnd = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$eh}:{$emi}", 'Asia/Jakarta');
+                    if ($parsedEnd && $parsedEnd->greaterThan($startDt)) {
+                        $endDt = $parsedEnd;
+                    }
+                } elseif (isset($matches[1])) {
+                    $eh = str_pad((string) min(23, (int) $matches[1][1]), 2, '0', STR_PAD_LEFT);
+                    $emi = str_pad((string) min(59, (int) $matches[1][2]), 2, '0', STR_PAD_LEFT);
                     $parsedEnd = Carbon::createFromFormat('Y-m-d H:i', "{$dateStr} {$eh}:{$emi}", 'Asia/Jakarta');
                     if ($parsedEnd && $parsedEnd->greaterThan($startDt)) {
                         $endDt = $parsedEnd;

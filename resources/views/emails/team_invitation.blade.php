@@ -17,11 +17,11 @@
 <body>
     <div class="card">
         <div class="header">
-            <h3>CLOSEMATEAI</h3>
+            <h3>PENAPICT</h3>
             <h1>Anda diundang</h1>
         </div>
         <div class="content">
-            <p>Anda diundang untuk bergabung ke workspace CloseMateAI (<a href="{{ url('/') }}" target="_blank">{{ url('/') }}</a>). Terima undangan dengan menekan tombol di bawah ini.</p>
+            <p>Anda diundang untuk bergabung ke workspace PENAPICT App (<a href="{{ url('/') }}" target="_blank">{{ url('/') }}</a>). Terima undangan dengan menekan tombol di bawah ini.</p>
             <a href="{{ $acceptUrl }}" class="btn">Terima Undangan</a>
             <p class="footer">Jika Anda merasa tidak mengenal undangan ini, abaikan saja email ini.</p>
         </div>

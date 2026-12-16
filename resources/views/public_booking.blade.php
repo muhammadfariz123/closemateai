@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>📋 Form Booking PENAPICT - {{ $owner->business_name ?? 'Penapict Studio' }}</title>
+    <title>📋 Form Booking PENAPICT - {{ $owner->business_name ?? 'PENAPICT' }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     @include('components.theme-styles')
@@ -482,7 +482,7 @@
             </div>
         </div>
 
-        <form id="penapictBookingForm" onsubmit="submitPenapictBooking(event)">
+        <form id="studioBookingForm" onsubmit="submitStudioBooking(event)">
             @csrf
 
             <!-- 1. PAKET & TANGGAL ACARA -->
@@ -990,14 +990,14 @@
         if (previewWrap) previewWrap.style.display = 'none';
     }
 
-    async function submitPenapictBooking(e) {
+    async function submitStudioBooking(e) {
         e.preventDefault();
         const btn = document.getElementById('btnSubmitForm');
         btn.disabled = true;
         btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Menyimpan ke Database...</span>';
 
         const photoSortRadio = document.querySelector('input[name="photo_sort"]:checked');
-        const photoSortValue = photoSortRadio ? photoSortRadio.value : 'Diserahkan Tim Penapict';
+        const photoSortValue = photoSortRadio ? photoSortRadio.value : @json('Diserahkan Tim ' . ($owner->business_name ?? 'PENAPICT'));
         const groomName = document.getElementById('inputGroomName').value;
         const brideName = document.getElementById('inputBrideName').value;
 

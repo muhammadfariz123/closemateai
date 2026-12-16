@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Riwayat Aktivitas - CloseMateAI</title>
+    <title>Riwayat Aktivitas - {{ config('app.name', 'PENAPICT App') }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @include('components.theme-styles')
@@ -223,7 +223,7 @@
                 @endif
             </div>
             <div class="sidebar-title">
-                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
+                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'PENAPICT' }}</h2>
                 <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
@@ -311,19 +311,19 @@
         const mockActivities = [
             { type: 'Lead', actor: 'Sistem', title: 'Proses follow up label Follow Up', desc: '1 pesan terkirim. 0 dibatalkan | 1 barusan.', time: '08 Okt, 20.27', icon: 'fa-bolt', color: 'purple' },
             { type: 'Lead', actor: 'Sistem', title: 'Follow up terkirim ke e', desc: 'Label "Follow Up" -> "Pesan Follow up 1"', time: '08 Okt, 20.27', icon: 'fa-comment-dots', color: 'grey' },
-            { type: 'Balasan Admin', actor: 'Penapict', title: 'Admin membalas e', desc: 'Halo Kak e, mau tanya apakah ada yang ingin didiskusikan lagi terkait paket yang kami tawarkan untuk tanggal acara Anda?', time: '08 Okt, 20.27', icon: 'fa-user-tie', color: 'green' },
+            { type: 'Balasan Admin', actor: 'PENAPICT', title: 'Admin membalas e', desc: 'Halo Kak e, mau tanya apakah ada yang ingin didiskusikan lagi terkait paket yang kami tawarkan untuk tanggal acara Anda?', time: '08 Okt, 20.27', icon: 'fa-user-tie', color: 'green' },
             { type: 'Lead', actor: 'Sistem', title: 'Lead baru: e', desc: '+6281223334455', time: '08 Okt, 20.27', icon: 'fa-bolt', color: 'purple' },
-            { type: 'Balasan AI', actor: 'Sistem', title: 'AI membalas e', desc: 'Halo Kak e, selamat datang di Penapict! Ada yang bisa kami bantu untuk rencana acara bahagianya?', time: '08 Okt, 19.57', icon: 'fa-robot', color: 'purple' },
+            { type: 'Balasan AI', actor: 'Sistem', title: 'AI membalas e', desc: 'Halo Kak e, selamat datang di PENAPICT! Ada yang bisa kami bantu untuk rencana acara bahagianya?', time: '08 Okt, 19.57', icon: 'fa-robot', color: 'purple' },
             { type: 'Chat Masuk', actor: 'Sistem', title: 'Pesan baru dari e', desc: 'yis', time: '08 Okt, 19.57', icon: 'fa-comment-dots', color: 'blue' },
-            { type: 'Takeover', actor: 'Penapict', title: 'Penapict mengaktifkan kembali AI', desc: 'Fariz', time: '08 Okt, 16.54', icon: 'fa-wrench', color: 'orange' },
+            { type: 'Takeover', actor: 'PENAPICT', title: 'PENAPICT mengaktifkan kembali AI', desc: 'Fariz', time: '08 Okt, 16.54', icon: 'fa-wrench', color: 'orange' },
             { type: 'Chat Masuk', actor: 'Sistem', title: 'Pesan baru dari Fariz', desc: 'permisi ka', time: '08 Okt, 19.44', icon: 'fa-comment-dots', color: 'blue' },
-            { type: 'Handler', actor: 'Penapict', title: 'Penapict mengambil chat Fariz', desc: 'Handler: Penapict', time: '08 Okt, 16.26', icon: 'fa-user-plus', color: 'grey' },
-            { type: 'Handler', actor: 'Penapict', title: 'Penapict melepas handler chat Fariz', desc: 'Chat kembali tanpa handler', time: '08 Okt, 16.16', icon: 'fa-user-minus', color: 'grey' },
-            { type: 'Handler', actor: 'Penapict', title: 'Penapict mengambil chat Fariz', desc: 'Handler: Penapict', time: '08 Okt, 16.15', icon: 'fa-user-plus', color: 'grey' },
-            { type: 'Handler', actor: 'Penapict', title: 'Penapict melepas handler chat Fariz', desc: 'Chat kembali tanpa handler', time: '08 Okt, 16.15', icon: 'fa-user-minus', color: 'grey' },
-            { type: 'Takeover', actor: 'Penapict', title: 'Penapict mengaktifkan Human Takeover', desc: 'Fariz', time: '08 Okt, 12.59', icon: 'fa-wrench', color: 'orange' },
+            { type: 'Handler', actor: 'PENAPICT', title: 'PENAPICT mengambil chat Fariz', desc: 'Handler: PENAPICT', time: '08 Okt, 16.26', icon: 'fa-user-plus', color: 'grey' },
+            { type: 'Handler', actor: 'PENAPICT', title: 'PENAPICT melepas handler chat Fariz', desc: 'Chat kembali tanpa handler', time: '08 Okt, 16.16', icon: 'fa-user-minus', color: 'grey' },
+            { type: 'Handler', actor: 'PENAPICT', title: 'PENAPICT mengambil chat Fariz', desc: 'Handler: PENAPICT', time: '08 Okt, 16.15', icon: 'fa-user-plus', color: 'grey' },
+            { type: 'Handler', actor: 'PENAPICT', title: 'PENAPICT melepas handler chat Fariz', desc: 'Chat kembali tanpa handler', time: '08 Okt, 16.15', icon: 'fa-user-minus', color: 'grey' },
+            { type: 'Takeover', actor: 'PENAPICT', title: 'PENAPICT mengaktifkan Human Takeover', desc: 'Fariz', time: '08 Okt, 12.59', icon: 'fa-wrench', color: 'orange' },
             { type: 'Takeover', actor: 'Sistem', title: 'Human takeover diminta', desc: 'Fariz menunggu balasan admin', time: '08 Okt, 12.58', icon: 'fa-wrench', color: 'orange' },
-            { type: 'Balasan Admin', actor: 'Penapict', title: 'Penapict membalas Frz', desc: 'halo ka', time: '08 Okt, 12.49', icon: 'fa-user-tie', color: 'green' },
+            { type: 'Balasan Admin', actor: 'PENAPICT', title: 'PENAPICT membalas Frz', desc: 'halo ka', time: '08 Okt, 12.49', icon: 'fa-user-tie', color: 'green' },
             { type: 'Balasan AI', actor: 'Sistem', title: 'AI membalas Frz', desc: 'Maaf kak, admin kami akan segera membalas pesan ini ya 🙏', time: '08 Okt, 12.34', icon: 'fa-robot', color: 'purple' },
             { type: 'Balasan AI', actor: 'Sistem', title: 'AI membalas Frz', desc: 'Ini link price list-nya ya kak 🙏 https://drive.google.com/file/...', time: '08 Okt, 12.32', icon: 'fa-robot', color: 'purple' },
             { type: 'Balasan AI', actor: 'Sistem', title: 'AI membalas Frz', desc: 'Boleh diinfokan juga untuk rencana tanggal dan lokasi acaranya agar bisa aku cek ketersediaan tim kami?', time: '08 Okt, 12.32', icon: 'fa-robot', color: 'purple' },
@@ -366,7 +366,7 @@
                 let matchMain = (currentMainFilter === 'Semua') || (a.type === currentMainFilter);
                 
                 let matchSub = true;
-                if (currentSubFilter === 'Owner' || currentSubFilter === 'Penapict (Owner)') {
+                if (currentSubFilter === 'Owner' || currentSubFilter === 'PENAPICT (Owner)') {
                     matchSub = (a.actor !== 'Sistem');
                 } else if (currentSubFilter === 'Sistem / AI') {
                     matchSub = (a.actor === 'Sistem');

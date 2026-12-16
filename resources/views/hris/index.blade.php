@@ -1838,7 +1838,7 @@
                     <form onsubmit="saveProfileStudioName(event)">
                         <div class="form-group" style="margin-bottom: 12px;">
                             <label class="form-label">Nama Aplikasi / Studio</label>
-                            <input type="text" class="form-control" id="profStudioNameInput" placeholder="Contoh: Penapict Photography Studio" required>
+                            <input type="text" class="form-control" id="profStudioNameInput" placeholder="Contoh: PENAPICT Photography Studio" required>
                         </div>
                         <button type="submit" class="btn-clock-in" style="padding: 12px;">
                             <ion-icon name="save-outline"></ion-icon> Simpan Nama Aplikasi

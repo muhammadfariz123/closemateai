@@ -16,11 +16,11 @@
 <body>
     <div class="card">
         <div class="header">
-            <h3>CloseMateAI</h3>
+            <h3>PENAPICT</h3>
             <h1>Atur ulang kata sandi</h1>
         </div>
         <div class="content">
-            <p>Kami menerima permintaan untuk mengatur ulang kata sandi akun CloseMateAI Anda. Tekan tombol di bawah untuk membuat kata sandi baru.</p>
+            <p>Kami menerima permintaan untuk mengatur ulang kata sandi akun PENAPICT App Anda. Tekan tombol di bawah untuk membuat kata sandi baru.</p>
             <a href="{{ $resetUrl }}" class="btn">Atur Ulang Kata Sandi</a>
             <p class="footer">Jika Anda tidak meminta perubahan ini, abaikan email ini — kata sandi Anda tetap aman.</p>
         </div>

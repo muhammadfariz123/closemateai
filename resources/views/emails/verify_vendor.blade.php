@@ -16,11 +16,11 @@
 <body>
     <div class="card">
         <div class="header">
-            <h3>CLOSEMATEAI</h3>
+            <h3>PENAPICT</h3>
             <h1>Konfirmasi email Anda</h1>
         </div>
         <div class="content">
-            <p>Terima kasih sudah mendaftar di <a href="#">CloseMateAI</a>.</p>
+            <p>Terima kasih sudah mendaftar di <a href="#">PENAPICT App</a>.</p>
             <p>Silakan konfirmasi alamat email Anda (<a href="mailto:{{ $user->email }}">{{ $user->email }}</a>) dengan menekan tombol di bawah ini:</p>
             <a href="{{ $verificationUrl }}" class="btn">Verifikasi Email</a>
             <p class="footer">Jika Anda tidak membuat akun ini, abaikan saja email ini.</p>

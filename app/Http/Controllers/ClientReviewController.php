@@ -19,9 +19,6 @@ class ClientReviewController extends Controller
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
             $booking = Booking::where('public_review_token', $uuid)->first();
-            if (!$booking && Str::isUuid((string) $uuid)) {
-                $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
-            }
             if (!$booking) {
                 abort(404, 'Halaman ulasan tidak ditemukan.');
             }
@@ -65,9 +62,6 @@ class ClientReviewController extends Controller
         $booking = null;
         if ($uuid && $uuid !== 'general' && $uuid !== 'penapict') {
             $booking = Booking::where('public_review_token', $uuid)->first();
-            if (!$booking && Str::isUuid((string) $uuid)) {
-                $booking = Booking::whereNull('public_review_token')->where('uuid', $uuid)->first();
-            }
             if (!$booking) {
                 abort(404, 'Halaman ulasan tidak ditemukan.');
             }

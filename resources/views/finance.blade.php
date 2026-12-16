@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Laporan Keuangan - CloseMateAI</title>
+    <title>Laporan Keuangan - {{ config('app.name', 'PENAPICT App') }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -323,7 +323,7 @@
                 @endif
             </div>
             <div class="sidebar-title">
-                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
+                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'PENAPICT' }}</h2>
                 <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
@@ -1243,7 +1243,7 @@
                 </div>
 
                 <div style="font-size: 11px; color: #94a3b8; text-align: center; margin-bottom: 8px;">
-                    Dokumen ini digenerate secara otomatis oleh sistem CloseMateAI Studio Management.
+                    Dokumen ini digenerate secara otomatis oleh sistem PENAPICT App Studio Management.
                 </div>
             </div>
 
@@ -2681,7 +2681,7 @@
                 <body>
                     <div style="text-align: center; margin-bottom: 24px; border-bottom: 2px solid #334155; padding-bottom: 14px;">
                         <h2 style="margin:0; font-size: 20px;">SLIP PENGGAJIAN KARYAWAN</h2>
-                        <div style="font-size: 13px; color: #64748b; margin-top: 4px;">CloseMateAI Studio &bull; Periode: ${document.getElementById('report_period')?.innerText || 'Bulan Berjalan'}</div>
+                        <div style="font-size: 13px; color: #64748b; margin-top: 4px;">{{ $sharedBusinessName ?? 'PENAPICT' }} &bull; Periode: ${document.getElementById('report_period')?.innerText || 'Bulan Berjalan'}</div>
                     </div>
                     <div style="margin-bottom: 16px;">
                         <strong>Nama:</strong> ${window.escapeHtml(currentSelectedCrew.name || '-')} <br>

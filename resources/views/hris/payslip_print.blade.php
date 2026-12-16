@@ -131,7 +131,7 @@
 <div class="slip-container">
     <div class="header">
         <div>
-            <div class="brand-title">{{ $settings->studio_name ?? 'Penapict Photography Studio' }}</div>
+            <div class="brand-title">{{ $settings->studio_name ?? 'PENAPICT' }}</div>
             <div class="brand-sub">{{ $settings->studio_address ?? 'Studio Jasa Fotografi & Videografi Profesional' }}</div>
         </div>
         <div class="doc-badge">
@@ -248,7 +248,7 @@
         <div>
             <div>Disetujui Oleh,</div>
             <div class="sig-space"></div>
-            <div class="sig-name">{{ $settings->studio_name ?? 'Penapict Studio' }}</div>
+            <div class="sig-name">{{ $settings->studio_name ?? 'PENAPICT' }}</div>
             <div class="sig-role">HR & Finance Dept</div>
         </div>
     </div>

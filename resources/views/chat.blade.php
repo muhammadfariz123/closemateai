@@ -4,7 +4,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Chat Inbox - CloseMateAI</title>
+    <title>Live Chat Inbox - {{ config('app.name', 'PENAPICT App') }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @include('components.theme-styles')
@@ -212,7 +212,7 @@
                 @endif
             </div>
             <div class="sidebar-title">
-                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
+                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'PENAPICT' }}</h2>
                 <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
@@ -773,10 +773,11 @@
                         let name = "Klien";
                         let chat = chatsData.find(c => c.id === activeChatId);
                         if(chat) name = chat.client_name || chat.client_wa_number;
+                        const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
                         if(isTakeover) {
-                            window.logSysActivity('Takeover', 'Penapict', 'Mengaktifkan Human Takeover', name, 'fa-wrench', 'orange');
+                            window.logSysActivity('Takeover', logActor, 'Mengaktifkan Human Takeover', name, 'fa-wrench', 'orange');
                         } else {
-                            window.logSysActivity('Takeover', 'Penapict', 'Mengaktifkan kembali AI', name, 'fa-robot', 'purple');
+                            window.logSysActivity('Takeover', logActor, 'Mengaktifkan kembali AI', name, 'fa-robot', 'purple');
                         }
                     }
                     
@@ -842,7 +843,8 @@
                 if(window.logSysActivity) {
                     let chat = chatsData.find(c => c.id === activeChatId);
                     let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    window.logSysActivity('Balasan Admin', 'Penapict', 'Admin membalas ' + name, text.substring(0, 30) + (text.length > 30 ? '...' : ''), 'fa-user-tie', 'green');
+                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
+                    window.logSysActivity('Balasan Admin', logActor, 'Admin membalas ' + name, text.substring(0, 30) + (text.length > 30 ? '...' : ''), 'fa-user-tie', 'green');
                 }
                 
                 await fetchActiveChatMessages(false);
@@ -1071,7 +1073,8 @@
                 if(window.logSysActivity) {
                     let chat = chatsData.find(c => c.id === activeChatId);
                     let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    window.logSysActivity('Handler', 'Penapict', 'Mengambil handler chat ' + name, 'Handler: ' + businessName, 'fa-user-plus', 'grey');
+                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
+                    window.logSysActivity('Handler', logActor, 'Mengambil handler chat ' + name, 'Handler: ' + businessName, 'fa-user-plus', 'grey');
                 }
                 
                 await fetchActiveChatMessages(true);
@@ -1104,7 +1107,8 @@
                 if(window.logSysActivity) {
                     let chat = chatsData.find(c => c.id === activeChatId);
                     let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    window.logSysActivity('Handler', 'Penapict', 'Melepas handler chat ' + name, 'Chat kembali tanpa handler', 'fa-user-minus', 'grey');
+                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
+                    window.logSysActivity('Handler', logActor, 'Melepas handler chat ' + name, 'Chat kembali tanpa handler', 'fa-user-minus', 'grey');
                 }
                 
                 await fetchActiveChatMessages(true);

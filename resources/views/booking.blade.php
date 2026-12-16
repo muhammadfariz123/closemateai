@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>Booking & Operasional - CloseMateAI</title>
+    <title>Booking & Operasional - {{ config('app.name', 'PENAPICT App') }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     @include('components.theme-styles')
@@ -302,7 +302,7 @@
                 @endif
             </div>
             <div class="sidebar-title">
-                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'CloseMateAI' }}</h2>
+                <h2>{{ auth()->check() ? (auth()->user()->getEffectiveOwner()->business_name ?: auth()->user()->getEffectiveOwner()->name) : 'PENAPICT' }}</h2>
                 <p>{{ auth()->check() ? auth()->user()->getEffectiveTagline() : 'Elevate Your Moment Beyond Special' }}</p>
             </div>
         </div>
@@ -338,12 +338,12 @@
                     <div class="user-profile">
                         <div class="avatar">{{ auth()->check() ? auth()->user()->name[0] ?? 'P' : 'P' }}</div>
                         <div class="user-info">
-                            <h4>{{ auth()->check() ? auth()->user()->name : 'Penapict' }} <i class="fa-solid fa-chevron-down"></i></h4>
+                            <h4>{{ auth()->check() ? auth()->user()->name : 'PENAPICT' }} <i class="fa-solid fa-chevron-down"></i></h4>
                         </div>
                     </div>
 
                     <div class="profile-dropdown" id="profile-dropdown">
-                        <div class="dropdown-header">{{ auth()->check() ? auth()->user()->name : 'Penapict' }}</div>
+                        <div class="dropdown-header">{{ auth()->check() ? auth()->user()->name : 'PENAPICT' }}</div>
                         <a href="/settings" class="dropdown-item"><i class="fa-regular fa-user"></i> Profile</a>
                         <a href="/logout" class="dropdown-item text-danger"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
                     </div>
@@ -820,7 +820,7 @@
                     document.getElementById('b_result_link').value = b.result_link || '';
                     document.getElementById('b_notes').value = b.notes || '';
 
-                    // Wedding & Penapict Fields
+                    // Wedding & Studio Fields
                     if (document.getElementById('b_groom_name')) document.getElementById('b_groom_name').value = b.groom_name || '';
                     if (document.getElementById('b_bride_name')) document.getElementById('b_bride_name').value = b.bride_name || '';
                     if (document.getElementById('b_parents_name')) document.getElementById('b_parents_name').value = b.parents_name || '';
@@ -937,7 +937,7 @@
                 document.getElementById('b_result_link').value = '';
                 document.getElementById('b_notes').value = '';
 
-                // Reset Wedding & Penapict fields
+                // Reset Wedding & Studio fields
                 const penapictInputs = ['b_groom_name', 'b_bride_name', 'b_parents_name', 'b_client_instagram', 'b_akad_time', 'b_reception_time', 'b_sort_foto', 'b_vendor_mua', 'b_vendor_henna', 'b_vendor_busana', 'b_vendor_mc', 'b_vendor_dekorasi', 'b_vendor_wo', 'b_transport_cost', 'b_maps_link'];
                 penapictInputs.forEach(id => {
                     const el = document.getElementById(id);
@@ -1275,7 +1275,7 @@
                 result_link: document.getElementById('b_result_link').value,
                 team_members: teamData,
                 notes: document.getElementById('b_notes').value,
-                // Wedding & Penapict Fields
+                // Wedding & Studio Fields
                 groom_name: document.getElementById('b_groom_name')?.value || null,
                 bride_name: document.getElementById('b_bride_name')?.value || null,
                 parents_name: document.getElementById('b_parents_name')?.value || null,
@@ -2056,7 +2056,7 @@
                         <div class="action-icons">
                             ${proofBadge}
                             ${verifyDpBtn}
-                            <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${window.escapeHtml(b.public_review_token || b.uuid)}')" style="cursor: pointer; color: #f59e0b;"></i>
+                            <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${window.escapeHtml(b.public_review_token || '')}')" style="cursor: pointer; color: #f59e0b;"></i>
                             <i class="fa-regular fa-folder" title="Buka event workspace" onclick="openWorkspace('${b.id}')"></i>
                             <i class="fa-regular fa-calendar-check" title="Tambah ke google calender" onclick="addToGoogleCalendar('${b.id}')"></i>
                             <i class="fa-solid fa-pen" onclick="openBookingModal('${b.id}')"></i>
@@ -2329,10 +2329,10 @@
             document.getElementById('ws_tanggal').innerText = `${dateStr} ${timeStr ? '· '+timeStr : ''}`;
             document.getElementById('ws_paket').innerText = b.package_name || '-';
             
-            const ownerName = '{{ auth()->check() ? auth()->user()->name : 'Penapict' }}';
+            const ownerName = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
             document.getElementById('ws_handler').innerText = ownerName;
 
-            // Render Penapict Wedding & Vendor Details
+            // Render Wedding & Vendor Details
             let penapictInfo = [];
             if (b.groom_name || b.bride_name) {
                 penapictInfo.push(`<b>Mempelai:</b> ${b.groom_name || '-'} & ${b.bride_name || '-'}`);
@@ -2414,18 +2414,22 @@
                 const dd = String(d.getDate()).padStart(2, '0');
                 const startDate = `${yyyy}${mm}${dd}`;
 
-                const rawTime = String(b.akad_time || b.start_time || b.reception_time || '').trim().replace('.', ':');
-                const timeMatch = rawTime.match(/^(\d{1,2}):(\d{2})/);
-                if (timeMatch) {
-                    const sh = String(parseInt(timeMatch[1], 10)).padStart(2, '0');
-                    const sm = timeMatch[2];
-                    let ehNum = (parseInt(timeMatch[1], 10) + 2) % 24;
+                const rawTime = String(b.akad_time || b.start_time || b.reception_time || '').trim();
+                const allTimes = [...rawTime.matchAll(/(\d{1,2})[:.](\d{2})/g)];
+                if (allTimes.length > 0) {
+                    const shNum = Math.min(23, parseInt(allTimes[0][1], 10));
+                    const sh = String(shNum).padStart(2, '0');
+                    const sm = allTimes[0][2];
+                    let ehNum = (shNum + 2) % 24;
                     let em = sm;
-                    const rawEnd = String(b.end_time || '').trim().replace('.', ':');
-                    const endMatch = rawEnd.match(/^(\d{1,2}):(\d{2})/);
+                    const rawEnd = String(b.end_time || '').trim();
+                    const endMatch = rawEnd.match(/(\d{1,2})[:.](\d{2})/);
                     if (endMatch) {
-                        ehNum = parseInt(endMatch[1], 10);
+                        ehNum = Math.min(23, parseInt(endMatch[1], 10));
                         em = endMatch[2];
+                    } else if (allTimes.length > 1) {
+                        ehNum = Math.min(23, parseInt(allTimes[1][1], 10));
+                        em = allTimes[1][2];
                     }
                     const eh = String(ehNum).padStart(2, '0');
                     dates = `&dates=${startDate}T${sh}${sm}00/${startDate}T${eh}${em}00&ctz=Asia/Jakarta`;

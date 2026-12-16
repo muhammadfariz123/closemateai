@@ -155,7 +155,7 @@
     
     @php
         $vUser = \App\Models\User::find($quotation->user_id);
-        $vTitle = $vUser ? ($vUser->business_name ?: $vUser->name) : 'Penapict';
+        $vTitle = $vUser ? ($vUser->business_name ?: $vUser->name) : 'PENAPICT';
     @endphp
     <div class="document-page {{ request('t') == 'elegance' ? 'theme-wedding' : (request('t') == 'navy' ? 'theme-navy' : 'theme-minimal') }}" id="doc">
         <div style="position: absolute; top: 0; left: 0; right: 0; height: 8px; background: var(--doc-primary);"></div>

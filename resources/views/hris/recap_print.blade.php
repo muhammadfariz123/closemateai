@@ -37,7 +37,7 @@
 <div class="recap-card">
     <div class="header">
         <div>
-            <div class="title">{{ $settings->studio_name ?? 'Penapict Photography Studio' }}</div>
+            <div class="title">{{ $settings->studio_name ?? 'PENAPICT' }}</div>
             <div class="sub">Laporan Rekapitulasi Presensi & Penggajian Karyawan</div>
         </div>
         <div class="meta">

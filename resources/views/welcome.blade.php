@@ -2,7 +2,7 @@
     $studioOwner = \Illuminate\Support\Facades\Schema::hasTable('users')
         ? (\App\Models\User::where('role', 'owner')->first() ?: \App\Models\User::first())
         : null;
-    $studioBrand = $studioOwner && $studioOwner->business_name ? $studioOwner->business_name : 'Penapict Studio';
+    $studioBrand = $studioOwner && $studioOwner->business_name ? $studioOwner->business_name : 'PENAPICT';
     $studioTagline = $studioOwner ? $studioOwner->getEffectiveTagline() : 'Elevate Your Moment Beyond Special';
     $studioLogo = $studioOwner ? $studioOwner->getEffectiveLogoUrl() : null;
 @endphp
