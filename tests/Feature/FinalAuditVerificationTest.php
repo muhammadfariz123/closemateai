@@ -604,4 +604,108 @@ class FinalAuditVerificationTest extends TestCase
         $this->get('/dashboard')->assertOk();
         $this->getJson('/api/finance/analytics')->assertOk();
     }
+
+    public function test_rt07_ai_ignores_booking_custom_packages_and_formats_whatsapp_bold(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        \App\Models\StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Wedding Official Gold',
+            'category' => 'Wedding',
+            'price' => 10000000,
+            'status' => 'aktif',
+        ]);
+
+        // CS creates custom booking package "Paket Teman" Rp 2 juta
+        $this->postJson('/api/bookings', [
+            'client_name' => 'Teman CS',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Teman',
+            'package_price' => 2000000,
+            'lead_source' => 'Referensi',
+        ])->assertOk();
+
+        // Refresh finance analytics & verify DB + AI prompt strictly exclude "Paket Teman"
+        $this->getJson('/api/finance/analytics')->assertOk();
+        $this->assertDatabaseMissing('studio_packages', ['name' => 'Paket Teman']);
+
+        $prompt = app(\App\Services\AiBrainService::class)->buildSystemPrompt($owner);
+        $this->assertStringContainsString('Wedding Official Gold', $prompt);
+        $this->assertStringNotContainsString('Paket Teman', $prompt);
+
+        // AI final output formatter converts Markdown **bold** into WhatsApp single-star *bold*
+        $ref = new \ReflectionMethod(\App\Services\AiBrainService::class, 'formatFinalAiOutput');
+        $ref->setAccessible(true);
+        $formatted = $ref->invoke(null, $owner, 'Untuk paket ini DP minimal adalah **20%** dari harga paket.');
+        $this->assertStringContainsString('*20%*', $formatted['reply']);
+        $this->assertStringNotContainsString('**20%**', $formatted['reply']);
+    }
+
+    public function test_bug31_dp_percentage_outside_1_to_100_rejected_by_server_preserving_db(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->dp_percentage = 25;
+        $owner->save();
+
+        $this->actingAs($owner);
+
+        foreach ([0, -10, 150] as $invalidDp) {
+            $this->postJson('/settings/business-profile', [
+                'dp_percentage' => $invalidDp,
+            ])->assertStatus(422)->assertJsonValidationErrors('dp_percentage');
+        }
+
+        $owner->refresh();
+        $this->assertEquals(25, (int) $owner->dp_percentage);
+    }
+
+    public function test_bug33_stock_api_rejects_negative_stock_and_insufficient_balance_purchases(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        // Negative stock_system on saveItem rejected 422
+        $this->postJson('/api/stock/items', [
+            'name' => 'Kertas Foto',
+            'stock_system' => -5,
+            'min_stock' => 2,
+            'price' => 50000,
+        ])->assertStatus(422)->assertJsonValidationErrors('stock_system');
+
+        $itemRes = $this->postJson('/api/stock/items', [
+            'name' => 'Roll Film',
+            'stock_system' => 10,
+            'min_stock' => 2,
+            'price' => 1000,
+        ])->assertOk();
+        $itemId = $itemRes->json('data.id');
+
+        // Negative physical_stock on opname rejected 422
+        $this->postJson('/api/stock/opnames', [
+            'stock_item_id' => $itemId,
+            'physical_stock' => -5,
+        ])->assertStatus(422)->assertJsonValidationErrors('physical_stock');
+
+        // Production balance is Rp 0 -> purchase 5 x Rp 1.000 rejected 422 and DB balance remains 0
+        \App\Models\ProductionBalance::updateOrCreate(
+            ['user_id' => $owner->id],
+            ['balance' => 0]
+        );
+
+        $this->postJson('/api/stock/purchases', [
+            'stock_item_id' => $itemId,
+            'item_name' => 'Roll Film',
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertStatus(422);
+
+        $this->assertEquals(0.0, (float) \App\Models\ProductionBalance::where('user_id', $owner->id)->value('balance'));
+        $this->assertDatabaseMissing('stock_transactions', [
+            'user_id' => $owner->id,
+            'type' => 'purchase',
+            'total_price' => 5000,
+        ]);
+    }
 }
