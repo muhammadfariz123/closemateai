@@ -92,6 +92,11 @@ class PublicBookingController extends Controller
         }
 
         $dpPercentage = !empty($owner->dp_percentage) ? (float) $owner->dp_percentage : 20.0;
+        $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
+        $rescheduleMax = (int) ($owner->reschedule_max ?? 1);
+        $rescheduleDays = (int) ($owner->reschedule_days ?? 60);
+        $transportRule = trim((string) ($owner->transport_rule ?? ''))
+            ?: 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut menyesuaikan jarak & kesepakatan.';
         $studioWaPhone = StudioHelper::normalizePhone(
             $owner->business_wa_number ?: ($owner->wa_number ?: ($owner->owner_whatsapp ?: $owner->notification_number))
         );
@@ -102,7 +107,19 @@ class PublicBookingController extends Controller
         session(['public_booking_captcha' => $a + $b]);
         $captchaQuestion = "Berapa hasil {$a} + {$b}?";
 
-        return view('public_booking', compact('owner', 'packages', 'bankAccounts', 'token', 'dpPercentage', 'studioWaPhone', 'captchaQuestion'));
+        return view('public_booking', compact(
+            'owner',
+            'packages',
+            'bankAccounts',
+            'token',
+            'dpPercentage',
+            'pelunasanDays',
+            'rescheduleMax',
+            'rescheduleDays',
+            'transportRule',
+            'studioWaPhone',
+            'captchaQuestion'
+        ));
     }
 
     public function submitForm(Request $request, $token = null)

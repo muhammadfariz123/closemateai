@@ -189,8 +189,9 @@ class FinanceController extends Controller
         $paidPayrolls = $teamSummary['paid_payrolls'];
 
         $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
+        $pelunasanDaysCsv = (int) ($owner->pelunasan_days ?? 7);
 
-        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $teamSummary, $paidPayrolls, $officeEvals, $reviews, $definedPackages, $definedAddons, $ownerId, $startDate, $endDate) {
+        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $teamSummary, $paidPayrolls, $officeEvals, $reviews, $definedPackages, $definedAddons, $ownerId, $startDate, $endDate, $pelunasanDaysCsv) {
             $out = fopen('php://output', 'w');
             // Write UTF-8 BOM so Microsoft Excel renders accents and currency properly
             fwrite($out, "\xEF\xBB\xBF");
@@ -560,7 +561,7 @@ class FinanceController extends Controller
             fputcsv($out, []);
 
             fputcsv($out, ['DAFTAR KLIEN BELUM LUNAS (PIUTANG AKTIF)']);
-            fputcsv($out, ['No', 'Nama Klien', 'No WhatsApp', 'Tanggal Acara', 'Paket Foto', 'Total Tagihan', 'Sudah Dibayar', 'Sisa Tagihan (Piutang)', 'Jatuh Tempo', 'Asal Kedatangan']);
+            fputcsv($out, ['No', 'Nama Klien', 'No WhatsApp', 'Tanggal Acara', 'Paket Foto', 'Total Tagihan', 'Sudah Dibayar', 'Sisa Tagihan (Piutang)', 'Jatuh Tempo Pelunasan', 'Asal Kedatangan']);
             $unpaid = $bookings->where('payment_status', '!=', 'Lunas');
             $noUnp = 1;
             foreach ($unpaid as $u) {
@@ -569,10 +570,12 @@ class FinanceController extends Controller
                 $pRem = max(0, $pPrice - $pPaid);
                 $due = 'Belum Ditentukan';
                 if ($u->event_date) {
-                    $diff = (int) \Carbon\Carbon::today()->diffInDays($u->event_date->startOfDay(), false);
-                    if ($diff > 0) $due = "H-{$diff} Sebelum Acara";
-                    elseif ($diff === 0) $due = "Hari H Acara (Wajib Lunas)";
-                    else $due = "Acara Selesai (Tertunggak " . abs($diff) . " Hari)";
+                    $evDate = $u->event_date instanceof \Carbon\Carbon ? $u->event_date->copy() : \Carbon\Carbon::parse($u->event_date);
+                    $pelunasanDue = $evDate->copy()->subDays($pelunasanDaysCsv)->startOfDay();
+                    $diff = (int) \Carbon\Carbon::today('Asia/Jakarta')->diffInDays($pelunasanDue, false);
+                    if ($diff > 0) $due = "Jatuh tempo H-{$diff} (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
+                    elseif ($diff === 0) $due = "Jatuh tempo HARI INI (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
+                    else $due = "Lewat Jatuh Tempo " . abs($diff) . " Hari (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
                 }
                 fputcsv($out, [
                     $noUnp++,
@@ -1750,6 +1753,7 @@ class FinanceController extends Controller
             $dueStatus = 'Belum Ditentukan';
             $dueDateStr = '-';
             $isOverdue = false;
+            $diff = 999;
             if ($b->event_date) {
                 $today = \Carbon\Carbon::today('Asia/Jakarta');
                 $evDate = $b->event_date instanceof \Carbon\Carbon ? $b->event_date->copy() : \Carbon\Carbon::parse($b->event_date);
@@ -1763,7 +1767,7 @@ class FinanceController extends Controller
                     $isOverdue = true;
                 } else {
                     $absDiff = abs($diff);
-                    $dueStatus = "Lewat Jatuh Tempo {$absDiff} Hari";
+                    $dueStatus = "Lewat Jatuh Tempo {$absDiff} Hari (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
                     $isOverdue = true;
                 }
             }
@@ -1774,6 +1778,7 @@ class FinanceController extends Controller
                 'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
                 'event_date' => $b->event_date ? (\Carbon\Carbon::parse($b->event_date)->format('Y-m-d')) : '-',
                 'pelunasan_due_date' => $dueDateStr,
+                'days_diff' => $diff,
                 'is_overdue' => $isOverdue,
                 'package_name' => $b->package_name ?: 'Paket Studio',
                 'package_price' => $pkgPrice,

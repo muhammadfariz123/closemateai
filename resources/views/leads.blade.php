@@ -310,6 +310,7 @@
                     <option value="New Inquiry">New Inquiry</option>
                     <option value="Proposal Sent">Proposal Sent</option>
                     <option value="Follow Up">Follow Up</option>
+                    <option value="Negosiasi">Negosiasi</option>
                     <option value="Done Follow-up 1">Done Follow-up 1</option>
                     <option value="Done Follow-up 2">Done Follow-up 2</option>
                     <option value="Booked">Booked</option>
@@ -405,6 +406,7 @@
                         <option value="New Inquiry">New Inquiry</option>
                         <option value="Proposal Sent">Proposal Sent</option>
                         <option value="Follow Up">Follow Up</option>
+                        <option value="Negosiasi">Negosiasi</option>
                         <option value="Done Follow-up 1">Done Follow-up 1</option>
                         <option value="Done Follow-up 2">Done Follow-up 2</option>
                         <option value="Booked">Booked</option>

@@ -1558,4 +1558,190 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringContainsString('Kelola di HRIS Payroll', $financeHtml);
         $this->assertStringNotContainsString('+ Tambah Kru &amp; Gaji', $financeHtml);
     }
+
+    public function test_amb03_central_business_rules_from_settings_propagate_to_booking_invoice_quotation_kb_and_ai(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->update([
+            'dp_percentage' => 25,
+            'pelunasan_days' => 10,
+            'reschedule_max' => 2,
+            'reschedule_days' => 45,
+            'transport_rule' => 'Gratis area Purwokerto & Kebumen; luar area Rp 300.000',
+        ]);
+
+        // 1. Public Booking Form
+        $publicHtml = $this->get('/book/' . $owner->getPublicBookingToken())->assertOk()->getContent();
+        $this->assertStringContainsString('DP 25%', $publicHtml);
+        $this->assertStringContainsString('Maksimal H-10', $publicHtml);
+        $this->assertStringContainsString('Maksimal 2x', $publicHtml);
+        $this->assertStringContainsString('H-45', $publicHtml);
+        $this->assertStringContainsString('Gratis area Purwokerto &amp; Kebumen; luar area Rp 300.000', $publicHtml);
+
+        $this->actingAs($owner);
+
+        // 2. Invoice Generator
+        $invoiceHtml = $this->get('/invoices')->assertOk()->getContent();
+        $this->assertStringContainsString('DP minimal 25%', $invoiceHtml);
+        $this->assertStringContainsString('H-10', $invoiceHtml);
+        $this->assertStringContainsString('maksimal 2x', $invoiceHtml);
+        $this->assertStringContainsString('H-45', $invoiceHtml);
+
+        // 3. Quotation Generator
+        $quotationHtml = $this->get('/quotations')->assertOk()->getContent();
+        $this->assertStringContainsString('DP 25%', $quotationHtml);
+        $this->assertStringContainsString('H-10', $quotationHtml);
+        $this->assertStringContainsString('Reschedule maksimal 2x', $quotationHtml);
+        $this->assertStringContainsString('H-45', $quotationHtml);
+        $this->assertStringContainsString('window.STUDIO_BUSINESS_RULES', $quotationHtml);
+
+        // 4. Knowledge Base
+        $kbHtml = $this->get('/knowledge')->assertOk()->getContent();
+        $this->assertStringContainsString('25%', $kbHtml);
+        $this->assertStringContainsString('H-10', $kbHtml);
+        $this->assertStringContainsString('H-45', $kbHtml);
+
+        // 5. AI System Prompt
+        $aiPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner);
+        $this->assertStringContainsString('Minimal 25%', $aiPrompt);
+        $this->assertStringContainsString('H-10', $aiPrompt);
+        $this->assertStringContainsString('Maksimal 2x', $aiPrompt);
+        $this->assertStringContainsString('H-45', $aiPrompt);
+        $this->assertStringContainsString('Gratis area Purwokerto & Kebumen; luar area Rp 300.000', $aiPrompt);
+    }
+
+    public function test_amb04_receivables_due_date_uses_pelunasan_days_and_flags_overdue(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->update(['pelunasan_days' => 7]);
+
+        $today = \Carbon\Carbon::today('Asia/Jakarta');
+
+        // Event in 3 days => pelunasan due = today - 4 days (Overdue!)
+        $overdueBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien Telat Pelunasan',
+            'event_date' => $today->copy()->addDays(3)->format('Y-m-d'),
+            'package_name' => 'Paket Silver',
+            'package_price' => 8000000,
+            'paid_amount' => 2000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+
+        // Event in 20 days => pelunasan due = today + 13 days (Upcoming H-13)
+        $upcomingBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien H-13 Pelunasan',
+            'event_date' => $today->copy()->addDays(20)->format('Y-m-d'),
+            'package_name' => 'Paket Gold',
+            'package_price' => 10000000,
+            'paid_amount' => 2000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+
+        $this->actingAs($owner);
+
+        $analytics = $this->getJson('/api/finance/analytics')->assertOk();
+        $unpaid = collect($analytics->json('data.operations.unpaid_clients'));
+
+        $overdueRow = $unpaid->firstWhere('id', $overdueBooking->id);
+        $this->assertNotNull($overdueRow);
+        $this->assertTrue((bool) $overdueRow['is_overdue']);
+        $this->assertStringContainsString('Lewat Jatuh Tempo 4 Hari', $overdueRow['due_status']);
+
+        $upcomingRow = $unpaid->firstWhere('id', $upcomingBooking->id);
+        $this->assertNotNull($upcomingRow);
+        $this->assertFalse((bool) $upcomingRow['is_overdue']);
+        $this->assertEquals(13, (int) $upcomingRow['days_diff']);
+        $this->assertStringContainsString('Jatuh tempo H-13', $upcomingRow['due_status']);
+
+        $csvRes = $this->get('/api/finance/export/csv')->assertOk();
+        $csv = $csvRes->streamedContent();
+        $this->assertStringContainsString('Jatuh Tempo Pelunasan', $csv);
+        $this->assertStringContainsString('Lewat Jatuh Tempo 4 Hari', $csv);
+
+        $financeHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('<th>Jatuh Tempo Pelunasan</th>', $financeHtml);
+        $this->assertStringContainsString('#dc2626', $financeHtml);
+    }
+
+    public function test_amb05_lead_status_has_only_pipeline_stages_and_no_temperature_values(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $leadsHtml = $this->get('/leads')->assertOk()->getContent();
+        $this->assertStringContainsString('<option value="Negosiasi">Negosiasi</option>', $leadsHtml);
+        $this->assertStringNotContainsString('<option value="Hot Lead">', $leadsHtml);
+        $this->assertStringNotContainsString('<option value="Warm Lead">', $leadsHtml);
+
+        $chatHtml = $this->get('/chat')->assertOk()->getContent();
+        $this->assertStringContainsString('<option value="Negosiasi">Negosiasi</option>', $chatHtml);
+        $this->assertStringNotContainsString('<option value="Hot Lead">', $chatHtml);
+        $this->assertStringNotContainsString('<option value="Warm Lead">', $chatHtml);
+
+        $legacyChat = \App\Models\Chat::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Lead Legacy Warm',
+            'client_wa_number' => '6281234500111',
+            'status' => 'Warm Lead',
+            'lead_score' => 'Hot',
+        ]);
+
+        // API normalizes legacy temperature status cleanly while keeping Temperature intact
+        $chatsRes = $this->getJson('/api/chats')->assertOk();
+        $fetched = collect($chatsRes->json())->firstWhere('id', $legacyChat->id);
+        $this->assertEquals('New Inquiry', $fetched['status']);
+        $this->assertEquals('Hot', $fetched['lead_score']);
+
+        // Editing to valid stage persists in DB; sending Hot Lead is normalized
+        $this->postJson('/api/chats/' . $legacyChat->id . '/edit', ['status' => 'Negosiasi'])->assertOk();
+        $this->assertEquals('Negosiasi', $legacyChat->fresh()->status);
+
+        $this->postJson('/api/chats/' . $legacyChat->id . '/edit', ['status' => 'Hot Lead'])->assertOk();
+        $this->assertEquals('New Inquiry', $legacyChat->fresh()->status);
+    }
+
+    public function test_amb08_ai_prompt_hydrates_placeholders_and_includes_official_packages(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->update([
+            'business_name' => 'PENAPICT',
+            'ai_persona_name' => 'Vira CS',
+            'vendor_address' => 'Jl. Studio No. 9 Purwokerto',
+            'category' => 'Fotografi & Videografi',
+            'ai_prompt' => null,
+        ]);
+
+        \App\Models\StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Paket Signature',
+            'category' => 'Wedding',
+            'price' => 9500000,
+            'status' => 'aktif',
+            'is_active' => true,
+            'is_sample' => false,
+        ]);
+
+        $this->actingAs($owner);
+        $kbHtml = $this->get('/knowledge')->assertOk()->getContent();
+        $this->assertStringContainsString('Vira CS', $kbHtml);
+        $this->assertStringContainsString('Jl. Studio No. 9 Purwokerto', $kbHtml);
+        $this->assertStringContainsString('Fotografi &amp; Videografi', $kbHtml);
+        $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', $kbHtml);
+        $this->assertStringNotContainsString('[NAMA KAMU]', $kbHtml);
+        $this->assertStringNotContainsString('[NAMA BRAND ANDA]', $kbHtml);
+        $this->assertStringNotContainsString('[Nama AI]', $kbHtml);
+        $this->assertStringNotContainsString('[Nama Brand/Perusahaan]', $kbHtml);
+
+        $systemPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Sinta');
+        $this->assertStringContainsString('Vira CS', $systemPrompt);
+        $this->assertStringContainsString('PENAPICT', $systemPrompt);
+        $this->assertStringContainsString('Paket Signature: Rp 9.500.000', $systemPrompt);
+        $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', $systemPrompt);
+        $this->assertStringNotContainsString('[NAMA KAMU]', $systemPrompt);
+        $this->assertStringNotContainsString('[NAMA BRAND ANDA]', $systemPrompt);
+    }
 }

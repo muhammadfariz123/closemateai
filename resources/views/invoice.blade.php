@@ -1290,6 +1290,14 @@
                     <div class="acc-body">
                         <div class="info-text form-group" style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;" id="infoTerms">Atur poin-poin S&K yang muncul di invoice. Perubahan tersimpan otomatis di perangkat ini.</div>
                         
+                        @php
+                            $invOwner = auth()->user()?->getEffectiveOwner();
+                            $invDpPct = (int) ($invOwner->dp_percentage ?? 20);
+                            $invPelDays = (int) ($invOwner->pelunasan_days ?? 7);
+                            $invResMax = (int) ($invOwner->reschedule_max ?? 1);
+                            $invResDays = (int) ($invOwner->reschedule_days ?? 60);
+                            $invTransportRule = trim((string) ($invOwner->transport_rule ?? '')) ?: 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut menyesuaikan jarak & kesepakatan.';
+                        @endphp
                         <div id="termsContainer">
                             <div class="term-point-card" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #fff; position: relative;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;">
@@ -1298,16 +1306,16 @@
                                         <i class="fa-regular fa-trash-can"></i>
                                     </button>
                                 </div>
-                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">Pembayaran dianggap sah jika dana sudah masuk ke rekening yang tertera di atas dan klien telah mengirimkan bukti transfer.</textarea>
+                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">DP minimal {{ $invDpPct }}% untuk mengunci jadwal acara. Pembayaran dianggap sah setelah dana masuk ke rekening tertera dan bukti transfer diterima.</textarea>
                             </div>
                             <div class="term-point-card" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #fff; position: relative;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;">
-                                    <input type="text" class="form-control term-title" placeholder="Judul (cth: Kebijakan Pembatalan:)" value="Kebijakan Pembatalan:" oninput="syncTermsPreview()" style="font-weight: 500; font-size: 13px;">
+                                    <input type="text" class="form-control term-title" placeholder="Judul (cth: Kebijakan Pembatalan:)" value="Kebijakan Pembatalan & Reschedule:" oninput="syncTermsPreview()" style="font-weight: 500; font-size: 13px;">
                                     <button type="button" class="btn-trash" onclick="removeTermPoint(this)" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px; padding: 4px;" title="Hapus poin">
                                         <i class="fa-regular fa-trash-can"></i>
                                     </button>
                                 </div>
-                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">DP bersifat non-refundable. Reschedule mohon konfirmasi maksimal 1-2 bulan sebelum tanggal acara, subjek pada ketersediaan jadwal.</textarea>
+                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">DP bersifat non-refundable. Reschedule jadwal maksimal {{ $invResMax }}x dengan konfirmasi paling lambat H-{{ $invResDays }} sebelum tanggal acara.</textarea>
                             </div>
                             <div class="term-point-card" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #fff; position: relative;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;">
@@ -1316,16 +1324,16 @@
                                         <i class="fa-regular fa-trash-can"></i>
                                     </button>
                                 </div>
-                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">Pelunasan wajib selambat-lambatnya 1 minggu sebelum hari H acara.</textarea>
+                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">Pelunasan wajib diselesaikan paling lambat H-{{ $invPelDays }} sebelum hari pelaksanaan acara.</textarea>
                             </div>
                             <div class="term-point-card" style="border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; margin-bottom: 12px; background: #fff; position: relative;">
                                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px;">
-                                    <input type="text" class="form-control term-title" placeholder="Judul (cth: Invoice ini:)" value="Invoice ini:" oninput="syncTermsPreview()" style="font-weight: 500; font-size: 13px;">
+                                    <input type="text" class="form-control term-title" placeholder="Judul (cth: Transport:)" value="Biaya Transport & SPK:" oninput="syncTermsPreview()" style="font-weight: 500; font-size: 13px;">
                                     <button type="button" class="btn-trash" onclick="removeTermPoint(this)" style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px; padding: 4px;" title="Hapus poin">
                                         <i class="fa-regular fa-trash-can"></i>
                                     </button>
                                 </div>
-                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK) yang telah ditandatangani.</textarea>
+                                <textarea class="form-control term-content" placeholder="Isi ketentuan..." rows="2" oninput="syncTermsPreview()" style="font-size: 12px; resize: vertical;">{{ $invTransportRule }} Invoice ini merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK).</textarea>
                             </div>
                         </div>
 
@@ -1500,10 +1508,10 @@
                         <div style="margin-bottom: 24px;">
                             <p style="font-weight: 700; font-size: 10px; margin-bottom: 8px; color: #555; text-transform: uppercase; letter-spacing: 0.5px;" id="labelPreviewTermsHeader">SYARAT & KETENTUAN</p>
                             <div id="previewTermsList" style="font-size: 10px; color: #555; line-height: 1.6; margin-bottom: 20px;">
-                                <div style="margin-bottom: 4px;">1. <strong>Konfirmasi Pembayaran:</strong> Pembayaran dianggap sah jika dana sudah masuk ke rekening yang tertera di atas dan klien telah mengirimkan bukti transfer.</div>
-                                <div style="margin-bottom: 4px;">2. <strong>Kebijakan Pembatalan:</strong> DP bersifat non-refundable. Reschedule mohon konfirmasi maksimal 1-2 bulan sebelum tanggal acara, subjek pada ketersediaan jadwal.</div>
-                                <div style="margin-bottom: 4px;">3. <strong>Pelunasan:</strong> Pelunasan wajib selambat-lambatnya 1 minggu sebelum hari H acara.</div>
-                                <div style="margin-bottom: 4px;">4. <strong>Invoice ini:</strong> merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK) yang telah ditandatangani.</div>
+                                <div style="margin-bottom: 4px;">1. <strong>Konfirmasi Pembayaran:</strong> DP minimal {{ $invDpPct }}% untuk mengunci jadwal acara. Pembayaran dianggap sah setelah dana masuk ke rekening tertera dan bukti transfer diterima.</div>
+                                <div style="margin-bottom: 4px;">2. <strong>Kebijakan Pembatalan &amp; Reschedule:</strong> DP bersifat non-refundable. Reschedule jadwal maksimal {{ $invResMax }}x dengan konfirmasi paling lambat H-{{ $invResDays }} sebelum tanggal acara.</div>
+                                <div style="margin-bottom: 4px;">3. <strong>Pelunasan:</strong> Pelunasan wajib diselesaikan paling lambat H-{{ $invPelDays }} sebelum hari pelaksanaan acara.</div>
+                                <div style="margin-bottom: 4px;">4. <strong>Biaya Transport &amp; SPK:</strong> {{ $invTransportRule }} Invoice ini merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK).</div>
                             </div>
                             
                             <!-- Line divider and signature -->
@@ -3107,42 +3115,44 @@ Terima kasih banyak! 🤍`;
             calculateTotals();
         }
 
-        // --- Terms & Conditions Handlers ---
+        // --- Terms & Conditions Handlers (AMB-03: Synced with Settings Business Rules) ---
+        const INV_RULES = {!! json_encode(['dp_percentage' => $invDpPct, 'pelunasan_days' => $invPelDays, 'reschedule_max' => $invResMax, 'reschedule_days' => $invResDays, 'transport_rule' => $invTransportRule]) !!};
+
         const defaultTermsID = [
             {
                 title: 'Konfirmasi Pembayaran:',
-                content: 'Pembayaran dianggap sah jika dana sudah masuk ke rekening yang tertera di atas dan klien telah mengirimkan bukti transfer.'
+                content: `DP minimal ${INV_RULES.dp_percentage}% untuk mengunci jadwal acara. Pembayaran dianggap sah setelah dana masuk ke rekening tertera dan bukti transfer diterima.`
             },
             {
-                title: 'Kebijakan Pembatalan:',
-                content: 'DP bersifat non-refundable. Reschedule mohon konfirmasi maksimal 1-2 bulan sebelum tanggal acara, subjek pada ketersediaan jadwal.'
+                title: 'Kebijakan Pembatalan & Reschedule:',
+                content: `DP bersifat non-refundable. Reschedule jadwal maksimal ${INV_RULES.reschedule_max}x dengan konfirmasi paling lambat H-${INV_RULES.reschedule_days} sebelum tanggal acara.`
             },
             {
                 title: 'Pelunasan:',
-                content: 'Pelunasan wajib selambat-lambatnya 1 minggu sebelum hari H acara.'
+                content: `Pelunasan wajib diselesaikan paling lambat H-${INV_RULES.pelunasan_days} sebelum hari pelaksanaan acara.`
             },
             {
-                title: 'Invoice ini:',
-                content: 'merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK) yang telah ditandatangani.'
+                title: 'Biaya Transport & SPK:',
+                content: `${INV_RULES.transport_rule} Invoice ini merupakan satu kesatuan dengan Surat Perjanjian Kerja Sama (SPK).`
             }
         ];
 
         const defaultTermsEN = [
             {
                 title: 'Payment Confirmation:',
-                content: 'Payment is deemed valid once funds have entered the account listed above and the client has sent proof of transfer.'
+                content: `Minimum ${INV_RULES.dp_percentage}% down payment locks the event date. Payment is deemed valid once funds enter the listed account with transfer proof.`
             },
             {
-                title: 'Cancellation Policy:',
-                content: 'Down payment is non-refundable. Reschedule confirmation must be made 1-2 months before the event date, subject to schedule availability.'
+                title: 'Cancellation & Reschedule Policy:',
+                content: `Down payment is non-refundable. Reschedule is allowed up to ${INV_RULES.reschedule_max}x with confirmation at least D-${INV_RULES.reschedule_days} before the event date.`
             },
             {
                 title: 'Settlement:',
-                content: 'Settlement must be completed no later than 1 week before the event date.'
+                content: `Remaining balance must be settled no later than D-${INV_RULES.pelunasan_days} before the event date.`
             },
             {
-                title: 'This invoice:',
-                content: 'is an integral part of the signed Cooperation Agreement (SPK).'
+                title: 'Transport & Agreement:',
+                content: `${INV_RULES.transport_rule} This invoice forms an integral part of the Cooperation Agreement (SPK).`
             }
         ];
 

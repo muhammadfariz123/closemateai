@@ -17,6 +17,18 @@ class ChatController extends Controller
         return $user ? $user->getEffectiveOwner() : null;
     }
 
+    /**
+     * AMB-05: Keep Lead Status strictly a pipeline stage (never temperature like Hot/Warm/Cold Lead).
+     */
+    protected function normalizeLeadStageStatus(?string $status): string
+    {
+        $clean = trim(strip_tags((string) $status));
+        if ($clean === '' || in_array(strtolower($clean), ['hot lead', 'warm lead', 'cold lead'], true)) {
+            return 'New Inquiry';
+        }
+        return $clean;
+    }
+
     public function getChats()
     {
         $user = $this->getUser();
@@ -30,7 +42,11 @@ class ChatController extends Controller
             $query->orderBy('created_at', 'desc')->take(1);
         }])->where('user_id', $user->id)
           ->orderBy('updated_at', 'desc')
-          ->get();
+          ->get()
+          ->map(function ($c) {
+              $c->status = $this->normalizeLeadStageStatus($c->status);
+              return $c;
+          });
 
         return response()->json($chats);
     }
@@ -234,6 +250,8 @@ class ChatController extends Controller
                             ], 422);
                         }
                     }
+                } elseif ($field === 'status') {
+                    $val = $this->normalizeLeadStageStatus((string) $val);
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }
@@ -332,6 +350,8 @@ class ChatController extends Controller
                             ], 422);
                         }
                     }
+                } elseif ($field === 'status') {
+                    $val = $this->normalizeLeadStageStatus((string) $val);
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }

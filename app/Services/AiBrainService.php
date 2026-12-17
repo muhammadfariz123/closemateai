@@ -349,6 +349,61 @@ PROMPT;
     }
 
     /**
+     * AMB-08: Resolve AI persona name consistently from Settings without ever falling back to personal owner name.
+     */
+    public static function resolveAiPersonaName($owner): string
+    {
+        $businessName = ($owner && !empty($owner->business_name)) ? $owner->business_name : 'PENAPICT';
+        $ownerPersonalName = trim((string) ($owner->name ?? ''));
+        $rawPersona = trim((string) ($owner->ai_persona_name ?? ''));
+        if ($rawPersona === '' || ($ownerPersonalName !== '' && strcasecmp($rawPersona, $ownerPersonalName) === 0 && strcasecmp($ownerPersonalName, $businessName) !== 0)) {
+            return "Asisten {$businessName}";
+        }
+        return $rawPersona;
+    }
+
+    /**
+     * AMB-08: Replace template placeholders with real Settings DB values.
+     */
+    public static function resolvePromptPlaceholders(string $template, $owner, string $clientName = 'Kakak'): string
+    {
+        $businessName = ($owner && !empty($owner->business_name)) ? $owner->business_name : 'PENAPICT';
+        $aiPersonaName = self::resolveAiPersonaName($owner);
+        $vendorAddress = ($owner && !empty($owner->vendor_address))
+            ? $owner->vendor_address
+            : (($owner && !empty($owner->business_address)) ? $owner->business_address : 'Alamat studio sesuai profil bisnis');
+        $vendorCategory = ($owner && !empty($owner->category)) ? $owner->category : 'Jasa Dokumentasi, Fotografi & Videografi';
+
+        $trimmedClient = trim($clientName) ?: 'Klien';
+        $salutation = preg_match('/^(kak|kakak|mas|mbak|pak|bu|bapak|ibu)\b/i', $trimmedClient)
+            ? $trimmedClient
+            : "Kak {$trimmedClient}";
+
+        $replacements = [
+            '[NAMA KAMU]' => $aiPersonaName,
+            '[Nama AI]' => $aiPersonaName,
+            '[NAMA BRAND ANDA]' => $businessName,
+            '[Nama Brand/Perusahaan]' => $businessName,
+            'Kak [Nama Klien]' => $salutation,
+            '[Nama Klien]' => $salutation,
+            '[Nama Bisnis/Vendor]' => $businessName,
+            '[Alamat Lengkap]' => $vendorAddress,
+            '[Jenis Jasa]' => $vendorCategory,
+        ];
+
+        return str_replace(array_keys($replacements), array_values($replacements), $template);
+    }
+
+    /**
+     * AMB-08: Default prompt hydrated with Studio business name, AI persona, address, and category.
+     */
+    public static function getHydratedDefaultPrompt(string $type, $owner): string
+    {
+        $resolved = self::resolvePromptPlaceholders(self::getDefaultPrompt($type), $owner, 'Kakak');
+        return str_replace('Kakak', 'Kak [Nama Klien]', str_replace('"Kak Kakak"', '"Kak"', $resolved));
+    }
+
+    /**
      * Build the entire AI System Prompt combining Business Rules, Pricelist, DB Bookings, GCal, FAQ, and Terms.
      */
     public static function buildSystemPrompt($user, string $clientName = 'Klien', string $incomingMessage = '', array $history = []): string
@@ -357,16 +412,7 @@ PROMPT;
 
         $businessName = $owner->business_name ?: 'PENAPICT';
         $ownerPersonalName = trim((string) ($owner->name ?? ''));
-        $rawPersona = trim((string) ($owner->ai_persona_name ?? ''));
-        // BUG-26: Never use personal owner account name as AI persona name
-        if ($rawPersona === '' || ($ownerPersonalName !== '' && strcasecmp($rawPersona, $ownerPersonalName) === 0 && strcasecmp($ownerPersonalName, $businessName) !== 0)) {
-            $aiPersonaName = "Asisten {$businessName}";
-        } else {
-            $aiPersonaName = $rawPersona;
-        }
-
-        $vendorAddress = $owner->vendor_address ?: ($owner->business_address ?? 'Alamat studio sesuai profil bisnis');
-        $vendorCategory = $owner->category ?: 'Jasa Dokumentasi, Fotografi & Videografi';
+        $aiPersonaName = self::resolveAiPersonaName($owner);
 
         // 1. Base Prompt / Personality
         $activePersonality = $owner->ai_personality_type ?: 'casual';
@@ -397,18 +443,7 @@ PROMPT;
             : "Kak {$trimmedClient}";
 
         // Replace all placeholders (AMB-08)
-        $replacements = [
-            '[NAMA KAMU]' => $aiPersonaName,
-            '[Nama AI]' => $aiPersonaName,
-            '[NAMA BRAND ANDA]' => $businessName,
-            '[Nama Brand/Perusahaan]' => $businessName,
-            'Kak [Nama Klien]' => $salutation,
-            '[Nama Klien]' => $salutation,
-            '[Nama Bisnis/Vendor]' => $businessName,
-            '[Alamat Lengkap]' => $vendorAddress,
-            '[Jenis Jasa]' => $vendorCategory,
-        ];
-        $prompt = str_replace(array_keys($replacements), array_values($replacements), $basePrompt);
+        $prompt = self::resolvePromptPlaceholders($basePrompt, $owner, $clientName);
 
         // 2. Unified Business Rules from Settings (BUG-27 & AMB-03)
         $dpPct = (int) ($owner->dp_percentage ?? 20);

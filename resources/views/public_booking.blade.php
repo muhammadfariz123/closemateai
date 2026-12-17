@@ -746,6 +746,14 @@
                     </label>
                     <input type="number" class="form-control" id="inputTotalDp" readonly style="font-size: 15px; font-weight: 700; color: var(--primary); background:#f8fafc; cursor:not-allowed;">
                 </div>
+
+                <div style="margin-top: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; font-size: 12px; color: #475569; line-height: 1.6;" id="publicBusinessRulesBox">
+                    <div style="font-weight: 700; color: #1e293b; margin-bottom: 4px;"><i class="fa-solid fa-scale-balanced" style="color: var(--primary); margin-right: 6px;"></i>Ketentuan Resmi Studio</div>
+                    <div>&bull; <strong>DP Minimal:</strong> {{ $dpPercentage ?? 20 }}% dari harga paket (untuk mengunci tanggal acara)</div>
+                    <div>&bull; <strong>Pelunasan:</strong> Maksimal H-{{ $pelunasanDays ?? 7 }} sebelum tanggal acara</div>
+                    <div>&bull; <strong>Reschedule:</strong> Maksimal {{ $rescheduleMax ?? 1 }}x perubahan jadwal (konfirmasi H-{{ $rescheduleDays ?? 60 }})</div>
+                    <div>&bull; <strong>Transport:</strong> {{ $transportRule ?? 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut menyesuaikan jarak.' }}</div>
+                </div>
             </div>
 
             <!-- Rekening Pembayaran Banner -->

@@ -244,10 +244,11 @@ function openQuotationModal(id = null) {
         // Add 1 default item
         addQuotationItem();
         
-        // Add default termins
+        // Add default termins synced with Settings Business Rules (AMB-03)
+        const dpPctRule = Math.max(1, Math.min(99, parseInt(window.STUDIO_BUSINESS_RULES?.dp_percentage ?? 20, 10) || 20));
         qTermins = [
-            { id: 1, name: 'DP 1 (Booking Fee)', type: 'Persentase (%)', value: 30 },
-            { id: 2, name: 'Pelunasan', type: 'Persentase (%)', value: 70 }
+            { id: 1, name: 'DP 1 (Booking Fee)', type: 'Persentase (%)', value: dpPctRule },
+            { id: 2, name: 'Pelunasan', type: 'Persentase (%)', value: Math.max(0, 100 - dpPctRule) }
         ];
     }
     
