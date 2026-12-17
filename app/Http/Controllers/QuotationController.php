@@ -84,6 +84,9 @@ class QuotationController extends Controller
         $existing = null;
         if (!empty($id) && Str::isUuid((string) $id)) {
             $existing = Quotation::where('user_id', $user->id)->where('id', $id)->first();
+            if (!$existing && Quotation::where('id', $id)->exists()) {
+                return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
+            }
             // BUG-05: Lock quotation read-only once approved by client
             if ($existing && $existing->status === 'Disetujui') {
                 return response()->json([

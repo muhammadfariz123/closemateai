@@ -23,7 +23,7 @@ class HrisController extends Controller
      */
     protected function getCurrentAuthUser(): ?User
     {
-        $userId = session('hris_user_id') ?: Auth::id();
+        $userId = Auth::id() ?: session('hris_user_id');
         return $userId ? User::find($userId) : null;
     }
 
@@ -43,7 +43,9 @@ class HrisController extends Controller
         if (in_array(strtolower((string) $user->role), ['owner', 'admin', 'hr', 'supervisor', 'finance'], true)) {
             return true;
         }
-        $emp = HrisEmployee::where('auth_user_id', $user->id)->first();
+        $emp = HrisEmployee::where('user_id', $user->getEffectiveOwnerId())
+            ->where('auth_user_id', $user->id)
+            ->first();
         return $emp && in_array(strtolower((string) $emp->role), ['owner', 'admin', 'hr', 'supervisor'], true);
     }
 
@@ -91,7 +93,7 @@ class HrisController extends Controller
     {
         User::ensurePenapictOwner();
 
-        $userId = session('hris_user_id') ?: Auth::id();
+        $userId = Auth::id() ?: session('hris_user_id');
         if ($userId) {
             $user = User::find($userId);
             if ($user) {
@@ -131,7 +133,7 @@ class HrisController extends Controller
         }
 
         // 2. Link owner employee profile if logged in
-        $userId = session('hris_user_id') ?: Auth::id();
+        $userId = Auth::id() ?: session('hris_user_id');
         $user = $userId ? User::find($userId) : null;
         if ($user && ($user->role === 'owner' || $user->id === $ownerId || empty($user->owner_id))) {
             $ownerEmp = HrisEmployee::where('user_id', $ownerId)
@@ -327,17 +329,17 @@ class HrisController extends Controller
             ['name' => 'Shift Siang (12:00 - 21:00 WIB)', 'start_time' => '12:00', 'end_time' => '21:00'],
         ];
 
-        $userId = session('hris_user_id') ?: Auth::id();
+        $userId = Auth::id() ?: session('hris_user_id');
         $user = $userId ? User::find($userId) : null;
         $empId = session('hris_active_emp_id');
 
         $employee = null;
-        if ($empId) {
-            $employee = HrisEmployee::find($empId);
+        if ($empId && $this->isAdminUser()) {
+            $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
         }
         if (!$employee && $user) {
-            $employee = HrisEmployee::where('auth_user_id', $user->id)->first()
-                     ?: HrisEmployee::where('email', $user->email)->first();
+            $employee = HrisEmployee::where('user_id', $ownerId)->where('auth_user_id', $user->id)->first()
+                     ?: HrisEmployee::where('user_id', $ownerId)->whereRaw('LOWER(email) = ?', [strtolower($user->email)])->first();
             if ($employee) {
                 session(['hris_active_emp_id' => $employee->id]);
             }
@@ -622,25 +624,48 @@ class HrisController extends Controller
     }
 
     /**
+     * SEC-04: Enforce strict tenant & role-based employee scoping on HRIS list queries.
+     */
+    protected function applyEmployeeScope(Request $request, $query, int $ownerId): ?\Illuminate\Http\JsonResponse
+    {
+        $isOwnerOrAdmin = $this->isAdminUser();
+        $activeEmp = ($isOwnerOrAdmin && session('hris_active_emp_id'))
+            ? (HrisEmployee::where('user_id', $ownerId)->find(session('hris_active_emp_id')) ?: $this->resolveAuthEmployee($ownerId, $request))
+            : $this->resolveAuthEmployee($ownerId, $request);
+
+        if (!$isOwnerOrAdmin) {
+            if ($activeEmp) {
+                $query->where('employee_id', $activeEmp->id);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+            return null;
+        }
+
+        if ($request->filled('employee_id')) {
+            $targetEmp = HrisEmployee::where('user_id', $ownerId)->find($request->input('employee_id'));
+            if (!$targetEmp) {
+                return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan.'], 404);
+            }
+            $query->where('employee_id', $targetEmp->id);
+        } elseif ($activeEmp && !$request->boolean('all')) {
+            $query->where('employee_id', $activeEmp->id);
+        }
+
+        return null;
+    }
+
+    /**
      * API: Attendance History
      */
     public function getAttendanceHistory(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $userId = session('hris_user_id') ?: Auth::id();
-        $user = $userId ? User::find($userId) : null;
-        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
-
         $month = $request->input('month', Carbon::now()->format('Y-m'));
 
         $query = HrisAttendance::where('user_id', $ownerId);
-        if (!$isOwnerOrAdmin && $activeEmp) {
-            $query->where('employee_id', $activeEmp->id);
-        } elseif ($request->filled('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
-        } elseif ($activeEmp) {
-            $query->where('employee_id', $activeEmp->id);
+        if ($denied = $this->applyEmployeeScope($request, $query, $ownerId)) {
+            return $denied;
         }
 
         $attendances = $query->where('date', 'like', "{$month}%")
@@ -704,18 +729,9 @@ class HrisController extends Controller
     public function getLeaves(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $userId = session('hris_user_id') ?: Auth::id();
-        $user = $userId ? User::find($userId) : null;
-        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
-
         $query = HrisLeave::where('user_id', $ownerId)->with('employee');
-        if (!$isOwnerOrAdmin && $activeEmp) {
-            $query->where('employee_id', $activeEmp->id);
-        } elseif ($request->filled('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
-        } elseif ($activeEmp && !$request->boolean('all')) {
-            $query->where('employee_id', $activeEmp->id);
+        if ($denied = $this->applyEmployeeScope($request, $query, $ownerId)) {
+            return $denied;
         }
 
         $leaves = $query->orderByDesc('created_at')->get();
@@ -788,18 +804,9 @@ class HrisController extends Controller
     public function getOvertimes(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $userId = session('hris_user_id') ?: Auth::id();
-        $user = $userId ? User::find($userId) : null;
-        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
-
         $query = HrisOvertime::where('user_id', $ownerId)->with('employee');
-        if (!$isOwnerOrAdmin && $activeEmp) {
-            $query->where('employee_id', $activeEmp->id);
-        } elseif ($request->filled('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
-        } elseif ($activeEmp && !$request->boolean('all')) {
-            $query->where('employee_id', $activeEmp->id);
+        if ($denied = $this->applyEmployeeScope($request, $query, $ownerId)) {
+            return $denied;
         }
 
         $overtimes = $query->orderByDesc('created_at')->get();
@@ -816,18 +823,9 @@ class HrisController extends Controller
     public function getPayrolls(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $userId = session('hris_user_id') ?: Auth::id();
-        $user = $userId ? User::find($userId) : null;
-        $activeEmp = session('hris_active_emp_id') ? HrisEmployee::find(session('hris_active_emp_id')) : ($user ? HrisEmployee::where('auth_user_id', $user->id)->first() : null);
-        $isOwnerOrAdmin = $user && ($user->hasOwnerAccess() || ($activeEmp && $activeEmp->role === 'owner'));
-
         $query = HrisPayroll::where('user_id', $ownerId)->with('employee');
-        if (!$isOwnerOrAdmin && $activeEmp) {
-            $query->where('employee_id', $activeEmp->id);
-        } elseif ($request->filled('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
-        } elseif ($activeEmp && !$request->input('all')) {
-            $query->where('employee_id', $activeEmp->id);
+        if ($denied = $this->applyEmployeeScope($request, $query, $ownerId)) {
+            return $denied;
         }
 
         $payrolls = $query->orderByDesc('period_month')->get();
@@ -844,8 +842,7 @@ class HrisController extends Controller
     public function updateProfile(Request $request)
     {
         $ownerId = $this->getOwnerId();
-        $empId = session('hris_active_emp_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $employee = $this->resolveAuthEmployee($ownerId, $request);
 
         if (!$employee) {
             return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan.'], 404);
@@ -957,7 +954,7 @@ class HrisController extends Controller
         $leave->save();
 
         if ($leave->status === 'approved' && strtolower($leave->type) === 'cuti tahunan') {
-            $emp = HrisEmployee::find($leave->employee_id);
+            $emp = HrisEmployee::where('user_id', $ownerId)->find($leave->employee_id);
             if ($emp) {
                 $emp->leave_balance = max(0, $emp->leave_balance - $leave->total_days);
                 $emp->save();
@@ -1235,6 +1232,11 @@ class HrisController extends Controller
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $empId = $request->input('employee_id');
+        $targetEmp = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        if (!$targetEmp) {
+            return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan pada studio ini.'], 404);
+        }
+        $empId = $targetEmp->id;
         $month = $request->input('period_month', Carbon::now()->format('Y-m'));
 
         $baseSalary = floatval($request->input('base_salary', 0));
@@ -1474,6 +1476,7 @@ class HrisController extends Controller
      */
     public function printRecap(Request $request)
     {
+        $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $month = $request->input('month', Carbon::now()->format('Y-m'));
         $division = $request->input('division', 'all');

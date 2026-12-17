@@ -232,6 +232,14 @@ class InvoiceController extends Controller
                 $existing = Invoice::where('user_id', $user->id)->where('id', $payloadId)->first();
             }
 
+            // SEC-04: Never allow updating/claiming another tenant's invoice UUID or missing route ID
+            if ($routeId !== null && !$existing) {
+                return response()->json(['success' => false, 'error' => 'Not found'], 404);
+            }
+            if (!empty($payloadId) && Str::isUuid((string) $payloadId) && !$existing && Invoice::where('id', $payloadId)->exists()) {
+                return response()->json(['success' => false, 'error' => 'Not found'], 404);
+            }
+
             $id = $existing ? $existing->id : ($payloadId && Str::isUuid((string) $payloadId) ? (string) $payloadId : Str::uuid()->toString());
 
             $pkgPrice = $this->parseNumber($request->input('package_price', 0));
@@ -274,6 +282,9 @@ class InvoiceController extends Controller
                 ], 422);
             }
             $bookingId = $request->input('booking_id') ?: ($existing ? $existing->booking_id : null);
+            if ($bookingId && !Booking::where('user_id', $user->id)->where('id', $bookingId)->exists()) {
+                return response()->json(['success' => false, 'error' => 'Booking tidak ditemukan.'], 404);
+            }
 
             // BUG-01: Never overwrite existing payments / booking paid_amount on invoice save!
             // Read current payments from Payment table if booking or existing invoice already has Payment records.

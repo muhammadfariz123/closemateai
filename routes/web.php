@@ -269,7 +269,7 @@ Route::get('/hris', [\App\Http\Controllers\HrisController::class, 'index'])->nam
 
 Route::middleware('auth')->group(function () {
     Route::get('/hris/payslip/{id}/print', [\App\Http\Controllers\HrisController::class, 'showPayslip']);
-    Route::get('/hris/recap/print', [\App\Http\Controllers\HrisController::class, 'printRecap']);
+    Route::get('/hris/recap/print', [\App\Http\Controllers\HrisController::class, 'printRecap'])->middleware('role:owner,finance');
 });
 
 Route::get('/api/hris/csrf-token', function () {

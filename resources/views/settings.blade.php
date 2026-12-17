@@ -163,7 +163,7 @@
 
         /* Responsive Mobile Layout */
         @media (max-width: 768px) {
-            .toast { top: 20px; right: 16px; left: 16px; justify-content: center; }
+            .toast { top: 76px; right: 16px; left: 16px; justify-content: center; }
             .sidebar {
                 width: 100% !important;
                 height: 64px !important;

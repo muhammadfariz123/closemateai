@@ -1032,4 +1032,320 @@ class FinalAuditVerificationTest extends TestCase
         $this->get('/progress/' . $booking->public_review_token)->assertStatus(404);
         $this->get('/review/' . $booking->public_progress_token)->assertStatus(404);
     }
+
+    public function test_ui02_toast_position_simulator_no_whatsapp_widget_overlap_and_calendar_max_width(): void
+    {
+        $owner = User::ensurePenapictOwner();
+
+        // 1. Authenticated admin pages must NOT render the WhatsApp "Chat with us" widget over "Tes AI Simulator"
+        $knowledgeHtml = $this->actingAs($owner)->get('/knowledge')->assertOk()->getContent();
+        $this->assertStringContainsString('Tes AI Simulator', $knowledgeHtml);
+        $this->assertStringNotContainsString('waGlobalWidget', $knowledgeHtml);
+        $this->assertStringNotContainsString('Chat with us', $knowledgeHtml);
+        $this->assertStringContainsString('top: 76px;', $knowledgeHtml);
+        $this->assertStringContainsString('top: 72px !important;', $knowledgeHtml);
+
+        // 2. Quotation toast container must clear header without duplicate top: 20px rule
+        $quotationHtml = $this->actingAs($owner)->get('/quotations')->assertOk()->getContent();
+        $this->assertStringContainsString('#toast-container { position: fixed; top: 76px;', $quotationHtml);
+        $this->assertStringNotContainsString('#toast-container { position: fixed; top: 20px;', $quotationHtml);
+
+        // 3. Custom Range calendar pickers must clamp width cleanly to viewport (max-width: calc(100vw - 32px))
+        $financeHtml = $this->actingAs($owner)->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('max-width: calc(100vw - 32px) !important;', $financeHtml);
+        $this->assertStringContainsString('overflow-x: auto !important;', $financeHtml);
+
+        $invoiceHtml = $this->actingAs($owner)->get('/invoices')->assertOk()->getContent();
+        $this->assertStringContainsString('max-width: calc(100vw - 32px);', $invoiceHtml);
+
+        // 4. Settings mobile & desktop toast clears topbar
+        $settingsHtml = $this->actingAs($owner)->get('/settings')->assertOk()->getContent();
+        $this->assertStringNotContainsString('.toast { top: 20px;', $settingsHtml);
+
+        // 5. Public landing page still displays WhatsApp widget for unauthenticated guests
+        auth()->logout();
+        $welcomeHtml = $this->get('/')->assertOk()->getContent();
+        $this->assertStringContainsString('Chat with us', $welcomeHtml);
+    }
+
+    public function test_sec04_strict_cross_vendor_isolation_across_sequential_and_uuid_apis(): void
+    {
+        $vendorA = User::ensurePenapictOwner();
+        $vendorB = User::create([
+            'name' => 'Vendor B Owner',
+            'business_name' => 'VENDOR B',
+            'email' => 'vendorb@studio.test',
+            'password' => bcrypt('SecretB123!'),
+            'role' => 'owner',
+            'email_verified_at' => now(),
+        ]);
+
+        // Seed Vendor B records across every module using sequential & UUID IDs
+        $bookingB = Booking::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $vendorB->id,
+            'client_name' => 'Klien Rahasia Vendor B',
+            'client_wa_number' => '6281234560000',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Rahasia B',
+            'package_price' => 12000000,
+            'paid_amount' => 3000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+
+        $quoteB = Quotation::create([
+            'id' => (string) Str::uuid(),
+            'user_id' => $vendorB->id,
+            'q_no' => 'QUO-VB-001',
+            'client' => 'Klien Quote B',
+            'status' => 'Draft',
+            'items' => [['name' => 'Foto B', 'qty' => 1, 'harga' => 5000000]],
+            'grandTotal' => 5000000,
+        ]);
+
+        $invoiceB = \App\Models\Invoice::create([
+            'id' => (string) Str::uuid(),
+            'user_id' => $vendorB->id,
+            'booking_id' => $bookingB->id,
+            'invoice_number' => 'INV-VB-001',
+            'client_name' => 'Klien Invoice B',
+            'grand_total' => 12000000,
+            'total_dp' => 3000000,
+            'remaining_balance' => 9000000,
+            'payment_status' => 'DP 1',
+            'status' => 'saved',
+        ]);
+
+        $chatB = \App\Models\Chat::create([
+            'user_id' => $vendorB->id,
+            'client_name' => 'Lead Rahasia B',
+            'client_wa_number' => '628111112222',
+            'status' => 'New Inquiry',
+        ]);
+
+        $expenseB = \App\Models\FinancialExpense::create([
+            'user_id' => $vendorB->id,
+            'expense_date' => '2026-12-15',
+            'name' => 'Sewa Lensa B',
+            'category' => 'Operasional',
+            'amount' => 750000,
+        ]);
+
+        $stockB = \App\Models\StockItem::create([
+            'user_id' => $vendorB->id,
+            'code' => 'STK-B-01',
+            'name' => 'Album Khusus Vendor B',
+            'category' => 'Album',
+            'stock_system' => 10,
+            'unit' => 'unit',
+            'price' => 200000,
+            'min_stock' => 2,
+        ]);
+
+        $reviewB = \App\Models\ClientReview::create([
+            'user_id' => $vendorB->id,
+            'booking_id' => $bookingB->id,
+            'client_name' => 'Reviewer B',
+            'rating_overall' => 5,
+            'comment' => 'Rahasia B',
+        ]);
+
+        $evalB = \App\Models\OfficeWorkEvaluation::create([
+            'user_id' => $vendorB->id,
+            'booking_id' => $bookingB->id,
+            'eval_date' => '2026-12-15',
+            'evaluator_name' => 'Owner B',
+            'staff_name' => 'Crew B',
+            'score_discipline' => 90,
+            'score_communication' => 90,
+            'score_quality' => 90,
+            'score_teamwork' => 90,
+            'average_score' => 90,
+        ]);
+
+        $faqB = \App\Models\Faq::create([
+            'user_id' => $vendorB->id,
+            'question' => 'Harga B?',
+            'answer' => 'Rahasia B',
+            'category' => 'General',
+        ]);
+
+        $empB = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorB->id,
+            'employee_code' => 'EMP-B01',
+            'name' => 'Crew Vendor B',
+            'email' => 'crewb@studio.test',
+            'role' => 'karyawan',
+            'base_salary' => 5000000,
+            'status' => 'active',
+        ]);
+
+        $leaveB = \App\Models\HrisLeave::create([
+            'user_id' => $vendorB->id,
+            'employee_id' => $empB->id,
+            'type' => 'Cuti Tahunan',
+            'start_date' => '2026-12-20',
+            'end_date' => '2026-12-21',
+            'total_days' => 2,
+            'reason' => 'Acara keluarga B',
+            'status' => 'pending',
+        ]);
+
+        $otB = \App\Models\HrisOvertime::create([
+            'user_id' => $vendorB->id,
+            'employee_id' => $empB->id,
+            'date' => '2026-12-15',
+            'start_time' => '18:00',
+            'end_time' => '20:00',
+            'duration_hours' => 2,
+            'description' => 'Lembur B',
+            'estimated_pay' => 50000,
+            'status' => 'pending',
+        ]);
+
+        $payB = \App\Models\HrisPayroll::create([
+            'user_id' => $vendorB->id,
+            'employee_id' => $empB->id,
+            'period_month' => '2026-12',
+            'base_salary' => 5000000,
+            'net_salary' => 5000000,
+            'status' => 'paid',
+        ]);
+
+        // Act as Vendor A and attempt cross-tenant read/update/delete on Vendor B's sequential & UUID IDs
+        $this->actingAs($vendorA);
+
+        // Bookings
+        $this->postJson('/api/bookings', [
+            'id' => $bookingB->id,
+            'client_name' => 'Hijack A',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket',
+            'package_price' => 1000000,
+        ])->assertStatus(404);
+        $this->deleteJson('/api/bookings/' . $bookingB->id)->assertStatus(404);
+        $this->postJson('/api/bookings/' . $bookingB->id . '/verify-dp', ['amount' => 1000000])->assertStatus(404);
+
+        // Quotations
+        $this->postJson('/api/quotations', [
+            'id' => $quoteB->id,
+            'client' => 'Hijack Quote',
+            'status' => 'Draft',
+            'items' => [['name' => 'X', 'qty' => 1, 'harga' => 100000]],
+        ])->assertStatus(404);
+        $this->postJson('/api/quotations/' . $quoteB->id . '/archive')->assertStatus(404);
+        $this->deleteJson('/api/quotations/' . $quoteB->id)->assertStatus(404);
+
+        // Invoices (including PUT hijack & cross-vendor booking_id reference)
+        $this->getJson('/api/invoices/' . $invoiceB->id)->assertStatus(404);
+        $this->putJson('/api/invoices/' . $invoiceB->id, [
+            'client_name' => 'Hijack Invoice',
+            'package_price' => 5000000,
+        ])->assertStatus(404);
+        $this->postJson('/api/invoices', [
+            'id' => $invoiceB->id,
+            'client_name' => 'Hijack Invoice Body',
+            'package_price' => 5000000,
+        ])->assertStatus(404);
+        $this->postJson('/api/invoices', [
+            'booking_id' => $bookingB->id,
+            'client_name' => 'Cross Booking Invoice',
+            'package_price' => 5000000,
+        ])->assertStatus(404);
+        $this->deleteJson('/api/invoices/' . $invoiceB->id)->assertStatus(404);
+        $this->postJson('/api/invoices/' . $invoiceB->id . '/pay')->assertStatus(404);
+        $this->postJson('/api/invoices/' . $invoiceB->id . '/record-payment', ['amount' => 500000])->assertStatus(404);
+
+        // Chats / Leads
+        $this->getJson('/api/chats/' . $chatB->id)->assertStatus(404);
+        $this->postJson('/api/chats/' . $chatB->id . '/edit', ['client_name' => 'Hijack Lead'])->assertStatus(404);
+        $this->deleteJson('/api/chats/' . $chatB->id)->assertStatus(404);
+
+        // Finance & Stock & Reviews & Evaluations & FAQs
+        $this->deleteJson('/api/finance/expenses/' . $expenseB->id)->assertStatus(404);
+        $this->postJson('/api/finance/operations/settle-payment/' . $bookingB->id)->assertStatus(404);
+        $this->postJson('/api/stock/items/' . $stockB->id, ['name' => 'Hijack Stock'])->assertStatus(404);
+        $this->deleteJson('/api/stock/items/' . $stockB->id)->assertStatus(404);
+        $this->deleteJson('/api/reviews/' . $reviewB->id)->assertStatus(404);
+        $this->deleteJson('/api/office-evaluations/' . $evalB->id)->assertStatus(404);
+        $this->postJson('/knowledge/faqs/' . $faqB->id . '/update', ['question' => 'H?', 'answer' => 'A'])->assertStatus(404);
+        $this->deleteJson('/knowledge/faqs/' . $faqB->id)->assertStatus(404);
+
+        // HRIS Cross-Tenant Isolation
+        $this->get('/hris/payslip/' . $payB->id . '/print')->assertStatus(404);
+        $this->postJson('/api/hris/switch-employee', ['employee_id' => $empB->id])->assertStatus(404);
+        $this->getJson('/api/hris/attendance/history?employee_id=' . $empB->id)->assertStatus(404);
+        $this->getJson('/api/hris/leaves?employee_id=' . $empB->id)->assertStatus(404);
+        $this->getJson('/api/hris/overtimes?employee_id=' . $empB->id)->assertStatus(404);
+        $this->getJson('/api/hris/payrolls?employee_id=' . $empB->id)->assertStatus(404);
+        $this->postJson('/api/hris/admin/payroll/save', [
+            'employee_id' => $empB->id,
+            'period_month' => '2026-12',
+            'base_salary' => 9999999,
+        ])->assertStatus(404);
+        $this->postJson('/api/hris/admin/leaves/' . $leaveB->id . '/action', ['action' => 'approved'])->assertStatus(404);
+        $this->postJson('/api/hris/admin/overtimes/' . $otB->id . '/action', ['action' => 'approved'])->assertStatus(404);
+        $this->deleteJson('/api/hris/admin/employees/' . $empB->id)->assertStatus(404);
+
+        // Verify Vendor B's DB rows remain completely untouched
+        $this->assertEquals('Klien Rahasia Vendor B', $bookingB->fresh()->client_name);
+        $this->assertEquals('Draft', $quoteB->fresh()->status);
+        $this->assertEquals($vendorB->id, $invoiceB->fresh()->user_id);
+        $this->assertEquals('Klien Invoice B', $invoiceB->fresh()->client_name);
+        $this->assertEquals('Lead Rahasia B', $chatB->fresh()->client_name);
+        $this->assertNotNull($expenseB->fresh());
+        $this->assertEquals('Album Khusus Vendor B', $stockB->fresh()->name);
+        $this->assertNotNull($reviewB->fresh());
+        $this->assertNotNull($evalB->fresh());
+        $this->assertNotNull($faqB->fresh());
+        $this->assertEquals('pending', $leaveB->fresh()->status);
+        $this->assertEquals('pending', $otB->fresh()->status);
+        $this->assertEquals(5000000.0, (float) $payB->fresh()->net_salary);
+
+        // Same-tenant non-admin staff cannot query another crew's employee_id or print studio recap
+        $crewA = User::create([
+            'name' => 'Crew A',
+            'business_name' => 'PENAPICT',
+            'email' => 'crewa@studio.test',
+            'password' => bcrypt('SecretCrew123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $vendorA->id,
+            'email_verified_at' => now(),
+        ]);
+        $empA1 = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorA->id,
+            'auth_user_id' => $crewA->id,
+            'employee_code' => 'EMP-A01',
+            'name' => 'Crew A',
+            'email' => 'crewa@studio.test',
+            'role' => 'karyawan',
+            'base_salary' => 4000000,
+            'status' => 'active',
+        ]);
+        $empA2 = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorA->id,
+            'employee_code' => 'EMP-A02',
+            'name' => 'Crew A Lain',
+            'email' => 'crewa2@studio.test',
+            'role' => 'karyawan',
+            'base_salary' => 4500000,
+            'status' => 'active',
+        ]);
+        $payA2 = \App\Models\HrisPayroll::create([
+            'user_id' => $vendorA->id,
+            'employee_id' => $empA2->id,
+            'period_month' => '2026-12',
+            'base_salary' => 4500000,
+            'net_salary' => 4500000,
+            'status' => 'paid',
+        ]);
+
+        $this->actingAs($crewA);
+        $this->getJson('/hris/recap/print')->assertStatus(403);
+        $this->get('/hris/recap/print')->assertStatus(302);
+        $this->get('/hris/payslip/' . $payA2->id . '/print')->assertStatus(403);
+        $payRes = $this->getJson('/api/hris/payrolls?employee_id=' . $empA2->id)->assertOk();
+        $this->assertCount(0, $payRes->json('payrolls'));
+    }
 }

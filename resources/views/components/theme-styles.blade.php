@@ -506,6 +506,8 @@
     }
     .daterangepicker, .flatpickr-calendar {
         max-width: calc(100vw - 32px) !important;
+        overflow-x: auto !important;
+        box-sizing: border-box !important;
     }
 </style>
 <script nonce="{{ $cspNonce ?? '' }}">

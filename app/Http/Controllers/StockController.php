@@ -344,7 +344,7 @@ class StockController extends Controller
             $opname->save();
 
             // Adjust stock system to match physical stock
-            $item = StockItem::find($opname->stock_item_id);
+            $item = StockItem::where('user_id', $ownerId)->find($opname->stock_item_id);
             if ($item) {
                 $item->stock_system = $opname->physical_stock;
                 $item->save();
@@ -573,7 +573,7 @@ class StockController extends Controller
 
             // Increase stock
             if ($trx->stock_item_id) {
-                $item = StockItem::find($trx->stock_item_id);
+                $item = StockItem::where('user_id', $ownerId)->find($trx->stock_item_id);
                 if ($item) {
                     $item->stock_system += $trx->qty;
                     $item->save();
