@@ -3541,14 +3541,27 @@ Terima kasih banyak! 🤍`;
         }
 
         // --- Duplikat Invoice ---
-        function duplikatInvoice(id) {
+        async function duplikatInvoice(id) {
+            const inv = getSavedInvoiceById(id);
+            let linkBooking = false;
+            if (inv && inv.booking_id) {
+                linkBooking = await window.confirmModal({
+                    title: 'Hubungkan Salinan ke Booking?',
+                    message: 'Apakah salinan invoice ini untuk booking yang sama (mis. tagihan termin berikutnya)?\n\nPilih "Hubungkan ke Booking" agar pembayaran pada salinan ikut memperbarui status booking, atau "Buat Terpisah" untuk klien lain.',
+                    confirmText: 'Hubungkan ke Booking',
+                    cancelText: 'Buat Terpisah',
+                    danger: false
+                });
+            }
+
             fetch(`/api/invoices/${id}/duplicate`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': csrfToken
-                }
+                },
+                body: JSON.stringify({ link_booking: linkBooking })
             })
             .then(res => res.json())
             .then(data => {

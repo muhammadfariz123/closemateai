@@ -42,6 +42,30 @@ class SpreadsheetMLReportService
         $sosmedSalaries = FinancialMasterSalary::where('user_id', $this->userId)->where('division', 'sosmed')->get();
         $monthlyOps = FinancialMonthlyOperation::where('user_id', $this->userId)->get();
         $expenses = $expenseQuery->get();
+
+        // AMB-02: Include published HRIS Payrolls as category "Gaji" in expenses & Excel totals
+        $payrollQuery = \App\Models\HrisPayroll::where('user_id', $this->userId)
+            ->where('status', 'paid')
+            ->with('employee');
+        if ($this->filterStart && $this->filterEnd) {
+            try {
+                $sMonth = \Carbon\Carbon::parse($this->filterStart, 'Asia/Jakarta')->format('Y-m');
+                $eMonth = \Carbon\Carbon::parse($this->filterEnd, 'Asia/Jakarta')->format('Y-m');
+                $payrollQuery->whereBetween('period_month', [$sMonth, $eMonth]);
+            } catch (\Throwable $e) {
+            }
+        }
+        $paidPayrolls = $payrollQuery->orderBy('period_month', 'asc')->get();
+        foreach ($paidPayrolls as $pr) {
+            $empName = $pr->employee ? $pr->employee->name : ('Karyawan #' . $pr->employee_id);
+            $prDate = $pr->payment_date ? \Carbon\Carbon::parse($pr->payment_date)->format('Y-m-d') : ($pr->period_month . '-01');
+            $expenses->push((object) [
+                'date' => $prDate,
+                'name' => 'Gaji HRIS: ' . $empName . ' (' . $pr->period_month . ')',
+                'description' => 'Kategori: Gaji (HRIS Payroll)',
+                'amount' => (float) $pr->net_salary,
+            ]);
+        }
         $albums = StockItem::where('user_id', $this->userId)->where('category', 'Album')->get();
 
         // If no albums found under category Album, fallback to all stock items

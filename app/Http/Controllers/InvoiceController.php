@@ -828,7 +828,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function duplicateInvoice($id)
+    public function duplicateInvoice(Request $request, $id)
     {
         $this->ensureSchemaReady();
         try {
@@ -844,6 +844,12 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Invoice sumber tidak ditemukan'], 404);
             }
 
+            $linkBooking = $request->boolean('link_booking', false);
+            $linkedBookingId = null;
+            if ($linkBooking && $source->booking_id && Booking::where('user_id', $user->id)->where('id', $source->booking_id)->exists()) {
+                $linkedBookingId = $source->booking_id;
+            }
+
             $today = Carbon::now('Asia/Jakarta')->toDateString();
             $newNumber = $this->generateInvoiceNumberLocked($user->id, $today, $user->invoice_format);
             $newId = Str::uuid()->toString();
@@ -851,7 +857,7 @@ class InvoiceController extends Controller
             $newInvoice = Invoice::create([
                 'id' => $newId,
                 'user_id' => $user->id,
-                'booking_id' => null, // copy starts clean without overwriting another booking's payments
+                'booking_id' => $linkedBookingId,
                 'invoice_number' => $newNumber,
                 'invoice_date' => $today,
                 'vendor_name' => $source->vendor_name ?: ($user->business_name ?? $user->name),
@@ -899,6 +905,7 @@ class InvoiceController extends Controller
             );
 
             $count = Invoice::where('user_id', $user->id)->count();
+            $newInvoice = $this->hydrateInvoicePaymentState($newInvoice);
 
             return response()->json([
                 'success' => true,

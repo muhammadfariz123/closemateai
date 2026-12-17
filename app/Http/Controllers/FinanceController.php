@@ -62,6 +62,101 @@ class FinanceController extends Controller
         }
     }
 
+    /**
+     * AMB-02: Shared query for official published HRIS Payroll rows (authoritative salary source).
+     */
+    private function getPaidPayrolls(array $ownerIds, ?string $startDate = null, ?string $endDate = null)
+    {
+        $query = \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)
+            ->where('status', 'paid')
+            ->with('employee');
+
+        if ($startDate && $endDate) {
+            try {
+                $sMonth = \Carbon\Carbon::parse($startDate)->format('Y-m');
+                $eMonth = \Carbon\Carbon::parse($endDate)->format('Y-m');
+                $query->whereBetween('period_month', [$sMonth, $eMonth]);
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return $query->orderByDesc('period_month')->get();
+    }
+
+    /**
+     * AMB-02: Build Tim & Gaji summary prioritizing published HRIS Payroll as the official source.
+     */
+    private function buildAuthoritativeTeamCrewData(array $ownerIds, $employees, $bookings, ?string $startDate = null, ?string $endDate = null): array
+    {
+        $paidPayrolls = $this->getPaidPayrolls($ownerIds, $startDate, $endDate);
+        $payrollsByEmp = $paidPayrolls->groupBy('employee_id');
+
+        $teamData = [];
+        $totalCrewSalary = 0.0;
+
+        foreach ($employees as $emp) {
+            $countSessions = 0;
+            foreach ($bookings as $b) {
+                $crewDetails = strtolower(($b->crew_fee_details ? json_encode($b->crew_fee_details) : '') . ' ' . $b->marketing_name . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
+                if (stripos($crewDetails, strtolower($emp->name)) !== false) {
+                    $countSessions++;
+                }
+            }
+
+            $empPayrolls = $payrollsByEmp->get($emp->id);
+            if ($empPayrolls && $empPayrolls->isNotEmpty()) {
+                $base = (float) $empPayrolls->sum('base_salary');
+                $mealTransport = (float) $empPayrolls->sum('allowance');
+                $overtime = (float) $empPayrolls->sum('overtime_pay');
+                $bonus = (float) $empPayrolls->sum('bonus');
+                $netSalary = (float) $empPayrolls->sum('net_salary');
+                $payrollSource = 'HRIS Payroll';
+            } else {
+                $base = (float) ($emp->base_salary ?: 0);
+                $mealRate = (float) ($emp->meal_rate ?: 50000);
+                $mealTransport = $countSessions * $mealRate;
+                $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
+                $sessionOvertime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+                $hrisApprovedOvertimePay = (float) \App\Models\HrisOvertime::whereIn('user_id', $ownerIds)
+                    ->where('employee_id', $emp->id)
+                    ->where('status', 'approved')
+                    ->sum('estimated_pay');
+                $overtime = max($sessionOvertime, $hrisApprovedOvertimePay);
+                $bonusRate = (float) ($emp->bonus_rate ?: 100000);
+                $bonus = $countSessions * $bonusRate;
+                $netSalary = $base + $mealTransport + $overtime + $bonus;
+                $payrollSource = 'Master HRIS (Belum Diterbitkan)';
+            }
+
+            $totalCrewSalary += $netSalary;
+
+            $teamData[] = [
+                'id' => $emp->id,
+                'name' => $emp->name,
+                'division' => $emp->division ?: 'Studio',
+                'position' => $emp->position ?: 'Kru',
+                'sessions' => $countSessions,
+                'base_salary' => $base,
+                'meal_rate' => (float) ($emp->meal_rate ?: 50000),
+                'meal_transport' => $mealTransport,
+                'overtime_rate' => (float) ($emp->overtime_rate ?: 75000),
+                'overtime' => $overtime,
+                'bonus_rate' => (float) ($emp->bonus_rate ?: 100000),
+                'bonus' => $bonus,
+                'net_salary' => $netSalary,
+                'payroll_source' => $payrollSource,
+                'bank_name' => $emp->bank_name ?: '-',
+                'bank_account' => $emp->bank_account ?: '-',
+            ];
+        }
+
+        return [
+            'team_data' => $teamData,
+            'total_salary' => $totalCrewSalary,
+            'paid_payrolls' => $paidPayrolls,
+        ];
+    }
+
     public function exportCsv(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
@@ -90,10 +185,12 @@ class FinanceController extends Controller
         $officeEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $ownerId)->orderByDesc('created_at')->get();
         $reviews = \App\Models\ClientReview::where('user_id', $ownerId)->orderByDesc('created_at')->get();
         [$definedPackages, $definedAddons] = $this->syncPackagesAndAddonsFromBookings($ownerId, $bookings);
+        $teamSummary = $this->buildAuthoritativeTeamCrewData([$ownerId], $employees, $bookings, $startDate, $endDate);
+        $paidPayrolls = $teamSummary['paid_payrolls'];
 
         $filename = 'laporan-keuangan-penapict-' . date('Y-m-d') . '.csv';
 
-        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $officeEvals, $reviews, $definedPackages, $definedAddons, $ownerId, $startDate, $endDate) {
+        return response()->streamDownload(function () use ($bookings, $expenses, $employees, $teamSummary, $paidPayrolls, $officeEvals, $reviews, $definedPackages, $definedAddons, $ownerId, $startDate, $endDate) {
             $out = fopen('php://output', 'w');
             // Write UTF-8 BOM so Microsoft Excel renders accents and currency properly
             fwrite($out, "\xEF\xBB\xBF");
@@ -113,7 +210,8 @@ class FinanceController extends Controller
             $sisaPiutang = max(0, $totalOmset - $uangMasuk);
             $pengeluaranOps = $bookings->sum('total_operational_cost');
             $pengeluaranLain = $expenses->sum('amount');
-            $totalPengeluaran = $pengeluaranOps + $pengeluaranLain;
+            $pengeluaranGajiHris = (float) $paidPayrolls->sum('net_salary');
+            $totalPengeluaran = $pengeluaranOps + $pengeluaranLain + $pengeluaranGajiHris;
             $labaBersih = $totalOmset - $totalPengeluaran;
             $cashFlow = $uangMasuk - $totalPengeluaran;
 
@@ -124,9 +222,10 @@ class FinanceController extends Controller
             fputcsv($out, ['Sisa Piutang Klien', $sisaPiutang, 'Tagihan klien yang belum lunas']);
             fputcsv($out, ['Biaya Operasional Acara', $pengeluaranOps, 'Total honor tim dan operasional paket']);
             fputcsv($out, ['Biaya Pengeluaran Lainnya', $pengeluaranLain, 'Biaya operasional kantor, transport, alat']);
-            fputcsv($out, ['Total Seluruh Pengeluaran', $totalPengeluaran, 'Akumulasi seluruh biaya operasional & umum']);
-            fputcsv($out, ['Net Cash Flow (Kas Riil - Beban)', $cashFlow, $cashFlow >= 0 ? 'Surplus Kas' : 'Defisit Kas']);
-            fputcsv($out, ['Proyeksi Laba Bersih', $labaBersih, 'Estimasi laba bersih setelah seluruh tagihan lunas']);
+            fputcsv($out, ['Biaya Gaji Karyawan (HRIS Payroll)', $pengeluaranGajiHris, 'Gaji resmi yang diterbitkan di HRIS Payroll (kategori Gaji)']);
+            fputcsv($out, ['Total Seluruh Pengeluaran', $totalPengeluaran, 'Akumulasi seluruh biaya operasional, umum, dan gaji HRIS']);
+            fputcsv($out, ['Kas Bersih (Uang Masuk - Pengeluaran)', $cashFlow, $cashFlow >= 0 ? 'Surplus Kas' : 'Defisit Kas']);
+            fputcsv($out, ['Laba (Nilai Kontrak)', $labaBersih, 'Total nilai kontrak dikurangi seluruh pengeluaran']);
             fputcsv($out, []);
 
             // 2. Data Acara / Booking
@@ -183,53 +282,44 @@ class FinanceController extends Controller
                     $e->description ?? $e->notes ?? ''
                 ]);
             }
-            if ($expenses->isEmpty()) {
+            foreach ($paidPayrolls as $pr) {
+                $empName = $pr->employee ? $pr->employee->name : ('Karyawan #' . $pr->employee_id);
+                $prDate = $pr->payment_date ? \Carbon\Carbon::parse($pr->payment_date)->format('Y-m-d') : ($pr->period_month . '-01');
+                fputcsv($out, [
+                    $noExp++,
+                    $prDate,
+                    'Gaji',
+                    'Gaji HRIS: ' . $empName . ' (' . $pr->period_month . ')',
+                    (float) $pr->net_salary,
+                    'Slip gaji resmi HRIS Payroll (' . ($pr->employee->division ?? 'Studio') . ')'
+                ]);
+            }
+            if ($expenses->isEmpty() && $paidPayrolls->isEmpty()) {
                 fputcsv($out, ['-', 'Belum ada pengeluaran operasional', '-', '-', 0, '-']);
             }
             fputcsv($out, []);
 
-            // 4. Rincian Payroll & Gaji Kru
-            fputcsv($out, ['4. LAPORAN TIM & GAJI (KINERJA KARYAWAN)']);
+            // 4. Rincian Payroll & Gaji Kru (Sumber Resmi: HRIS Payroll)
+            fputcsv($out, ['4. LAPORAN TIM & GAJI (SUMBER RESMI HRIS PAYROLL)']);
             fputcsv($out, ['No', 'Nama Kru / Karyawan', 'Divisi', 'Jabatan / Posisi', 'Beban Sesi (Event)', 'Gaji Pokok', 'Uang Makan / Jalan', 'Uang Lembur', 'Bonus Proyek', 'Total Gaji Bersih', 'Bank', 'No Rekening']);
             $noCrew = 1;
-            foreach ($employees as $emp) {
-                $countSessions = 0;
-                foreach ($bookings as $b) {
-                    $crewDetails = strtolower(($b->crew_fee_details ? json_encode($b->crew_fee_details) : '') . ' ' . $b->marketing_name . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
-                    if (stripos($crewDetails, strtolower($emp->name)) !== false) {
-                        $countSessions++;
-                    }
-                }
-                $base = (float) ($emp->base_salary ?: 0);
-                $mealRate = (float) ($emp->meal_rate ?: 50000);
-                $mealTransport = $countSessions * $mealRate;
-                $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
-                $sessionOvertime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
-                $hrisApprovedOvertimePay = (float) \App\Models\HrisOvertime::where('user_id', $ownerId)
-                    ->where('employee_id', $emp->id)
-                    ->where('status', 'approved')
-                    ->sum('estimated_pay');
-                $overtime = max($sessionOvertime, $hrisApprovedOvertimePay);
-                $bonusRate = (float) ($emp->bonus_rate ?: 100000);
-                $bonus = $countSessions * $bonusRate;
-                $netSalary = $base + $mealTransport + $overtime + $bonus;
-
+            foreach ($teamSummary['team_data'] as $td) {
                 fputcsv($out, [
                     $noCrew++,
-                    $emp->name,
-                    $emp->division ?: 'Studio',
-                    $emp->position ?: 'Kru',
-                    $countSessions,
-                    $base,
-                    $mealTransport,
-                    $overtime,
-                    $bonus,
-                    $netSalary,
-                    $emp->bank_name ?: '-',
-                    $emp->bank_account ?: '-'
+                    $td['name'],
+                    $td['division'],
+                    $td['position'],
+                    $td['sessions'],
+                    $td['base_salary'],
+                    $td['meal_transport'],
+                    $td['overtime'],
+                    $td['bonus'],
+                    $td['net_salary'],
+                    $td['bank_name'],
+                    $td['bank_account']
                 ]);
             }
-            if ($employees->isEmpty()) {
+            if (empty($teamSummary['team_data'])) {
                 fputcsv($out, ['-', 'Belum ada data karyawan/kru', '-', '-', 0, 0, 0, 0, 0, 0, '-', '-']);
             }
             fputcsv($out, []);
@@ -575,12 +665,35 @@ class FinanceController extends Controller
             if (empty($exp->category)) {
                 $exp->category = 'Operasional';
             }
+            $exp->is_hris_payroll = false;
             return $exp;
         });
 
+        // AMB-02: Automatically include published HRIS Payrolls as category "Gaji" in Keuangan expenses
+        $paidPayrolls = $this->getPaidPayrolls(
+            [$ownerId],
+            $request->query('start'),
+            $request->query('end')
+        );
+        foreach ($paidPayrolls as $pr) {
+            $empName = $pr->employee ? $pr->employee->name : ('Karyawan #' . $pr->employee_id);
+            $prDate = $pr->payment_date ? \Carbon\Carbon::parse($pr->payment_date)->format('Y-m-d') : ($pr->period_month . '-01');
+            $expenses->push((object) [
+                'id' => 'hris-payroll-' . $pr->id,
+                'user_id' => $pr->user_id,
+                'booking_id' => null,
+                'name' => 'Gaji HRIS: ' . $empName . ' (' . $pr->period_month . ')',
+                'category' => 'Gaji',
+                'amount' => (float) $pr->net_salary,
+                'date' => $prDate,
+                'description' => 'Gaji resmi diterbitkan dari HRIS Payroll',
+                'is_hris_payroll' => true,
+            ]);
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $expenses,
+            'data' => $expenses->values(),
         ]);
     }
 
@@ -1098,8 +1211,8 @@ class FinanceController extends Controller
     {
         $actor = auth()->user();
         $owner = $this->getEffectiveOwnerUser();
-        if (!$actor || !$actor->hasOwnerAccess() || !$owner) {
-            return response()->json(['success' => false, 'message' => 'Hanya Owner atau Finance & Accounting yang dapat membersihkan data sampel.'], 403);
+        if (!$actor || !$actor->isOwner() || !$owner) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner studio yang dapat membersihkan data sampel.'], 403);
         }
 
         $confirmation = strtoupper(trim((string) $request->input('confirmation_text', '')));
@@ -1274,50 +1387,9 @@ class FinanceController extends Controller
             }
             $bookings = $bookingQuery->get();
 
-        $teamData = [];
-        $totalCrewSalary = 0;
-        foreach ($employees as $emp) {
-            $countSessions = 0;
-            foreach ($bookings as $b) {
-                $crewDetails = strtolower(($b->crew_fee_details ? json_encode($b->crew_fee_details) : '') . ' ' . $b->marketing_name . ' ' . ($b->extras_detail ? json_encode($b->extras_detail) : ''));
-                if (stripos($crewDetails, strtolower($emp->name)) !== false) {
-                    $countSessions++;
-                }
-            }
-
-            $base = (float) ($emp->base_salary ?: 0);
-            $mealRate = (float) ($emp->meal_rate ?: 50000);
-            $mealTransport = $countSessions * $mealRate;
-            $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
-            $sessionOvertime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
-            $hrisApprovedOvertimePay = (float) \App\Models\HrisOvertime::whereIn('user_id', $ownerIds)
-                ->where('employee_id', $emp->id)
-                ->where('status', 'approved')
-                ->sum('estimated_pay');
-            $overtime = max($sessionOvertime, $hrisApprovedOvertimePay);
-            $bonusRate = (float) ($emp->bonus_rate ?: 100000);
-            $bonus = $countSessions * $bonusRate;
-            $netSalary = $base + $mealTransport + $overtime + $bonus;
-            $totalCrewSalary += $netSalary;
-
-            $teamData[] = [
-                'id' => $emp->id,
-                'name' => $emp->name,
-                'division' => $emp->division ?: 'Studio',
-                'position' => $emp->position ?: 'Kru',
-                'sessions' => $countSessions,
-                'base_salary' => $base,
-                'meal_rate' => $mealRate,
-                'meal_transport' => $mealTransport,
-                'overtime_rate' => $overtimeRate,
-                'overtime' => $overtime,
-                'bonus_rate' => $bonusRate,
-                'bonus' => $bonus,
-                'net_salary' => $netSalary,
-                'bank_name' => $emp->bank_name ?: '-',
-                'bank_account' => $emp->bank_account ?: '-',
-            ];
-        }
+        $teamSummary = $this->buildAuthoritativeTeamCrewData($ownerIds, $employees, $bookings, $startDate, $endDate);
+        $teamData = $teamSummary['team_data'];
+        $totalCrewSalary = $teamSummary['total_salary'];
 
         $avgRating = $reviews->count() > 0 ? round($reviews->avg('rating_overall'), 1) : 0;
 

@@ -1348,4 +1348,214 @@ class FinalAuditVerificationTest extends TestCase
         $payRes = $this->getJson('/api/hris/payrolls?employee_id=' . $empA2->id)->assertOk();
         $this->assertCount(0, $payRes->json('payrolls'));
     }
+
+    public function test_rt02_invoice_duplicate_supports_optional_booking_link_and_shows_link_badge(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $booking = Booking::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $owner->id,
+            'client_name' => 'Mempelai Termin RT02',
+            'client_wa_number' => '6281234500099',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Gold',
+            'package_price' => 10000000,
+            'dp_required' => 2000000,
+            'paid_amount' => 0,
+            'payment_status' => 'Menunggu DP',
+            'lead_source' => 'Instagram',
+        ]);
+
+        $inv = \App\Models\Invoice::create([
+            'id' => (string) Str::uuid(),
+            'user_id' => $owner->id,
+            'booking_id' => $booking->id,
+            'invoice_number' => 'INV-202612-RT02',
+            'client_name' => 'Mempelai Termin RT02',
+            'package_name' => 'Paket Gold',
+            'package_price' => 10000000,
+            'grand_total' => 10000000,
+            'remaining_balance' => 10000000,
+            'payment_status' => 'Belum Dibayar',
+            'status' => 'saved',
+        ]);
+
+        // Unlinked duplicate
+        $unlinkedRes = $this->postJson('/api/invoices/' . $inv->id . '/duplicate', ['link_booking' => false])->assertOk();
+        $this->assertNull($unlinkedRes->json('invoice.booking_id'));
+
+        // Linked duplicate (same booking, next payment term)
+        $linkedRes = $this->postJson('/api/invoices/' . $inv->id . '/duplicate', ['link_booking' => true])->assertOk();
+        $linkedId = $linkedRes->json('invoice.id');
+        $this->assertEquals($booking->id, $linkedRes->json('invoice.booking_id'));
+        $this->assertDatabaseHas('invoices', [
+            'id' => $linkedId,
+            'booking_id' => $booking->id,
+        ]);
+
+        // Recording payment on the linked copy updates the booking status & Finance paid_amount
+        $this->postJson('/api/invoices/' . $linkedId . '/record-payment', [
+            'amount' => 2000000,
+            'method' => 'Transfer Bank',
+            'note' => 'Termin via Salinan Terhubung',
+        ])->assertOk();
+
+        $booking->refresh();
+        $this->assertEquals(2000000.0, (float) $booking->paid_amount);
+        $this->assertEquals('DP 1', $booking->payment_status);
+
+        // UI renders badges and booking-link confirmation prompt for duplicate
+        $invoiceHtml = $this->get('/invoices')->assertOk()->getContent();
+        $this->assertStringContainsString('Tidak terhubung ke booking', $invoiceHtml);
+        $this->assertStringContainsString('Terhubung ke Booking', $invoiceHtml);
+        $this->assertStringContainsString('Hubungkan Salinan ke Booking?', $invoiceHtml);
+        $this->assertStringContainsString('link_booking: linkBooking', $invoiceHtml);
+    }
+
+    public function test_amb09_sample_data_reset_is_owner_only_requires_phrase_backs_up_and_preserves_real_data(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $finance = User::create([
+            'name' => 'Finance Staff',
+            'business_name' => 'PENAPICT',
+            'email' => 'finance.amb09@penapict.my.id',
+            'password' => bcrypt('SecretFin123!'),
+            'role' => 'finance',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+
+        $realBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Real Booking Asli',
+            'event_date' => '2026-12-28',
+            'package_name' => 'Paket Real',
+            'package_price' => 10000000,
+            'is_sample' => false,
+        ]);
+        $sampleBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Sample Booking Uji',
+            'event_date' => '2026-12-29',
+            'package_name' => 'Paket Sample',
+            'package_price' => 5000000,
+            'is_sample' => true,
+        ]);
+        $sampleExpense = \App\Models\FinancialExpense::create([
+            'user_id' => $owner->id,
+            'name' => 'Expense Sampel',
+            'category' => 'Operasional',
+            'amount' => 100000,
+            'date' => '2026-12-15',
+            'is_sample' => true,
+        ]);
+
+        // Finance role must NOT access reset-sample-data or see reset button
+        $this->actingAs($finance);
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'HAPUS DATA SAMPEL'])->assertStatus(403);
+        $finHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringNotContainsString('id="btnResetSampleData"', $finHtml);
+
+        // Owner sees reset button, fails without exact confirmation, succeeds with HAPUS DATA SAMPEL + backup
+        $this->actingAs($owner);
+        $ownerFinHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('id="btnResetSampleData"', $ownerFinHtml);
+
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'SALAH'])->assertStatus(422);
+        $this->assertDatabaseHas('bookings', ['id' => $sampleBooking->id]);
+
+        $res = $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'HAPUS DATA SAMPEL'])->assertOk();
+        $backupFile = $res->json('backup_file');
+        $this->assertNotEmpty($backupFile);
+        $this->assertTrue(File::exists(storage_path('app/backups/' . $backupFile)));
+
+        $this->assertDatabaseMissing('bookings', ['id' => $sampleBooking->id]);
+        $this->assertDatabaseMissing('financial_expenses', ['id' => $sampleExpense->id]);
+        $this->assertDatabaseHas('bookings', ['id' => $realBooking->id]);
+
+        $analytics = $this->getJson('/api/finance/analytics')->assertOk();
+        $this->assertEquals(0, (int) $analytics->json('data.sample_counts.total'));
+
+        File::delete(storage_path('app/backups/' . $backupFile));
+    }
+
+    public function test_amb01_finance_page_labels_laba_nilai_kontrak_and_kas_bersih_distinctly(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $html = $this->actingAs($owner)->get('/finance')->assertOk()->getContent();
+
+        $this->assertStringContainsString('LABA (NILAI KONTRAK)', $html);
+        $this->assertStringContainsString('Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara', $html);
+        $this->assertStringContainsString('Kas Bersih', $html);
+        $this->assertStringContainsString('Rumus: Uang masuk aktual dikurangi total pengeluaran', $html);
+        $this->assertStringContainsString("const kasBersih = uangMasuk - totalPengeluaran;", $html);
+        $this->assertStringContainsString("document.getElementById('tooltip_profit').innerText = (kasBersih < 0 ? '- Rp ' : 'Rp ') + formatRupiah(Math.abs(kasBersih));", $html);
+    }
+
+    public function test_amb02_hris_payroll_is_single_official_source_in_expenses_team_csv_and_excel(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        $emp = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'EMP-AMB02',
+            'name' => 'Raka Resmi HRIS',
+            'division' => 'Fotografer',
+            'position' => 'Lead Photographer',
+            'base_salary' => 6000000,
+            'status' => 'active',
+        ]);
+
+        \App\Models\HrisPayroll::create([
+            'user_id' => $owner->id,
+            'employee_id' => $emp->id,
+            'period_month' => '2026-12',
+            'base_salary' => 6000000,
+            'allowance' => 500000,
+            'overtime_pay' => 250000,
+            'bonus' => 250000,
+            'net_salary' => 7000000,
+            'status' => 'paid',
+            'payment_date' => '2026-12-15',
+        ]);
+
+        // 1. /api/finance/expenses includes published HRIS Payroll as category "Gaji"
+        $expRes = $this->getJson('/api/finance/expenses?start=2026-12-01&end=2026-12-31')->assertOk();
+        $gajiItem = collect($expRes->json('data'))->firstWhere('category', 'Gaji');
+        $this->assertNotNull($gajiItem);
+        $this->assertEquals(7000000.0, (float) $gajiItem['amount']);
+        $this->assertTrue((bool) $gajiItem['is_hris_payroll']);
+
+        // 2. Analytics & Tim/Gaji panel prioritize HRIS Payroll (Rp 7.000.000, not master Rp 6.000.000)
+        $analytics = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
+        $this->assertEquals(7000000.0, (float) $analytics->json('data.team.total_salary'));
+        $crewRow = collect($analytics->json('data.team.crew_list'))->firstWhere('id', $emp->id);
+        $this->assertNotNull($crewRow);
+        $this->assertEquals(7000000.0, (float) $crewRow['net_salary']);
+        $this->assertEquals('HRIS Payroll', $crewRow['payroll_source']);
+        $this->assertEquals(7000000.0, (float) $analytics->json('data.operations.hris_payroll_cost'));
+        $this->assertEquals(7000000.0, (float) $analytics->json('data.team.hris_payroll_cost'));
+
+        // 3. Finance CSV export includes HRIS Payroll in Section 1, Section 3 (Gaji), and Section 4
+        $csvRes = $this->get('/api/finance/export/csv?start=2026-12-01&end=2026-12-31')->assertOk();
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString('Biaya Gaji Karyawan (HRIS Payroll)', $csvContent);
+        $this->assertStringContainsString('Gaji HRIS: Raka Resmi HRIS (2026-12)', $csvContent);
+        $this->assertStringContainsString(',Gaji,', $csvContent);
+        $this->assertStringContainsString('7000000', $csvContent);
+
+        // 4. Excel report service includes HRIS Payroll
+        $xml = (new \App\Services\SpreadsheetMLReportService($owner->id, '2026-12-01', '2026-12-31'))->generateXml();
+        $this->assertStringContainsString('Gaji HRIS: Raka Resmi HRIS (2026-12)', $xml);
+        $this->assertStringContainsString('7000000', $xml);
+
+        // 5. Finance Tim & Gaji UI is read-only & filter dropdown includes Gaji
+        $financeHtml = $this->get('/finance')->assertOk()->getContent();
+        $this->assertStringContainsString('<option value="Gaji">Gaji</option>', $financeHtml);
+        $this->assertStringContainsString('Kelola di HRIS Payroll', $financeHtml);
+        $this->assertStringNotContainsString('+ Tambah Kru &amp; Gaji', $financeHtml);
+    }
 }

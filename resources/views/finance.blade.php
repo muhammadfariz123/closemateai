@@ -522,6 +522,7 @@
                     <option value="Akomodasi">Akomodasi</option>
                     <option value="Cetak & Album">Cetak & Album</option>
                     <option value="Marketing">Marketing</option>
+                    <option value="Gaji">Gaji</option>
                     <option value="Operasional">Operasional</option>
                     <option value="Lainnya">Lainnya</option>
                 </select>
@@ -612,22 +613,19 @@
                 <div class="section-header">
                     <div class="section-title">
                         <h3>1. Rincian Pendapatan &amp; Beban Kerja Kru</h3>
-                        <p>Pemisahan gaji pokok, operasional jalan, lembur, bonus proyek, dan total sesi foto sebulan</p>
+                        <p>Sumber resmi: HRIS Payroll (tampilan baca saja) &bull; Gaji diterbitkan otomatis masuk kategori &ldquo;Gaji&rdquo; di Pengeluaran &amp; Ekspor</p>
                     </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                        <button class="btn btn-primary" onclick="openEmployeeModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-user-plus"></i> + Tambah Kru &amp; Gaji
-                        </button>
-                        <button class="btn btn-outline" onclick="openMasterModal()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
-                            <i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Atur Master Gaji &amp; Kru
-                        </button>
+                        <a href="/hris" class="btn btn-primary" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;">
+                            <i class="fa-solid fa-up-right-from-square"></i> Kelola di HRIS Payroll
+                        </a>
                         <button class="btn btn-outline" onclick="exportTeamPayrollCsv()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-file-csv" style="color: #10b981;"></i> Ekspor Payroll (.csv)
                         </button>
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
                         </button>
-                        @if(auth()->user()?->hasOwnerAccess())
+                        @if(auth()->user()?->isOwner())
                         <button class="btn btn-outline" id="btnResetSampleData" onclick="resetSampleDataPrompt()" style="display: none; font-size: 12px; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
                             <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (<span id="sampleDataCountBadge">0</span>)
                         </button>
@@ -1430,7 +1428,7 @@
                     <h2 style="font-size: 18px; font-weight: 600; margin-bottom: 4px; color: #1e293b;">
                         <i class="fa-solid fa-sliders" style="color: #6366f1; margin-right: 6px;"></i> Kelola Master Biaya &amp; Gaji
                     </h2>
-                    <p style="font-size: 13px; color: var(--text-muted); margin: 0;">Pengaturan nilai gaji divisi dan biaya operasional bulanan yang masuk ke tab Excel.</p>
+                    <p style="font-size: 13px; color: var(--text-muted); margin: 0;">Pengaturan biaya operasional bulanan &amp; referensi Excel. <strong>Sumber gaji resmi karyawan dikelola di HRIS Payroll.</strong></p>
                 </div>
                 <button onclick="closeMasterModal()" style="background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer;"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -1815,7 +1813,8 @@
                             tanggal: e.date ? e.date.substring(0, 10) : '',
                             judul: e.name || '',
                             nominal: Number(e.amount) || 0,
-                            catatan: e.description || ''
+                            catatan: e.description || '',
+                            isHrisPayroll: Boolean(e.is_hris_payroll)
                         }));
                         calculateFinance();
                     }
@@ -2787,11 +2786,14 @@
                     const tbodyCrews = document.getElementById('tbody_team_crews');
                     if (tbodyCrews && Array.isArray(d.team.crew_list)) {
                         if (d.team.crew_list.length === 0) {
-                            tbodyCrews.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 32px;"><i class="fa-solid fa-users" style="font-size: 26px; opacity: 0.35; margin-bottom: 8px; display: block;"></i>Belum ada data kru &amp; gaji di sistem. Klik tombol <strong>"+ Tambah Kru &amp; Gaji"</strong> untuk mulai menginput data personal dan gaji karyawan Anda.</td></tr>`;
+                            tbodyCrews.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 32px;"><i class="fa-solid fa-users" style="font-size: 26px; opacity: 0.35; margin-bottom: 8px; display: block;"></i>Belum ada data karyawan/payroll di HRIS. Kelola karyawan dan terbitkan slip gaji melalui menu <a href="/hris" style="color: var(--primary); font-weight: 600;">HRIS Payroll</a>.</td></tr>`;
                         } else {
                             tbodyCrews.innerHTML = d.team.crew_list.map(c => `
                                 <tr>
-                                    <td><strong>${window.escapeHtml(c.name || '-')}</strong></td>
+                                    <td>
+                                        <strong>${window.escapeHtml(c.name || '-')}</strong>
+                                        <div style="font-size: 10px; color: ${c.payroll_source === 'HRIS Payroll' ? '#15803d' : '#64748b'}; font-weight: 600;">${window.escapeHtml(c.payroll_source || 'HRIS Payroll')}</div>
+                                    </td>
                                     <td><span class="badge" style="background:#e0f2fe; color:#0369a1; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:600;">${window.escapeHtml(c.position || c.division || '-')}</span></td>
                                     <td style="text-align: center;"><strong>${c.sessions} Sesi</strong></td>
                                     <td style="text-align: right;">Rp ${new Intl.NumberFormat('id-ID').format(c.base_salary)}</td>
@@ -2800,14 +2802,8 @@
                                     <td style="text-align: right; color:#10b981; font-weight:600;">Rp ${new Intl.NumberFormat('id-ID').format(c.bonus)}</td>
                                     <td style="text-align: right; font-weight:700;">Rp ${new Intl.NumberFormat('id-ID').format(c.net_salary)}</td>
                                     <td style="text-align: center; white-space: nowrap;">
-                                        <button class="btn btn-sm btn-primary" onclick="openCrewSlipModal('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Cetak Slip Gaji">
+                                        <button class="btn btn-sm btn-primary" onclick="openCrewSlipModal('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 10px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Lihat Rincian Slip Gaji">
                                             <i class="fa-solid fa-file-invoice-dollar"></i> Slip
-                                        </button>
-                                        <button class="btn btn-sm btn-outline" onclick="editEmployee('${encodeURIComponent(JSON.stringify(c))}')" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; margin-left: 4px;" title="Edit Data Kru">
-                                            <i class="fa-solid fa-pen-to-square" style="color: #6366f1;"></i>
-                                        </button>
-                                        <button class="btn btn-sm btn-outline" onclick="deleteEmployee(${c.id})" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; cursor: pointer; margin-left: 4px;" title="Hapus Kru">
-                                            <i class="fa-solid fa-trash" style="color: #ef4444;"></i>
                                         </button>
                                     </td>
                                 </tr>
@@ -4065,8 +4061,11 @@
                         <td style="color: var(--danger); font-weight: 600; display: flex; align-items: center; justify-content: space-between;">
                             - Rp ${formatRupiah(e.nominal)}
                             <div>
-                                <button class="action-btn" onclick="editExpense('${e.id}')"><i class="fa-solid fa-pen"></i></button>
-                                <button class="action-btn delete" onclick="deleteExpense('${e.id}')"><i class="fa-regular fa-trash-can"></i></button>
+                                ${e.isHrisPayroll
+                                    ? '<span style="background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;">HRIS Payroll</span>'
+                                    : `<button class="action-btn" onclick="editExpense('${e.id}')"><i class="fa-solid fa-pen"></i></button>
+                                       <button class="action-btn delete" onclick="deleteExpense('${e.id}')"><i class="fa-regular fa-trash-can"></i></button>`
+                                }
                             </div>
                         </td>
                     </tr>
@@ -4118,10 +4117,11 @@
                 profTbody.innerHTML = `<tr><td colspan="6" class="empty-row">Belum ada booking untuk dihitung.</td></tr>`;
             }
             
-            // Update Tooltip
+            // Update Tooltip (AMB-01: chart line & tooltip represent Kas Bersih = Uang Masuk - Pengeluaran)
+            const kasBersih = uangMasuk - totalPengeluaran;
             document.getElementById('tooltip_masuk').innerText = 'Rp ' + formatRupiah(uangMasuk);
             document.getElementById('tooltip_keluar').innerText = 'Rp ' + formatRupiah(totalPengeluaran);
-            document.getElementById('tooltip_profit').innerText = (profitBersih < 0 ? '- Rp ' : 'Rp ') + formatRupiah(Math.abs(profitBersih));
+            document.getElementById('tooltip_profit').innerText = (kasBersih < 0 ? '- Rp ' : 'Rp ') + formatRupiah(Math.abs(kasBersih));
             
             const periodDate = currentFilterStart || new Date();
             const formatter = new Intl.DateTimeFormat('id-ID', { month: 'short', year: '2-digit' });
@@ -4132,7 +4132,7 @@
             if (xAxisEl) xAxisEl.innerText = shortPeriod;
             
             // Basic chart update mockup
-            const chartProfit = uangMasuk - totalPengeluaran; // Cash flow profit
+            const chartProfit = kasBersih; // Cash flow profit
             let max = Math.max(uangMasuk, totalPengeluaran, Math.abs(chartProfit));
             if (max <= 0 || isNaN(max)) max = 1000000;
             max = max * 1.2; // Add 20% padding at top so bars aren't touching the very edge
