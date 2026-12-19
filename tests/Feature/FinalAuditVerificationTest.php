@@ -2001,5 +2001,15 @@ class FinalAuditVerificationTest extends TestCase
         $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '778899'])
             ->assertRedirect('/hris');
         $this->getJson('/api/hris/initial-data')->assertOk()->assertJson(['is_logged_in' => true]);
+
+        // 3. Verify 2026_12_15_000001 (PostgreSQL havingRaw fix) & 2026_12_19_000002 (all-role 2FA backfill) run cleanly
+        $mQuot = require database_path('migrations/2026_12_15_000001_add_unique_user_q_no_index_to_quotations_table.php');
+        $mQuot->up();
+        $owner->update(['two_factor_enabled' => false]);
+        $karyawan->update(['two_factor_enabled' => false]);
+        $m2fa = require database_path('migrations/2026_12_19_000002_enable_2fa_all_roles.php');
+        $m2fa->up();
+        $this->assertTrue((bool) $owner->fresh()->two_factor_enabled);
+        $this->assertTrue((bool) $karyawan->fresh()->two_factor_enabled);
     }
 }

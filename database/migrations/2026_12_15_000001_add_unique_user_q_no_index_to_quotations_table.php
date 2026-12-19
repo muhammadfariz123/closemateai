@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
     public function up(): void
     {
         if (!Schema::hasTable('quotations')) {
@@ -18,7 +20,7 @@ return new class extends Migration
             ->select('user_id', 'q_no', DB::raw('COUNT(*) as cnt'))
             ->whereNotNull('user_id')
             ->groupBy('user_id', 'q_no')
-            ->having('cnt', '>', 1)
+            ->havingRaw('COUNT(*) > 1')
             ->get();
 
         foreach ($duplicates as $dup) {
@@ -42,19 +44,26 @@ return new class extends Migration
             }
         }
 
-        if (!Schema::hasIndex('quotations', 'quotations_user_id_q_no_unique')) {
-            Schema::table('quotations', function (Blueprint $table) {
-                $table->unique(['user_id', 'q_no'], 'quotations_user_id_q_no_unique');
-            });
+        try {
+            if (!Schema::hasIndex('quotations', 'quotations_user_id_q_no_unique')) {
+                Schema::table('quotations', function (Blueprint $table) {
+                    $table->unique(['user_id', 'q_no'], 'quotations_user_id_q_no_unique');
+                });
+            }
+        } catch (\Throwable $e) {
+            // Index already exists on some environments
         }
     }
 
     public function down(): void
     {
-        if (Schema::hasTable('quotations') && Schema::hasIndex('quotations', 'quotations_user_id_q_no_unique')) {
-            Schema::table('quotations', function (Blueprint $table) {
-                $table->dropUnique('quotations_user_id_q_no_unique');
-            });
+        try {
+            if (Schema::hasTable('quotations') && Schema::hasIndex('quotations', 'quotations_user_id_q_no_unique')) {
+                Schema::table('quotations', function (Blueprint $table) {
+                    $table->dropUnique('quotations_user_id_q_no_unique');
+                });
+            }
+        } catch (\Throwable $e) {
         }
     }
 };

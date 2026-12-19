@@ -11,10 +11,18 @@ return new class extends Migration
     public function up(): void
     {
         if (Schema::hasTable('users') && Schema::hasColumn('users', 'two_factor_enabled')) {
-            DB::table('users')
-                ->whereNull('two_factor_enabled')
-                ->orWhere('two_factor_enabled', false)
-                ->update(['two_factor_enabled' => true]);
+            try {
+                $driver = DB::getDriverName();
+                if ($driver === 'pgsql') {
+                    DB::statement('ALTER TABLE users ALTER COLUMN two_factor_enabled SET DEFAULT true');
+                } elseif ($driver === 'mysql') {
+                    DB::statement('ALTER TABLE users MODIFY COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 1');
+                }
+            } catch (\Throwable $e) {
+                // Non-fatal if column default alteration is unsupported
+            }
+
+            DB::table('users')->update(['two_factor_enabled' => true]);
         }
     }
 

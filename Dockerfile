@@ -90,7 +90,7 @@ RUN echo '#!/bin/bash\n\
     php artisan optimize:clear || true\n\
     \n\
     # Run database migrations automatically\n\
-    php artisan migrate --force || true\n\
+    php artisan migrate --force >> /var/www/html/storage/logs/migrate.log 2>&1 || true\n\
     php artisan storage:link || true\n\
     \n\
     # Enforce production mode and APP_DEBUG=false (RT-06)\n\

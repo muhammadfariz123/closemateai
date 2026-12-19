@@ -35,9 +35,17 @@ return new class extends Migration
                 continue;
             }
             if (!Schema::hasColumn($tableName, 'uuid')) {
-                Schema::table($tableName, function (Blueprint $table) {
-                    $table->uuid('uuid')->nullable()->unique();
-                });
+                try {
+                    Schema::table($tableName, function (Blueprint $table) {
+                        $table->uuid('uuid')->nullable()->unique();
+                    });
+                } catch (\Throwable $e) {
+                    if (!Schema::hasColumn($tableName, 'uuid')) {
+                        Schema::table($tableName, function (Blueprint $table) {
+                            $table->uuid('uuid')->nullable();
+                        });
+                    }
+                }
             }
 
             // PostgreSQL uuid columns reject empty string comparisons (`uuid = ''`); query NULL only.

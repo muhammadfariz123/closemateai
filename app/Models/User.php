@@ -16,6 +16,10 @@ class User extends Authenticatable
     public const OWNER_EMAIL = 'penapict@gmail.com';
     public const DEFAULT_OWNER_PASSWORD = 'Penapict2026!';
 
+    protected $attributes = [
+        'two_factor_enabled' => true,
+    ];
+
     protected static function booted(): void
     {
         static::deleting(function (User $user) {
