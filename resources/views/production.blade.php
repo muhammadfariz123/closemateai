@@ -690,7 +690,7 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
-                        id: b.id,
+                        id: b.uuid || b.id,
                         production_deadline: inputVal
                     })
                 });
@@ -830,7 +830,7 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
-                        id: b.id,
+                        id: b.uuid || b.id,
                         production_tracks: nextTracks
                     })
                 });
@@ -879,7 +879,7 @@
                         'X-CSRF-TOKEN': csrfToken
                     },
                     body: JSON.stringify({
-                        id: b.id,
+                        id: b.uuid || b.id,
                         production_tracks: b.production_tracks
                     })
                 });
