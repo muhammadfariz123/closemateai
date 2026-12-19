@@ -213,7 +213,9 @@ class WebhookController extends Controller
         }
 
         // 7. Panggil AI
-        $aiReply = $this->generateAiReply($user, $chat, $messageText);
+        $aiResult = $this->generateAiReply($user, $chat, $messageText);
+        $aiReply = is_array($aiResult) ? ($aiResult['text'] ?? null) : $aiResult;
+        $forceHandover = is_array($aiResult) && !empty($aiResult['handover_to_admin']);
         $responseText = $aiReply ?? '';
         
         if ($aiReply) {
@@ -277,7 +279,17 @@ class WebhookController extends Controller
 
             // Increment reply count
             $chat->ai_reply_count += 1;
+            if ($forceHandover) {
+                $chat->is_human_takeover = true;
+            }
             $chat->save();
+
+            if ($forceHandover && $user->notify_human_takeover) {
+                $targetNumber = $user->notification_number ?: ($user->owner_whatsapp ?: ($user->business_wa_number ?: $user->wa_number));
+                if ($targetNumber && $user->fonnte_token) {
+                    $this->sendFonnteMessage($user->fonnte_token, $targetNumber, "📋 *HANDOVER KE ADMIN (RT-25)*\nKlien menanyakan daftar paket/harga yang belum tersedia di katalog resmi, sehingga AI menahan jawaban harga dan mengalihkan chat ke admin.\n\nNama: {$chat->client_name}\nNomor: {$chat->client_wa_number}\nSilakan balas di Live Chat Inbox.");
+                }
+            }
 
             \App\Models\SystemActivity::create([
                 'user_id' => $user->id,
@@ -292,7 +304,7 @@ class WebhookController extends Controller
             // ============================================================
             // 7b. CEK APAKAH INI BALASAN TERAKHIR AI (tepat di batas limit)
             // ============================================================
-            if ($aiLimitEnabled && $chat->ai_reply_count >= $aiMaxReplies) {
+            if (!$forceHandover && $aiLimitEnabled && $chat->ai_reply_count >= $aiMaxReplies) {
                 // Jika pada giliran ini form booking BELUM dikirim, kirimkan form booking terlebih dahulu
                 if (!$formSentThisTurn) {
                     sleep(2);
@@ -640,7 +652,10 @@ class WebhookController extends Controller
             return null;
         }
 
-        return $result['raw_reply'] ?? ($result['reply'] ?? null);
+        return [
+            'text' => $result['raw_reply'] ?? ($result['reply'] ?? null),
+            'handover_to_admin' => (bool) ($result['handover_to_admin'] ?? false),
+        ];
     }
 
     private function sendFonnteMessage($token, $target, $message)

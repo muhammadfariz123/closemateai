@@ -2292,4 +2292,112 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringNotContainsString('new Date(q.event_date)', $qJs);
         $this->assertStringNotContainsString('new Date(q.valid_until)', $qJs);
     }
+
+    public function test_rt25_ai_prompt_and_output_block_invented_packages_and_handover_to_admin(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->webhook_secret = 'rt25-secret-token';
+        $owner->dp_percentage = 20;
+        $owner->ai_prompt = null;
+        $owner->save();
+
+        // 1. Default prompts contain zero sample package names/prices and require official-only + empty handover rule
+        foreach (['casual', 'friendly', 'jaksel'] as $type) {
+            $tpl = \App\Services\AiBrainService::getDefaultPrompt($type);
+            $this->assertStringNotContainsString('Paket Silver', $tpl);
+            $this->assertStringNotContainsString('Paket Gold', $tpl);
+            $this->assertStringNotContainsString('8.000.000', $tpl);
+            $this->assertStringContainsString('Untuk daftar paket, admin kami akan mengirimkannya.', $tpl);
+        }
+
+        // 2. When packages, Knowledge Base, and FAQs are all empty, system prompt explicitly forbids hallucination
+        $promptEmpty = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Dinda', 'paket apa saja yang tersedia?');
+        $this->assertStringContainsString('KOSONG', $promptEmpty);
+        $this->assertStringContainsString('Untuk daftar paket, admin kami akan mengirimkannya.', $promptEmpty);
+
+        // 3. Programmatic check holds fabricated Rupiah/package reply and hands over to admin
+        $blockedEmpty = \App\Services\AiBrainService::validateAndGroundReply(
+            $owner,
+            "Halo Kak! Berikut pilihan paket kami:\n• Paket Silver Rp 8.000.000\n• Paket Gold Rp 12 juta"
+        );
+        $this->assertTrue($blockedEmpty['handover_to_admin']);
+        $this->assertTrue($blockedEmpty['blocked_unverified_price']);
+        $this->assertStringContainsString('Untuk daftar paket, admin kami akan mengirimkannya', $blockedEmpty['reply']);
+        $this->assertStringNotContainsString('8.000.000', $blockedEmpty['reply']);
+        $this->assertStringNotContainsString('Paket Silver', $blockedEmpty['reply']);
+
+        // 4. End-to-end Simulator + Webhook with mocked Groq returning hallucinated package/price -> held & handed over to admin
+        $prevGroq = env('GROQ_API_KEY');
+        putenv('GROQ_API_KEY=rt25-fake-groq-key');
+        $_ENV['GROQ_API_KEY'] = 'rt25-fake-groq-key';
+        \Illuminate\Support\Facades\Http::fake([
+            'api.groq.com/*' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => "Halo Kak! Tersedia Paket Silver Rp 8.000.000 dan Paket Gold dengan 2 fotografer ya Kak.",
+                    ],
+                ]],
+            ], 200),
+            'api.fonnte.com/*' => \Illuminate\Support\Facades\Http::response(['status' => true], 200),
+        ]);
+
+        try {
+            $this->actingAs($owner);
+            $simRes = $this->postJson('/api/simulator/chat', [
+                'message' => 'paket apa saja yang tersedia?',
+            ])->assertOk()->json();
+            $this->assertTrue((bool) ($simRes['handover_to_admin'] ?? false));
+            $this->assertTrue((bool) ($simRes['blocked_unverified_price'] ?? false));
+            $this->assertStringContainsString('Untuk daftar paket, admin kami akan mengirimkannya', (string) ($simRes['reply'] ?? ''));
+            $this->assertStringNotContainsString('Paket Silver', (string) ($simRes['reply'] ?? ''));
+            $this->assertStringNotContainsString('8.000.000', (string) ($simRes['reply'] ?? ''));
+
+            // Webhook WhatsApp switches chat to human takeover (is_human_takeover = true)
+            $this->postJson('/api/public/wa/rt25-secret-token', [
+                'sender' => '6281234567899',
+                'name' => 'Calon Klien RT25',
+                'message' => 'paket apa saja yang tersedia?',
+            ])->assertOk();
+
+            $waChat = \App\Models\Chat::where('user_id', $owner->id)
+                ->where('client_wa_number', '6281234567899')
+                ->firstOrFail();
+            $this->assertTrue((bool) $waChat->is_human_takeover);
+            $lastAiMsg = \App\Models\Message::where('chat_id', $waChat->id)->where('sender', 'ai')->latest('id')->firstOrFail();
+            $this->assertStringContainsString('Untuk daftar paket, admin kami akan mengirimkannya', $lastAiMsg->message);
+            $this->assertStringNotContainsString('8.000.000', $lastAiMsg->message);
+        } finally {
+            if ($prevGroq === false || $prevGroq === null || $prevGroq === '') {
+                putenv('GROQ_API_KEY');
+                unset($_ENV['GROQ_API_KEY']);
+            } else {
+                putenv("GROQ_API_KEY={$prevGroq}");
+                $_ENV['GROQ_API_KEY'] = $prevGroq;
+            }
+        }
+
+        // 5. With an official package in DB: matching price passes cleanly, mismatched Rupiah price is blocked
+        \App\Models\StudioPackage::create([
+            'user_id' => $owner->id,
+            'name' => 'Wedding Crystal',
+            'category' => 'Wedding',
+            'price' => 6500000,
+            'status' => 'aktif',
+        ]);
+
+        $validPass = \App\Services\AiBrainService::validateAndGroundReply(
+            $owner,
+            "Untuk *Wedding Crystal* harganya Rp 6.500.000 dengan DP minimal Rp 1.300.000 ya Kak."
+        );
+        $this->assertFalse($validPass['handover_to_admin']);
+        $this->assertFalse($validPass['blocked_unverified_price']);
+
+        $fakePrice = \App\Services\AiBrainService::validateAndGroundReply(
+            $owner,
+            "Untuk *Wedding Crystal* harganya Rp 9.000.000 ya Kak."
+        );
+        $this->assertTrue($fakePrice['handover_to_admin']);
+        $this->assertTrue($fakePrice['blocked_unverified_price']);
+        $this->assertContains(9000000, $fakePrice['unverified_amounts']);
+    }
 }

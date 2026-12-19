@@ -661,6 +661,8 @@ class KnowledgeFileController extends Controller
                 return response()->json([
                     'success' => true,
                     'reply' => $result['reply'],
+                    'handover_to_admin' => (bool) ($result['handover_to_admin'] ?? false),
+                    'blocked_unverified_price' => (bool) ($result['blocked_unverified_price'] ?? false),
                 ]);
             }
 
