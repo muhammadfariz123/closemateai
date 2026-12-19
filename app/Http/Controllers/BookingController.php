@@ -388,7 +388,7 @@ class BookingController extends Controller
             return response()->json(['success' => true, 'booking' => $booking]);
         } catch (\Throwable $e) {
             Log::error('addBooking error: ' . $e->getMessage());
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+            return response()->json(['success' => false, 'error' => 'Terjadi kesalahan saat menyimpan booking. Silakan coba lagi.'], 500);
         }
     }
 
@@ -501,7 +501,7 @@ class BookingController extends Controller
             return response()->json(['success' => true]);
         } catch (\Throwable $e) {
             Log::error('deleteBooking error: ' . $e->getMessage());
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
+            return response()->json(['success' => false, 'error' => 'Gagal menghapus booking. Silakan coba lagi.'], 500);
         }
     }
 

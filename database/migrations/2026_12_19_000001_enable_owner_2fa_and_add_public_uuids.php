@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 
 return new class extends Migration
 {
+    public $withinTransaction = false;
+
     public function up(): void
     {
         $tables = [
@@ -38,7 +40,8 @@ return new class extends Migration
                 });
             }
 
-            $rows = DB::table($tableName)->whereNull('uuid')->orWhere('uuid', '')->get(['id']);
+            // PostgreSQL uuid columns reject empty string comparisons (`uuid = ''`); query NULL only.
+            $rows = DB::table($tableName)->whereNull('uuid')->get(['id']);
             foreach ($rows as $row) {
                 DB::table($tableName)->where('id', $row->id)->update(['uuid' => (string) Str::uuid()]);
             }

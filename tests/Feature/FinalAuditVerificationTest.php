@@ -1857,7 +1857,21 @@ class FinalAuditVerificationTest extends TestCase
         $this->deleteJson('/api/stock/items/' . $stockA->uuid)->assertOk();
         $this->deleteJson('/api/bookings/' . $bookingA->uuid)->assertOk();
 
-        // 5. SEC-04: HRIS submitLeave & submitOvertime no longer transmit employee_id from browser
+        // 5. SEC-04: POST /api/bookings syncs new lead in chats with valid UUID and handles unmigrated column safely
+        $bookRes = $this->postJson('/api/bookings', [
+            'client_name' => 'Mempelai Baru Postgres',
+            'client_wa_number' => '6285878067644',
+            'event_date' => '2026-12-20',
+            'package_name' => 'Paket Gold',
+            'package_price' => 5000000,
+        ])->assertOk()->assertJson(['success' => true]);
+        $createdLead = \App\Models\Chat::where('user_id', $owner->id)
+            ->where('client_wa_number', '6285878067644')
+            ->first();
+        $this->assertNotNull($createdLead);
+        $this->assertTrue(Str::isUuid((string) $createdLead->uuid));
+
+        // 6. SEC-04: HRIS submitLeave & submitOvertime no longer transmit employee_id from browser
         $hrisHtml = $this->get('/hris')->assertOk()->getContent();
         $this->assertStringNotContainsString("employee_id: state.employee.id", $hrisHtml);
         $this->assertStringContainsString("active.uuid || active.id", $hrisHtml);

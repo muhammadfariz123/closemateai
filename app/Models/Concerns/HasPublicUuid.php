@@ -2,14 +2,33 @@
 
 namespace App\Models\Concerns;
 
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 trait HasPublicUuid
 {
+    protected static array $hasUuidColumnCache = [];
+
+    protected static function tableHasUuidColumn(string $table): bool
+    {
+        if (!empty(self::$hasUuidColumnCache[$table])) {
+            return true;
+        }
+        try {
+            if (Schema::hasColumn($table, 'uuid')) {
+                self::$hasUuidColumnCache[$table] = true;
+                return true;
+            }
+        } catch (\Throwable $e) {
+            return false;
+        }
+        return false;
+    }
+
     protected static function bootHasPublicUuid(): void
     {
         static::creating(function ($model) {
-            if (empty($model->uuid)) {
+            if (empty($model->uuid) && static::tableHasUuidColumn($model->getTable())) {
                 $model->uuid = (string) Str::uuid();
             }
         });
@@ -28,6 +47,10 @@ trait HasPublicUuid
         $raw = (string) $idOrUuid;
 
         if (Str::isUuid($raw)) {
+            $table = (new static())->getTable();
+            if (!static::tableHasUuidColumn($table)) {
+                return null;
+            }
             return $query->where('uuid', $raw)->first();
         }
 
