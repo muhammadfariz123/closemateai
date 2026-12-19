@@ -52,6 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'owner_only' => \App\Http\Middleware\OwnerOnly::class,
             'web_console' => \App\Http\Middleware\WebConsoleAccess::class,
             'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'two_factor_verified' => \App\Http\Middleware\EnsureTwoFactorVerified::class,
         ]);
         $middleware->validateCsrfTokens(except: [
             'api/public/wa/*',

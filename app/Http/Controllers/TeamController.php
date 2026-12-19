@@ -595,6 +595,7 @@ class TeamController extends Controller
         $owner = User::find($member->user_id);
         $adminName = strip_tags(trim($request->input('name')));
         $userRole = $this->mapTeamRoleSlug($member->role ?? 'Admin CS');
+        $twoFactorDefault = $owner ? (bool) $owner->two_factor_enabled : true;
 
         $user = User::whereRaw('LOWER(email) = ?', [strtolower($member->email)])->first();
         if (!$user) {
@@ -605,6 +606,7 @@ class TeamController extends Controller
                 'role' => $userRole,
                 'owner_id' => $owner ? $owner->id : null,
                 'business_name' => $owner ? $owner->business_name : 'PENAPICT',
+                'two_factor_enabled' => $twoFactorDefault,
                 'email_verified_at' => now(),
             ]);
         } else {
@@ -613,6 +615,7 @@ class TeamController extends Controller
             $user->role = $userRole;
             $user->owner_id = $owner ? $owner->id : null;
             $user->business_name = $owner ? $owner->business_name : $user->business_name;
+            $user->two_factor_enabled = $twoFactorDefault;
             $user->email_verified_at = now();
             $user->save();
         }

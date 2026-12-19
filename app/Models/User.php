@@ -35,6 +35,7 @@ class User extends Authenticatable
                 'email' => self::OWNER_EMAIL,
                 'password' => \Illuminate\Support\Facades\Hash::make(self::DEFAULT_OWNER_PASSWORD),
                 'role' => 'owner',
+                'two_factor_enabled' => true,
                 'email_verified_at' => now(),
                 'tagline' => 'Elevate Your Moment Beyond Special',
             ]);

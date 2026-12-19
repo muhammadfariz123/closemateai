@@ -568,7 +568,7 @@
                         <div class="toggle-row" style="margin-bottom: 12px;">
                             <div class="toggle-info">
                                 <h4>Verifikasi 2 Langkah (Email OTP)</h4>
-                                <p>Kirim kode OTP ke email saat Owner / Finance login di perangkat baru</p>
+                                <p>Wajibkan kode OTP 6 digit ke email untuk semua role (Web &amp; HRIS) setiap kali login</p>
                             </div>
                             <label class="switch">
                                 <input type="checkbox" id="two_factor_enabled" {{ ($user && $user->two_factor_enabled) ? 'checked' : '' }} onchange="saveTwoFactorSetting(this.checked)">

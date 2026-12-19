@@ -32,6 +32,9 @@
         @if ($errors->any())
             <div class="alert-err">{{ $errors->first() }}</div>
         @endif
+        @if (session('mail_warning'))
+            <div class="alert-err">{{ session('mail_warning') }}</div>
+        @endif
         @if (session('status'))
             <div class="alert-ok">{{ session('status') }}</div>
         @endif

@@ -317,7 +317,7 @@ class HrisController extends Controller
     public function logout(Request $request)
     {
         Auth::logout();
-        session()->forget(['hris_user_id', 'hris_active_emp_id']);
+        session()->forget(['hris_user_id', 'hris_active_emp_id', 'pending_2fa_user_id', 'pending_2fa_source']);
         return response()->json([
             'success' => true,
             'csrf_token' => csrf_token(),
@@ -1119,6 +1119,7 @@ class HrisController extends Controller
                     'role' => $normalizedRole,
                     'owner_id' => $ownerId,
                     'business_name' => $ownerUser ? $ownerUser->business_name : 'Penapict Studio',
+                    'two_factor_enabled' => $ownerUser ? (bool) $ownerUser->two_factor_enabled : true,
                     'email_verified_at' => now(),
                 ]);
                 $authUserId = $createdUser->id;

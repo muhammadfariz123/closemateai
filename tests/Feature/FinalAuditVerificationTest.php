@@ -311,15 +311,17 @@ class FinalAuditVerificationTest extends TestCase
             ])
             ->assertStatus(429);
 
-        // Real Owner logging in from a different IP (198.51.100.20) is NOT locked out
+        // Real Owner logging in from a different IP (198.51.100.20) is NOT locked out (redirects to mandatory 2FA step)
         $ownerLogin = $this->withServerVariables(['REMOTE_ADDR' => '10.10.2.8'])
             ->withHeaders(['CF-Connecting-IP' => '198.51.100.20'])
             ->post('/login', [
                 'email' => User::OWNER_EMAIL,
                 'password' => User::DEFAULT_OWNER_PASSWORD,
             ]);
-        $ownerLogin->assertRedirect('/dashboard');
+        $ownerLogin->assertRedirect('/2fa/verify');
         $this->assertAuthenticated();
+        $owner->refresh();
+        $this->assertNotNull($owner->two_factor_code);
         $this->assertDatabaseHas('system_activities', [
             'user_id' => $owner->id,
             'type' => 'login_success',
@@ -1875,5 +1877,129 @@ class FinalAuditVerificationTest extends TestCase
         $hrisHtml = $this->get('/hris')->assertOk()->getContent();
         $this->assertStringNotContainsString("employee_id: state.employee.id", $hrisHtml);
         $this->assertStringContainsString("active.uuid || active.id", $hrisHtml);
+    }
+
+    public function test_sec09_2fa_mandatory_for_all_roles_web_and_hris(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->assertTrue((bool) $owner->two_factor_enabled);
+
+        // Create all workspace roles + active team memberships + HRIS employee
+        $teamConfigs = [
+            ['email' => 'cs-2fa@penapict.my.id', 'name' => 'CS 2FA', 'user_role' => 'admin_cs', 'member_role' => 'Admin CS', 'expected_redirect' => '/dashboard'],
+            ['email' => 'prod-2fa@penapict.my.id', 'name' => 'Produksi 2FA', 'user_role' => 'production', 'member_role' => 'Divisi Produksi', 'expected_redirect' => '/stock'],
+            ['email' => 'fin-2fa@penapict.my.id', 'name' => 'Finance 2FA', 'user_role' => 'finance', 'member_role' => 'Finance & Accounting', 'expected_redirect' => '/dashboard'],
+        ];
+
+        $roleUsers = [];
+        foreach ($teamConfigs as $cfg) {
+            \App\Models\TeamMember::create([
+                'user_id' => $owner->id,
+                'name' => $cfg['name'],
+                'email' => $cfg['email'],
+                'role' => $cfg['member_role'],
+                'status' => 'active',
+                'joined_at' => now(),
+            ]);
+
+            $u = User::create([
+                'name' => $cfg['name'],
+                'email' => $cfg['email'],
+                'password' => \Illuminate\Support\Facades\Hash::make('SecretRole123!'),
+                'role' => $cfg['user_role'],
+                'owner_id' => $owner->id,
+                'business_name' => 'PENAPICT',
+                'two_factor_enabled' => true,
+                'email_verified_at' => now(),
+            ]);
+            $roleUsers[$cfg['user_role']] = ['user' => $u, 'expected_redirect' => $cfg['expected_redirect']];
+        }
+
+        // Create HRIS employee via Owner API (must inherit 2FA enabled)
+        $this->actingAs($owner);
+        $this->postJson('/api/hris/admin/employees', [
+            'employee_code' => 'EMP-2FA',
+            'name' => 'Karyawan 2FA',
+            'email' => 'karyawan-2fa@penapict.my.id',
+            'password' => 'SecretRole123!',
+            'division' => 'Fotografer',
+            'position' => 'Fotografer',
+            'role' => 'EMPLOYEE',
+            'status' => 'active',
+        ])->assertOk();
+        $karyawan = User::where('email', 'karyawan-2fa@penapict.my.id')->firstOrFail();
+        $this->assertTrue((bool) $karyawan->two_factor_enabled);
+        auth()->logout();
+        session()->invalidate();
+
+        // 1. Every web role (owner, admin_cs, production, finance) MUST stop at /2fa/verify and cannot bypass /hris or /dashboard
+        $webCases = [
+            ['email' => User::OWNER_EMAIL, 'password' => User::DEFAULT_OWNER_PASSWORD, 'user' => $owner, 'redirect' => '/dashboard'],
+            ['email' => 'cs-2fa@penapict.my.id', 'password' => 'SecretRole123!', 'user' => $roleUsers['admin_cs']['user'], 'redirect' => '/dashboard'],
+            ['email' => 'prod-2fa@penapict.my.id', 'password' => 'SecretRole123!', 'user' => $roleUsers['production']['user'], 'redirect' => '/stock'],
+            ['email' => 'fin-2fa@penapict.my.id', 'password' => 'SecretRole123!', 'user' => $roleUsers['finance']['user'], 'redirect' => '/dashboard'],
+        ];
+
+        foreach ($webCases as $case) {
+            $loginRes = $this->post('/login', [
+                'email' => $case['email'],
+                'password' => $case['password'],
+            ]);
+            $loginRes->assertRedirect('/2fa/verify');
+
+            // Pending 2FA blocks both Web Console AND HRIS
+            $this->get('/dashboard')->assertRedirect('/2fa/verify');
+            $this->get('/hris')->assertRedirect('/2fa/verify');
+            $this->getJson('/api/hris/initial-data')->assertStatus(401)->assertJson(['two_factor_required' => true]);
+
+            // Set known 6-digit OTP and verify
+            $u = $case['user']->fresh();
+            $this->assertNotNull($u->two_factor_code);
+            $u->two_factor_code = \Illuminate\Support\Facades\Hash::make('123456');
+            $u->two_factor_expires_at = now()->addMinutes(10);
+            $u->save();
+            app('auth')->forgetGuards();
+
+            $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '999999'])
+                ->assertRedirect('/2fa/verify')
+                ->assertSessionHasErrors('code');
+
+            $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '123456'])
+                ->assertRedirect($case['redirect']);
+
+            // Verify RBAC remains enforced for Admin CS after 2FA completes
+            if ($u->role === 'admin_cs') {
+                $this->getJson('/api/finance/analytics')->assertStatus(403);
+            }
+
+            $this->get('/logout')->assertRedirect('/');
+        }
+
+        // 2. HRIS JSON login for Karyawan MUST return two_factor_required=true and redirect back to /hris after OTP
+        $hrisLogin = $this->postJson('/login', [
+            'email' => 'karyawan-2fa@penapict.my.id',
+            'password' => 'SecretRole123!',
+            'source' => 'hris',
+        ]);
+        $hrisLogin->assertOk()->assertJson([
+            'success' => true,
+            'two_factor_required' => true,
+            'redirect' => '/2fa/verify',
+        ]);
+
+        // Unverified pending-2FA session is blocked from HRIS page and HRIS API
+        $this->get('/hris')->assertRedirect('/2fa/verify');
+        $this->getJson('/api/hris/initial-data')->assertStatus(401)->assertJson(['two_factor_required' => true]);
+
+        // Enter valid 6-digit OTP -> unlocks HRIS
+        $karyawan->refresh();
+        $karyawan->two_factor_code = \Illuminate\Support\Facades\Hash::make('778899');
+        $karyawan->two_factor_expires_at = now()->addMinutes(10);
+        $karyawan->save();
+        app('auth')->forgetGuards();
+
+        $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '778899'])
+            ->assertRedirect('/hris');
+        $this->getJson('/api/hris/initial-data')->assertOk()->assertJson(['is_logged_in' => true]);
     }
 }

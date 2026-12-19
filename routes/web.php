@@ -265,9 +265,11 @@ Route::middleware(['auth', 'web_console'])->group(function () {
 // ========================================================
 // HRIS Mobile App (Unified Authentication via Main Session)
 // ========================================================
-Route::get('/hris', [\App\Http\Controllers\HrisController::class, 'index'])->name('hris');
+Route::get('/hris', [\App\Http\Controllers\HrisController::class, 'index'])
+    ->middleware('two_factor_verified')
+    ->name('hris');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'two_factor_verified'])->group(function () {
     Route::get('/hris/payslip/{id}/print', [\App\Http\Controllers\HrisController::class, 'showPayslip']);
     Route::get('/hris/recap/print', [\App\Http\Controllers\HrisController::class, 'printRecap'])->middleware('role:owner,finance');
 });
@@ -277,7 +279,7 @@ Route::get('/api/hris/csrf-token', function () {
 });
 Route::post('/api/hris/auth/logout', [\App\Http\Controllers\HrisController::class, 'logout']);
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'two_factor_verified'])->group(function () {
     Route::get('/api/hris/initial-data', [\App\Http\Controllers\HrisController::class, 'getInitialData']);
     Route::post('/api/hris/switch-employee', [\App\Http\Controllers\HrisController::class, 'switchEmployee']);
     Route::post('/api/hris/profile/update', [\App\Http\Controllers\HrisController::class, 'updateProfile']);

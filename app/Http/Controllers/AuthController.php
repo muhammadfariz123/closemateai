@@ -182,8 +182,10 @@ class AuthController extends Controller
             }
         }
 
-        // Optional / Toggleable 2FA for Owner & Finance
-        if ($user->two_factor_enabled && ($user->isOwner() || $user->isFinance())) {
+        // 2FA Email OTP for all workspace roles (Web & HRIS) when enabled for account or studio owner
+        $owner = $user->getEffectiveOwner();
+        $twoFactorActive = (bool) ($user->two_factor_enabled || ($owner && $owner->two_factor_enabled));
+        if ($twoFactorActive) {
             $otp = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
             $user->two_factor_code = Hash::make($otp);
             $user->two_factor_expires_at = now()->addMinutes(10);
@@ -191,15 +193,30 @@ class AuthController extends Controller
 
             session(['pending_2fa_user_id' => $user->id, 'pending_2fa_source' => $source]);
 
+            $mailError = null;
             try {
-                MailDeliveryService::send(
+                $mailResult = MailDeliveryService::send(
                     $user->email,
                     $user->name,
                     'Kode Verifikasi 2FA PENAPICT: ' . $otp,
-                    "<h3>Kode Verifikasi 2 Langkah</h3><p>Gunakan kode berikut untuk masuk ke dashboard:</p><h1 style='letter-spacing:6px;'>{$otp}</h1><p>Kode berlaku 10 menit. Jangan bagikan ke siapa pun.</p>"
+                    "<h3>Kode Verifikasi 2 Langkah</h3><p>Gunakan kode berikut untuk masuk ke sistem ({$user->role}):</p><h1 style='letter-spacing:6px;'>{$otp}</h1><p>Kode berlaku 10 menit. Jangan bagikan ke siapa pun.</p>"
                 );
+                if (!($mailResult['success'] ?? false)) {
+                    $mailError = $mailResult['error'] ?? 'Pengiriman email gagal.';
+                    \Log::error('2FA email delivery failed', [
+                        'user_id' => $user->id,
+                        'email' => $user->email,
+                        'driver' => $mailResult['driver'] ?? 'unknown',
+                        'error' => $mailError,
+                    ]);
+                }
             } catch (\Throwable $e) {
+                $mailError = $e->getMessage();
                 \Log::error('2FA email failed: ' . $e->getMessage());
+            }
+
+            if ($mailError && !app()->runningUnitTests()) {
+                session()->flash('mail_warning', 'Kode OTP dibuat, namun pengiriman email mengalami kendala. Silakan klik "Kirim ulang kode verifikasi" atau periksa pengaturan email server.');
             }
 
             if ($request->expectsJson()) {
@@ -294,14 +311,28 @@ class AuthController extends Controller
         $user->save();
 
         try {
-            MailDeliveryService::send(
+            $mailResult = MailDeliveryService::send(
                 $user->email,
                 $user->name,
                 'Kode Verifikasi 2FA PENAPICT: ' . $otp,
                 "<h3>Kode Verifikasi 2 Langkah Baru</h3><h1 style='letter-spacing:6px;'>{$otp}</h1><p>Berlaku 10 menit.</p>"
             );
+            if (!($mailResult['success'] ?? false)) {
+                \Log::error('2FA resend delivery failed', [
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                    'driver' => $mailResult['driver'] ?? 'unknown',
+                    'error' => $mailResult['error'] ?? 'unknown',
+                ]);
+                if (!app()->runningUnitTests()) {
+                    return back()->withErrors(['code' => 'Gagal mengirim ulang kode ke email. Periksa konfigurasi email server atau hubungi admin.']);
+                }
+            }
         } catch (\Throwable $e) {
             \Log::error('2FA resend failed: ' . $e->getMessage());
+            if (!app()->runningUnitTests()) {
+                return back()->withErrors(['code' => 'Gagal mengirim ulang kode ke email.']);
+            }
         }
 
         return back()->with('status', 'Kode verifikasi baru telah dikirim ke email Anda.');

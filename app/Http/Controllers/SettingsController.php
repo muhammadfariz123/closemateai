@@ -307,8 +307,10 @@ class SettingsController extends Controller
             $owner->ai_persona_name = $personaRaw;
         }
         if ($request->has('two_factor_enabled')) {
-            $user->two_factor_enabled = $request->boolean('two_factor_enabled');
-            $owner->two_factor_enabled = $user->two_factor_enabled;
+            $enabled = $request->boolean('two_factor_enabled');
+            $user->two_factor_enabled = $enabled;
+            $owner->two_factor_enabled = $enabled;
+            User::where('owner_id', $owner->id)->update(['two_factor_enabled' => $enabled]);
         }
 
         $user->save();
