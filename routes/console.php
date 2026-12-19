@@ -9,6 +9,6 @@ Artisan::command('inspire', function () {
 
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('production:reminders')->dailyAt('08:00');
-Schedule::command('app:process-follow-ups')->dailyAt('09:00');
-Schedule::command('db:backup-daily')->dailyAt('02:00');
+Schedule::command('production:reminders')->dailyAt('08:00')->timezone('Asia/Jakarta');
+Schedule::command('app:process-follow-ups')->dailyAt('09:00')->timezone('Asia/Jakarta');
+Schedule::command('db:backup-daily')->dailyAt('02:00')->timezone('Asia/Jakarta')->withoutOverlapping();

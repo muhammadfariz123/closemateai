@@ -105,9 +105,19 @@ class FinalAuditVerificationTest extends TestCase
         // Admin CS must be denied
         $this->actingAs($cs)->getJson('/settings/backups')->assertStatus(403);
         $this->actingAs($cs)->postJson('/settings/backups')->assertStatus(403);
+        $this->actingAs($cs)->postJson('/settings/backups/1/restore', ['confirm_phrase' => 'PULIHKAN BACKUP'])->assertStatus(403);
 
-        // Owner can trigger backup, list it from DB, and download gzipped archive
+        // Owner seeds booking, triggers backup, deletes booking, then tests restore endpoint
         $this->actingAs($owner);
+        $bk = Booking::create([
+            'uuid' => (string) Str::uuid(),
+            'user_id' => $owner->id,
+            'client_name' => 'Restore Endpoint Test',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket Gold',
+            'package_price' => 5000000,
+        ]);
+
         $res = $this->postJson('/settings/backups');
         $res->assertOk()->assertJson(['success' => true]);
         $backupId = $res->json('backups.0.id');
@@ -118,9 +128,25 @@ class FinalAuditVerificationTest extends TestCase
         $download->assertOk();
         $download->assertHeader('Content-Type', 'application/gzip');
 
-        $diskPath = storage_path('app/backups/daily/' . $filename);
-        if (File::exists($diskPath)) {
-            File::delete($diskPath);
+        // Missing/wrong confirmation phrase must fail 422
+        $this->postJson("/settings/backups/{$backupId}/restore", ['confirm_phrase' => 'SALAH'])->assertStatus(422);
+
+        // Delete booking & restore cleanly via Settings endpoint
+        $bkId = $bk->id;
+        $bk->delete();
+        $this->assertDatabaseMissing('bookings', ['id' => $bkId]);
+
+        $restoreRes = $this->postJson("/settings/backups/{$backupId}/restore", [
+            'confirm_phrase' => 'PULIHKAN BACKUP',
+        ])->assertOk()->assertJson(['success' => true]);
+        $this->assertGreaterThan(0, (int) $restoreRes->json('restored_rows'));
+        $this->assertDatabaseHas('bookings', ['id' => $bkId, 'client_name' => 'Restore Endpoint Test']);
+
+        foreach (DatabaseBackup::pluck('filename') as $fn) {
+            $diskPath = storage_path('app/backups/daily/' . $fn);
+            if (File::exists($diskPath)) {
+                File::delete($diskPath);
+            }
         }
     }
 

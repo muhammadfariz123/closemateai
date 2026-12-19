@@ -607,6 +607,22 @@
                         <div style="font-size: 13px; color: var(--text-muted);">Memuat daftar backup database...</div>
                     </div>
                 </div>
+
+                <!-- Modal Konfirmasi Pemulihan Backup -->
+                <div id="restoreBackupModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:2200; align-items:center; justify-content:center; padding:16px;">
+                    <div style="background:#fff; border-radius:14px; max-width:440px; width:100%; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,0.2);">
+                        <h3 style="font-size:16px; font-weight:700; color:#181c32; margin-bottom:8px;"><i class="fa-solid fa-clock-rotate-left" style="color:#d97706;"></i> Pulihkan Database dari Backup</h3>
+                        <p style="font-size:13px; color:#475569; line-height:1.5; margin-bottom:12px;">
+                            Data yang ada di snapshot <strong id="restoreBackupFilename"></strong> akan dipulihkan kembali ke database. Snapshot cadangan kondisi saat ini akan dibuat otomatis sebelum pemulihan berjalan.
+                        </p>
+                        <label style="display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px;">Ketik <code>PULIHKAN BACKUP</code> untuk melanjutkan:</label>
+                        <input type="text" id="restoreConfirmPhraseInput" class="form-control" placeholder="PULIHKAN BACKUP" style="margin-bottom:14px;">
+                        <div style="display:flex; justify-content:flex-end; gap:8px;">
+                            <button type="button" class="btn btn-outline" onclick="closeRestoreBackupModal()">Batal</button>
+                            <button type="button" id="btnConfirmRestoreBackup" class="btn btn-primary" onclick="submitRestoreDatabaseBackup()" style="background:#d97706; border-color:#d97706;">Pulihkan Sekarang</button>
+                        </div>
+                    </div>
+                </div>
                 @endif
 
                 <!-- Onboarding WhatsApp Card -->
@@ -1328,9 +1344,14 @@
                                     <div style="font-weight:600; color:var(--text-dark);">${window.escapeHtml(b.filename)} <span style="font-size:11px; font-weight:500; padding:2px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; margin-left:6px;">${badge}</span></div>
                                     <div style="color:var(--text-muted); margin-top:2px;">${window.escapeHtml(dt)} · ${kb} KB · Booking: ${Number(s.bookings || 0)}, Invoice: ${Number(s.invoices || 0)}, Penawaran: ${Number(s.quotations || 0)}, Aktivitas: ${Number(s.system_activities || 0)}</div>
                                 </div>
-                                <a href="/settings/backups/${encodeURIComponent(b.id)}/download" class="btn btn-outline" style="font-size:12px; padding:6px 12px; text-decoration:none;">
-                                    <i class="fa-solid fa-download"></i> Unduh (.json.gz)
-                                </a>
+                                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-outline" onclick="openRestoreBackupModal(${Number(b.id)}, '${window.escapeHtml(b.filename)}')" style="font-size:12px; padding:6px 12px; color:#b45309; border-color:#fcd34d; background:#fffbeb;">
+                                        <i class="fa-solid fa-clock-rotate-left"></i> Pulihkan
+                                    </button>
+                                    <a href="/settings/backups/${encodeURIComponent(b.id)}/download" class="btn btn-outline" style="font-size:12px; padding:6px 12px; text-decoration:none;">
+                                        <i class="fa-solid fa-download"></i> Unduh (.json.gz)
+                                    </a>
+                                </div>
                             </div>
                         `;
                     }).join('');
@@ -1350,11 +1371,91 @@
                     success: function() {
                         btn.html(orig).prop('disabled', false);
                         window.showSettingsToast('Snapshot backup database berhasil dibuat & disimpan!', false);
+                        let pendingRestoreBackupId = null;
+            window.openRestoreBackupModal = function(id, filename) {
+                pendingRestoreBackupId = id;
+                const label = document.getElementById('restoreBackupFilename');
+                if (label) label.textContent = filename || ('#' + id);
+                const input = document.getElementById('restoreConfirmPhraseInput');
+                if (input) input.value = '';
+                const modal = document.getElementById('restoreBackupModal');
+                if (modal) modal.style.display = 'flex';
+            };
+            window.closeRestoreBackupModal = function() {
+                pendingRestoreBackupId = null;
+                const modal = document.getElementById('restoreBackupModal');
+                if (modal) modal.style.display = 'none';
+            };
+            window.submitRestoreDatabaseBackup = function() {
+                if (!pendingRestoreBackupId) return;
+                const phrase = (document.getElementById('restoreConfirmPhraseInput')?.value || '').trim();
+                const btn = $('#btnConfirmRestoreBackup');
+                const orig = btn.html();
+                btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Memulihkan...').prop('disabled', true);
+                $.ajax({
+                    url: `/settings/backups/${encodeURIComponent(pendingRestoreBackupId)}/restore`,
+                    type: 'POST',
+                    data: { confirm_phrase: phrase },
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        btn.html(orig).prop('disabled', false);
+                        window.closeRestoreBackupModal();
+                        window.showSettingsToast(res.message || 'Database berhasil dipulihkan dari backup!', false);
                         window.loadDatabaseBackups();
                     },
                     error: function(xhr) {
                         btn.html(orig).prop('disabled', false);
+                        const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal memulihkan backup database.';
+                        window.showSettingsToast(msg, true);
+                    }
+                });
+            };
+
+            window.loadDatabaseBackups();
+                    },
+                    error: function(xhr) {
+                        btn.html(orig).prop('disabled', false);
                         const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal membuat backup database.';
+                        window.showSettingsToast(msg, true);
+                    }
+                });
+            };
+
+            let pendingRestoreBackupId = null;
+            window.openRestoreBackupModal = function(id, filename) {
+                pendingRestoreBackupId = id;
+                const label = document.getElementById('restoreBackupFilename');
+                if (label) label.textContent = filename || ('#' + id);
+                const input = document.getElementById('restoreConfirmPhraseInput');
+                if (input) input.value = '';
+                const modal = document.getElementById('restoreBackupModal');
+                if (modal) modal.style.display = 'flex';
+            };
+            window.closeRestoreBackupModal = function() {
+                pendingRestoreBackupId = null;
+                const modal = document.getElementById('restoreBackupModal');
+                if (modal) modal.style.display = 'none';
+            };
+            window.submitRestoreDatabaseBackup = function() {
+                if (!pendingRestoreBackupId) return;
+                const phrase = (document.getElementById('restoreConfirmPhraseInput')?.value || '').trim();
+                const btn = $('#btnConfirmRestoreBackup');
+                const orig = btn.html();
+                btn.html('<i class="fa-solid fa-spinner fa-spin"></i> Memulihkan...').prop('disabled', true);
+                $.ajax({
+                    url: `/settings/backups/${encodeURIComponent(pendingRestoreBackupId)}/restore`,
+                    type: 'POST',
+                    data: { confirm_phrase: phrase },
+                    headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
+                    success: function(res) {
+                        btn.html(orig).prop('disabled', false);
+                        window.closeRestoreBackupModal();
+                        window.showSettingsToast(res.message || 'Database berhasil dipulihkan dari backup!', false);
+                        window.loadDatabaseBackups();
+                    },
+                    error: function(xhr) {
+                        btn.html(orig).prop('disabled', false);
+                        const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal memulihkan backup database.';
                         window.showSettingsToast(msg, true);
                     }
                 });

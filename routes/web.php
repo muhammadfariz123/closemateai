@@ -257,6 +257,7 @@ Route::middleware(['auth', 'web_console'])->group(function () {
         Route::get('/settings/backups', [SettingsController::class, 'listBackups']);
         Route::post('/settings/backups', [SettingsController::class, 'createBackup']);
         Route::get('/settings/backups/{id}/download', [SettingsController::class, 'downloadBackup']);
+        Route::post('/settings/backups/{id}/restore', [SettingsController::class, 'restoreBackup']);
     });
 
     Route::get('/logout', [AuthController::class, 'logout'])->name('logout')->withoutMiddleware(['web_console']);

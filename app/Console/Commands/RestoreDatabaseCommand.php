@@ -60,6 +60,16 @@ class RestoreDatabaseCommand extends Command
         $skip = ['migrations', 'database_backups', 'sessions', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs'];
         $restored = [];
 
+        // Restore parent tables first to satisfy PostgreSQL foreign-key constraints
+        $priorityOrder = ['users', 'bookings', 'chats', 'quotations', 'invoices', 'hris_employees', 'stock_items'];
+        uksort($tables, function ($a, $b) use ($priorityOrder) {
+            $pa = array_search($a, $priorityOrder, true);
+            $pb = array_search($b, $priorityOrder, true);
+            $pa = $pa === false ? 999 : $pa;
+            $pb = $pb === false ? 999 : $pb;
+            return $pa === $pb ? strcmp((string) $a, (string) $b) : ($pa <=> $pb);
+        });
+
         DB::transaction(function () use ($tables, $skip, &$restored) {
             foreach ($tables as $table => $rows) {
                 if (in_array($table, $skip, true) || !Schema::hasTable($table) || !is_array($rows) || empty($rows)) {

@@ -548,4 +548,61 @@ class SettingsController extends Controller
             'Content-Length' => (string) strlen($binary),
         ]);
     }
+
+    /**
+     * RT-05: Restore database from a stored snapshot backup (Owner only, explicit confirmation phrase required)
+     */
+    public function restoreBackup(\Illuminate\Http\Request $request, $id)
+    {
+        $actor = Auth::user();
+        if (!$actor || !$actor->isOwner()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Owner studio yang dapat memulihkan backup database.'], 403);
+        }
+
+        if (trim((string) $request->input('confirm_phrase', '')) !== 'PULIHKAN BACKUP') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ketik "PULIHKAN BACKUP" secara persis untuk konfirmasi pemulihan.',
+            ], 422);
+        }
+
+        $backup = \App\Models\DatabaseBackup::findOrFail($id);
+        $binary = base64_decode($backup->payload_base64, true);
+        $decoded = $binary !== false ? @gzdecode($binary) : null;
+        $dump = $decoded ? json_decode($decoded, true) : null;
+
+        if (!is_array($dump) || empty($dump['tables']) || !is_array($dump['tables'])) {
+            return response()->json(['success' => false, 'message' => 'Snapshot backup tidak valid atau rusak.'], 422);
+        }
+
+        // Save pre-restore safety snapshot before restoring
+        try {
+            \Illuminate\Support\Facades\Artisan::call('db:backup-daily', ['--manual' => true]);
+        } catch (\Throwable $e) {
+            \Log::warning('Pre-restore safety backup failed: ' . $e->getMessage());
+        }
+
+        $restoredCounts = \App\Console\Commands\RestoreDatabaseCommand::restoreDump($dump);
+        $totalRows = array_sum($restoredCounts);
+
+        $owner = $actor->getEffectiveOwner();
+        \App\Services\StudioHelper::logActivity(
+            $owner->id,
+            'database_backup_restored',
+            'Database Dipulihkan dari Backup',
+            "Owner memulihkan {$totalRows} baris data dari snapshot {$backup->filename}.",
+            'fa-solid fa-clock-rotate-left',
+            'orange',
+            null,
+            null,
+            $actor->name
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Pemulihan berhasil: {$totalRows} baris dari " . count($restoredCounts) . " tabel dipulihkan.",
+            'restored_rows' => $totalRows,
+            'restored_tables' => $restoredCounts,
+        ]);
+    }
 }
