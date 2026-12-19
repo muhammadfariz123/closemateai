@@ -268,7 +268,11 @@ class TeamController extends Controller
         }
         $user = $actor->getEffectiveOwner();
 
-        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member = TeamMember::findForOwner($user->id, $id);
+        if (!$member) {
+            abort(404);
+        }
+        $this->authorize('update', $member);
         $member->token = Str::random(64);
         $member->invited_at = now();
         $member->save();
@@ -312,7 +316,11 @@ class TeamController extends Controller
         }
         $user = $actor->getEffectiveOwner();
 
-        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member = TeamMember::findForOwner($user->id, $id);
+        if (!$member) {
+            abort(404);
+        }
+        $this->authorize('update', $member);
         $member->token = Str::random(64);
         $member->reset_token = $member->token;
         $member->reset_sent_at = now();
@@ -346,7 +354,11 @@ class TeamController extends Controller
         }
         $user = $actor->getEffectiveOwner();
 
-        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member = TeamMember::findForOwner($user->id, $id);
+        if (!$member) {
+            abort(404);
+        }
+        $this->authorize('update', $member);
         $newStatus = ($member->status === 'active') ? 'inactive' : 'active';
         $member->status = $newStatus;
         $member->save();
@@ -411,7 +423,11 @@ class TeamController extends Controller
         }
         $user = $actor->getEffectiveOwner();
 
-        $member = TeamMember::where('user_id', $user->id)->findOrFail($id);
+        $member = TeamMember::findForOwner($user->id, $id);
+        if (!$member) {
+            abort(404);
+        }
+        $this->authorize('delete', $member);
         $email = $member->email;
         $wasPending = ($member->status === 'pending');
 

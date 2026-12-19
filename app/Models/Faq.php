@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 
 class Faq extends Model
 {
+    use HasPublicUuid;
+
     protected $fillable = [
         'user_id',
         'question',

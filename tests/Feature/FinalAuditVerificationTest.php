@@ -1744,4 +1744,122 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringNotContainsString('[NAMA KAMU]', $systemPrompt);
         $this->assertStringNotContainsString('[NAMA BRAND ANDA]', $systemPrompt);
     }
+
+    public function test_sec09_and_sec04_policies_uuids_non_json_403_and_hris_no_browser_employee_id(): void
+    {
+        $owner = User::ensurePenapictOwner();
+
+        // 1. SEC-09: Verify migration activates 2FA on existing penapict@gmail.com Owner row in DB
+        $owner->two_factor_enabled = false;
+        $owner->save();
+        $migration = require database_path('migrations/2026_12_19_000001_enable_owner_2fa_and_add_public_uuids.php');
+        $migration->up();
+        $this->assertTrue((bool) $owner->fresh()->two_factor_enabled);
+
+        // 2. SEC-09: Server RBAC returns 403 even on plain browser request (without Accept: application/json)
+        $cs = User::create([
+            'name' => 'CS Audit',
+            'email' => 'cs.audit18@penapict.my.id',
+            'password' => bcrypt('SecretCS123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+        $this->actingAs($cs);
+        $this->get('/api/finance/analytics')->assertStatus(403);
+        $this->post('/settings/business-profile', ['dp_percentage' => 50])->assertStatus(403);
+        $this->post('/knowledge/save-ai-prompt', ['ai_prompt' => 'hack'])->assertStatus(403);
+
+        // 3. SEC-04: Verify Laravel Policies are registered cleanly for tenant-owned models
+        $this->assertInstanceOf(\App\Policies\BookingPolicy::class, \Illuminate\Support\Facades\Gate::getPolicyFor(Booking::class));
+        $this->assertInstanceOf(\App\Policies\HrisPayrollPolicy::class, \Illuminate\Support\Facades\Gate::getPolicyFor(\App\Models\HrisPayroll::class));
+        $this->assertInstanceOf(\App\Policies\TenantOwnedPolicy::class, \Illuminate\Support\Facades\Gate::getPolicyFor(\App\Models\StockItem::class));
+        $this->assertInstanceOf(\App\Policies\TenantOwnedPolicy::class, \Illuminate\Support\Facades\Gate::getPolicyFor(Quotation::class));
+
+        // 4. SEC-04: UUIDs auto-populate on models & work in API URLs while rejecting cross-vendor access (404)
+        $vendorB = User::create([
+            'name' => 'Vendor B',
+            'business_name' => 'VENDOR B',
+            'email' => 'vendorb.uuid@studio.test',
+            'password' => bcrypt('SecretB123!'),
+            'role' => 'owner',
+            'email_verified_at' => now(),
+        ]);
+        $bookingA = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien UUID A',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket UUID',
+            'package_price' => 5000000,
+        ]);
+        $bookingB = Booking::create([
+            'user_id' => $vendorB->id,
+            'client_name' => 'Klien UUID B',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Paket UUID B',
+            'package_price' => 6000000,
+        ]);
+        $stockB = \App\Models\StockItem::create([
+            'user_id' => $vendorB->id,
+            'code' => 'STK-U1',
+            'name' => 'Stock B UUID',
+            'category' => 'Album',
+            'stock_system' => 5,
+            'unit' => 'unit',
+            'price' => 100000,
+        ]);
+        $stockA = \App\Models\StockItem::create([
+            'user_id' => $owner->id,
+            'code' => 'STK-A1',
+            'name' => 'Stock A UUID',
+            'category' => 'Album',
+            'stock_system' => 5,
+            'unit' => 'unit',
+            'price' => 100000,
+        ]);
+        $expB = \App\Models\FinancialExpense::create([
+            'user_id' => $vendorB->id,
+            'name' => 'Exp B',
+            'category' => 'Operasional',
+            'amount' => 50000,
+            'date' => '2026-12-15',
+        ]);
+        $empB = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorB->id,
+            'employee_code' => 'EMP-UB1',
+            'name' => 'Emp B',
+            'email' => 'empb.uuid@studio.test',
+            'status' => 'active',
+        ]);
+        $payB = \App\Models\HrisPayroll::create([
+            'user_id' => $vendorB->id,
+            'employee_id' => $empB->id,
+            'period_month' => '2026-12',
+            'net_salary' => 4000000,
+            'status' => 'paid',
+        ]);
+
+        $this->assertTrue(Str::isUuid((string) $bookingA->uuid));
+        $this->assertTrue(Str::isUuid((string) $stockA->uuid));
+        $this->assertTrue(Str::isUuid((string) $stockB->uuid));
+        $this->assertTrue(Str::isUuid((string) $expB->uuid));
+        $this->assertTrue(Str::isUuid((string) $payB->uuid));
+
+        // Vendor A trying Vendor B's UUIDs gets 404
+        $this->actingAs($owner);
+        $this->deleteJson('/api/bookings/' . $bookingB->uuid)->assertStatus(404);
+        $this->postJson('/api/stock/items/' . $stockB->uuid, ['name' => 'Hijack'])->assertStatus(404);
+        $this->deleteJson('/api/stock/items/' . $stockB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/finance/expenses/' . $expB->uuid)->assertStatus(404);
+        $this->get('/hris/payslip/' . $payB->uuid . '/print')->assertStatus(404);
+
+        // Vendor A deleting own resources by UUID works (200)
+        $this->deleteJson('/api/stock/items/' . $stockA->uuid)->assertOk();
+        $this->deleteJson('/api/bookings/' . $bookingA->uuid)->assertOk();
+
+        // 5. SEC-04: HRIS submitLeave & submitOvertime no longer transmit employee_id from browser
+        $hrisHtml = $this->get('/hris')->assertOk()->getContent();
+        $this->assertStringNotContainsString("employee_id: state.employee.id", $hrisHtml);
+        $this->assertStringContainsString("active.uuid || active.id", $hrisHtml);
+    }
 }

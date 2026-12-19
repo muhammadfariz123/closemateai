@@ -18,7 +18,7 @@ class OwnerOnly
         $user = auth()->user();
 
         if (!$user || !$user->hasOwnerAccess()) {
-            if ($request->expectsJson() || $request->is('api/*')) {
+            if ($request->expectsJson() || $request->is('api/*') || !$request->isMethod('GET')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'Akses dibatasi hanya untuk Owner.'

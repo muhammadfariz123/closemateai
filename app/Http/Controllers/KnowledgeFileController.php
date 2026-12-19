@@ -167,10 +167,11 @@ class KnowledgeFileController extends Controller
             'answer' => 'required|string',
         ]);
 
-        $faq = $user->faqs()->find($id);
+        $faq = \App\Models\Faq::findForOwner($user->id, $id);
         if (!$faq) {
             return response()->json(['success' => false, 'message' => 'FAQ tidak ditemukan'], 404);
         }
+        $this->authorize('update', $faq);
 
         $faq->update([
             'question' => trim($request->input('question')),
@@ -192,10 +193,11 @@ class KnowledgeFileController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
-        $faq = $user->faqs()->find($id);
+        $faq = \App\Models\Faq::findForOwner($user->id, $id);
         if (!$faq) {
             return response()->json(['success' => false, 'message' => 'FAQ tidak ditemukan'], 404);
         }
+        $this->authorize('delete', $faq);
 
         $faq->delete();
 

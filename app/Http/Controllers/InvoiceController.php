@@ -202,6 +202,7 @@ class InvoiceController extends Controller
         if (!$invoice) {
             return response()->json(['error' => 'Not found'], 404);
         }
+        $this->authorize('view', $invoice);
 
         return response()->json($this->hydrateInvoicePaymentState($invoice));
     }
@@ -238,6 +239,9 @@ class InvoiceController extends Controller
             }
             if (!empty($payloadId) && Str::isUuid((string) $payloadId) && !$existing && Invoice::where('id', $payloadId)->exists()) {
                 return response()->json(['success' => false, 'error' => 'Not found'], 404);
+            }
+            if ($existing) {
+                $this->authorize('update', $existing);
             }
 
             $id = $existing ? $existing->id : ($payloadId && Str::isUuid((string) $payloadId) ? (string) $payloadId : Str::uuid()->toString());
@@ -509,6 +513,7 @@ class InvoiceController extends Controller
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
+            $this->authorize('update', $invoice);
 
             DB::transaction(function () use ($user, $actor, $invoice) {
                 if ($invoice->booking_id) {
@@ -932,6 +937,7 @@ class InvoiceController extends Controller
         if (!$invoice) {
             return response()->json(['success' => false, 'error' => 'Not found'], 404);
         }
+        $this->authorize('delete', $invoice);
 
         $invNo = $invoice->invoice_number;
         $clientName = $invoice->client_name ?: '-';

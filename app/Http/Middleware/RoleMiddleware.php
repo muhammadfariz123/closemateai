@@ -35,7 +35,7 @@ class RoleMiddleware
             || ($userRole === 'finance' && in_array('owner', $roles, true));
 
         if (!$hasAccess) {
-            if ($request->expectsJson() || $request->is('api/*')) {
+            if ($request->expectsJson() || $request->is('api/*') || !$request->isMethod('GET')) {
                 return response()->json([
                     'success' => false,
                     'error' => 'Akses ditolak: Role Anda tidak memiliki izin untuk fitur ini.'

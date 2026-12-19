@@ -116,10 +116,11 @@ class BookingController extends Controller
 
             $isExisting = false;
             if ($request->has('id') && $request->input('id')) {
-                $booking = Booking::where('user_id', $user->id)->find($request->input('id'));
+                $booking = Booking::findForOwner($user->id, $request->input('id'));
                 if (!$booking) {
                     return response()->json(['success' => false, 'error' => 'Booking not found'], 404);
                 }
+                $this->authorize('update', $booking);
                 $isExisting = true;
             } elseif ($request->has('quotation_id') && $request->input('quotation_id')) {
                 $booking = Booking::where('user_id', $user->id)
@@ -227,7 +228,7 @@ class BookingController extends Controller
                 if ($hasPaymentRows && in_array($field, ['paid_amount', 'payment_status'], true)) {
                     continue;
                 }
-                if ($actor->isAdminCs() && in_array($field, ['net_profit', 'total_operational_cost', 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album', 'cost_cetak_jumbo', 'cost_crew_cinema', 'cost_crew_liputan', 'cost_crew_konten', 'sales_fee'], true)) {
+                if ($actor->isAdminCs() && in_array($field, ['net_profit', 'total_operational_cost', 'operational_costs', 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album', 'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema', 'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten', 'sales_fee'], true)) {
                     continue;
                 }
 
@@ -402,10 +403,11 @@ class BookingController extends Controller
             return response()->json(['success' => false, 'error' => 'Hanya Owner atau Finance yang dapat memverifikasi DP.'], 403);
         }
 
-        $booking = Booking::where('user_id', $user->id)->find($id);
+        $booking = Booking::findForOwner($user->id, $id);
         if (!$booking) {
             return response()->json(['success' => false, 'error' => 'Booking tidak ditemukan.'], 404);
         }
+        $this->authorize('verifyDp', $booking);
 
         $amount = (float) ($request->input('amount') ?: ($booking->dp_required ?: $booking->dp_amount));
         if ($amount <= 0) {
@@ -473,10 +475,11 @@ class BookingController extends Controller
                 return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
             }
 
-            $booking = Booking::where('user_id', $user->id)->where('id', $id)->first();
+            $booking = Booking::findForOwner($user->id, $id);
             if (!$booking) {
                 return response()->json(['success' => false, 'error' => 'Not found'], 404);
             }
+            $this->authorize('delete', $booking);
 
             $clientName = $booking->client_name ?: '-';
             Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->delete();

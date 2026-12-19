@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class HrisPayroll extends Model
 {
-    use HasFactory;
+    use HasFactory, HasPublicUuid;
 
     protected $table = 'hris_payrolls';
 

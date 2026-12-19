@@ -1808,6 +1808,7 @@
                     if (data && data.success && Array.isArray(data.data)) {
                         globalExpensesFinance = data.data.map(e => ({
                             id: e.id,
+                            uuid: e.uuid || null,
                             acaraId: e.booking_id || '',
                             kategori: e.category || 'Operasional',
                             tanggal: e.date ? e.date.substring(0, 10) : '',
@@ -4064,7 +4065,7 @@
                                 ${e.isHrisPayroll
                                     ? '<span style="background: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 12px; font-size: 10px; font-weight: 600;">HRIS Payroll</span>'
                                     : `<button class="action-btn" onclick="editExpense('${e.id}')"><i class="fa-solid fa-pen"></i></button>
-                                       <button class="action-btn delete" onclick="deleteExpense('${e.id}')"><i class="fa-regular fa-trash-can"></i></button>`
+                                       <button class="action-btn delete" onclick="deleteExpense('${e.uuid || e.id}')"><i class="fa-regular fa-trash-can"></i></button>`
                                 }
                             </div>
                         </td>

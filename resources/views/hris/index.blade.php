@@ -3637,7 +3637,6 @@
     async function submitLeave(e) {
         e.preventDefault();
         const payload = {
-            employee_id: state.employee.id,
             type: document.getElementById('formLeaveType').value,
             start_date: document.getElementById('formLeaveStart').value,
             end_date: document.getElementById('formLeaveEnd').value,
@@ -3691,7 +3690,6 @@
     async function submitOvertime(e) {
         e.preventDefault();
         const payload = {
-            employee_id: state.employee.id,
             date: document.getElementById('formOtDate').value,
             start_time: document.getElementById('formOtStart').value,
             end_time: document.getElementById('formOtEnd').value,
@@ -3751,7 +3749,7 @@
         if (active) {
             document.getElementById('slipNetSalaryText').innerText = 'Rp ' + (active.net_salary || 0).toLocaleString('id-ID');
             document.getElementById('slipPeriodLabel').innerText = `Periode: ${active.period_month}`;
-            state.activePayrollId = active.id;
+            state.activePayrollId = active.uuid || active.id;
 
             box.innerHTML = `
                 <div style="padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
@@ -4489,12 +4487,12 @@
             if (existing && existing.status === 'paid') {
                 badge.className = 'badge-status-published';
                 badge.innerText = 'SUDAH DITERBITKAN';
-                state.activePayrollId = existing.id;
+                state.activePayrollId = existing.uuid || existing.id;
                 state.activePayrollStatus = 'paid';
             } else {
                 badge.className = 'badge-status-draft';
                 badge.innerText = 'DRAFT BELUM TERBIT';
-                state.activePayrollId = existing ? existing.id : null;
+                state.activePayrollId = existing ? (existing.uuid || existing.id) : null;
                 state.activePayrollStatus = existing ? (existing.status || 'draft') : 'draft';
             }
 
@@ -4627,7 +4625,7 @@
             const json = await res.json();
             if (json.success) {
                 hrisNotify(`✅ ${json.message}`);
-                state.activePayrollId = json.payroll ? json.payroll.id : null;
+                state.activePayrollId = json.payroll ? (json.payroll.uuid || json.payroll.id) : null;
                 state.activePayrollStatus = json.payroll ? (json.payroll.status || 'paid') : 'paid';
                 const badge = document.getElementById('payStatusBadge');
                 badge.className = 'badge-status-published';

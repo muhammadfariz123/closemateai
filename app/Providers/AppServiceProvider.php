@@ -23,6 +23,29 @@ class AppServiceProvider extends ServiceProvider
 
         \Illuminate\Support\Facades\DB::prohibitDestructiveCommands($this->app->isProduction());
 
+        // SEC-04: Register server-side Laravel Authorization Policies for all tenant resources
+        \Illuminate\Support\Facades\Gate::policy(\App\Models\Booking::class, \App\Policies\BookingPolicy::class);
+        \Illuminate\Support\Facades\Gate::policy(\App\Models\HrisPayroll::class, \App\Policies\HrisPayrollPolicy::class);
+        foreach ([
+            \App\Models\Quotation::class,
+            \App\Models\Invoice::class,
+            \App\Models\StockItem::class,
+            \App\Models\StockOpname::class,
+            \App\Models\StockTransaction::class,
+            \App\Models\HrisEmployee::class,
+            \App\Models\HrisLeave::class,
+            \App\Models\HrisOvertime::class,
+            \App\Models\HrisAnnouncement::class,
+            \App\Models\Chat::class,
+            \App\Models\FinancialExpense::class,
+            \App\Models\ClientReview::class,
+            \App\Models\OfficeWorkEvaluation::class,
+            \App\Models\Faq::class,
+            \App\Models\TeamMember::class,
+        ] as $tenantModel) {
+            \Illuminate\Support\Facades\Gate::policy($tenantModel, \App\Policies\TenantOwnedPolicy::class);
+        }
+
         // RT-22: Login rate limit uses combined normalized email + true client IP
         \Illuminate\Support\Facades\RateLimiter::for('login', function (\Illuminate\Http\Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));

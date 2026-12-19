@@ -143,10 +143,11 @@ class StockController extends Controller
 
         $item = null;
         if ($id) {
-            $item = StockItem::where('user_id', $ownerId)->where('id', $id)->first();
+            $item = StockItem::findForOwner($ownerId, $id);
             if (!$item) {
                 return response()->json(['success' => false, 'error' => 'Barang tidak ditemukan.'], 404);
             }
+            $this->authorize('update', $item);
         }
 
         $code = trim((string)$request->input('code'));
@@ -207,10 +208,11 @@ class StockController extends Controller
         }
 
         $ownerId = $user->getEffectiveOwnerId();
-        $item = StockItem::where('user_id', $ownerId)->where('id', $id)->first();
+        $item = StockItem::findForOwner($ownerId, $id);
         if (!$item) {
             return response()->json(['success' => false, 'error' => 'Barang tidak ditemukan.'], 404);
         }
+        $this->authorize('delete', $item);
 
         $name = $item->name;
         $item->delete();
@@ -326,10 +328,11 @@ class StockController extends Controller
         }
 
         $ownerId = $user->getEffectiveOwnerId();
-        $opname = StockOpname::where('user_id', $ownerId)->where('id', $id)->first();
+        $opname = StockOpname::findForOwner($ownerId, $id);
         if (!$opname) {
             return response()->json(['success' => false, 'error' => 'Data Stock Opname tidak ditemukan.'], 404);
         }
+        $this->authorize('update', $opname);
 
         $action = $request->input('action'); // 'approve' or 'reject'
         if (!in_array($action, ['approve', 'reject'])) {
@@ -546,10 +549,11 @@ class StockController extends Controller
         }
 
         $ownerId = $user->getEffectiveOwnerId();
-        $trx = StockTransaction::where('user_id', $ownerId)->where('id', $id)->first();
+        $trx = StockTransaction::findForOwner($ownerId, $id);
         if (!$trx) {
             return response()->json(['success' => false, 'error' => 'Transaksi pembelian tidak ditemukan.'], 404);
         }
+        $this->authorize('update', $trx);
 
         $action = $request->input('action'); // 'approve' or 'reject'
         if (!in_array($action, ['approve', 'reject'])) {

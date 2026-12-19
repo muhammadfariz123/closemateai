@@ -2060,7 +2060,7 @@
                             <i class="fa-regular fa-folder" title="Buka event workspace" onclick="openWorkspace('${b.id}')"></i>
                             <i class="fa-regular fa-calendar-check" title="Tambah ke google calender" onclick="addToGoogleCalendar('${b.id}')"></i>
                             <i class="fa-solid fa-pen" onclick="openBookingModal('${b.id}')"></i>
-                            <i class="fa-regular fa-trash-can delete" onclick="deleteBooking('${b.id}')"></i>
+                            <i class="fa-regular fa-trash-can delete" onclick="deleteBooking('${b.uuid || b.id}')"></i>
                         </div>
                     </td>
                 </tr>

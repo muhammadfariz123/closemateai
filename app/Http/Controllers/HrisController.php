@@ -74,6 +74,18 @@ class HrisController extends Controller
     }
 
     /**
+     * SEC-04: Enforce Laravel Policy using the currently authenticated HRIS user.
+     */
+    protected function authorizeForCurrentUser(string $ability, object $model): void
+    {
+        $authUser = $this->getCurrentAuthUser();
+        if (!$authUser) {
+            abort(401, 'Unauthorized');
+        }
+        \Illuminate\Support\Facades\Gate::forUser($authUser)->authorize($ability, $model);
+    }
+
+    /**
      * Abort with 403 JSON if caller is not Owner/Admin
      */
     protected function requireAdmin()
@@ -643,10 +655,11 @@ class HrisController extends Controller
         }
 
         if ($request->filled('employee_id')) {
-            $targetEmp = HrisEmployee::where('user_id', $ownerId)->find($request->input('employee_id'));
+            $targetEmp = HrisEmployee::findForOwner($ownerId, $request->input('employee_id'));
             if (!$targetEmp) {
                 return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan.'], 404);
             }
+            $this->authorizeForCurrentUser('view', $targetEmp);
             $query->where('employee_id', $targetEmp->id);
         } elseif ($activeEmp && !$request->boolean('all')) {
             $query->where('employee_id', $activeEmp->id);
@@ -945,7 +958,11 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $leave = HrisLeave::where('user_id', $ownerId)->findOrFail($id);
+        $leave = HrisLeave::findForOwner($ownerId, $id);
+        if (!$leave) {
+            abort(404);
+        }
+        $this->authorizeForCurrentUser('update', $leave);
         $action = $request->input('action');
 
         $leave->status = $action === 'approved' ? 'approved' : 'rejected';
@@ -975,7 +992,11 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $overtime = HrisOvertime::where('user_id', $ownerId)->findOrFail($id);
+        $overtime = HrisOvertime::findForOwner($ownerId, $id);
+        if (!$overtime) {
+            abort(404);
+        }
+        $this->authorizeForCurrentUser('update', $overtime);
         $action = $request->input('action');
 
         $overtime->status = $action === 'approved' ? 'approved' : 'rejected';
@@ -1134,7 +1155,11 @@ class HrisController extends Controller
             }
 
             if ($id) {
-                $emp = HrisEmployee::where('user_id', $ownerId)->findOrFail($id);
+                $emp = HrisEmployee::findForOwner($ownerId, $id);
+                if (!$emp) {
+                    abort(404);
+                }
+                $this->authorizeForCurrentUser('update', $emp);
                 $emp->update($data);
                 return $emp;
             }
@@ -1156,7 +1181,11 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($id);
+        $employee = HrisEmployee::findForOwner($ownerId, $id);
+        if (!$employee) {
+            abort(404);
+        }
+        $this->authorizeForCurrentUser('delete', $employee);
         if ($employee->role === 'owner' || strtolower((string) $employee->email) === User::OWNER_EMAIL) {
             return response()->json(['success' => false, 'message' => 'Akun Owner utama tidak dapat dihapus.'], 403);
         }
@@ -1232,10 +1261,11 @@ class HrisController extends Controller
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $empId = $request->input('employee_id');
-        $targetEmp = HrisEmployee::where('user_id', $ownerId)->find($empId);
+        $targetEmp = HrisEmployee::findForOwner($ownerId, $empId);
         if (!$targetEmp) {
             return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan pada studio ini.'], 404);
         }
+        $this->authorizeForCurrentUser('update', $targetEmp);
         $empId = $targetEmp->id;
         $month = $request->input('period_month', Carbon::now()->format('Y-m'));
 
@@ -1440,7 +1470,12 @@ class HrisController extends Controller
     {
         $ownerId = $this->getOwnerId();
         $user = $this->getCurrentAuthUser();
-        $payroll = HrisPayroll::where('user_id', $ownerId)->with('employee')->findOrFail($id);
+        $payroll = HrisPayroll::findForOwner($ownerId, $id);
+        if (!$payroll) {
+            abort(404);
+        }
+        $payroll->load('employee');
+        $this->authorizeForCurrentUser('view', $payroll);
 
         // Non-admin/finance staff can only print their own payslip
         if (!$this->isAdminUser() && $user) {
@@ -1500,7 +1535,11 @@ class HrisController extends Controller
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
         $empId = $request->input('employee_id');
-        $employee = HrisEmployee::where('user_id', $ownerId)->findOrFail($empId);
+        $employee = HrisEmployee::findForOwner($ownerId, $empId);
+        if (!$employee) {
+            abort(404);
+        }
+        $this->authorizeForCurrentUser('view', $employee);
         session(['hris_active_emp_id' => $employee->id]);
 
         return response()->json([
@@ -1545,7 +1584,11 @@ class HrisController extends Controller
         ];
 
         if ($id) {
-            $ann = HrisAnnouncement::where('user_id', $ownerId)->findOrFail($id);
+            $ann = HrisAnnouncement::findForOwner($ownerId, $id);
+            if (!$ann) {
+                abort(404);
+            }
+            $this->authorizeForCurrentUser('update', $ann);
             $ann->update($data);
         } else {
             $ann = HrisAnnouncement::create($data);
@@ -1565,7 +1608,11 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $ann = HrisAnnouncement::where('user_id', $ownerId)->findOrFail($id);
+        $ann = HrisAnnouncement::findForOwner($ownerId, $id);
+        if (!$ann) {
+            abort(404);
+        }
+        $this->authorizeForCurrentUser('delete', $ann);
         $ann->delete();
 
         return response()->json([

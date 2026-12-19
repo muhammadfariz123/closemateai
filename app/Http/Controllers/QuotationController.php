@@ -87,6 +87,9 @@ class QuotationController extends Controller
             if (!$existing && Quotation::where('id', $id)->exists()) {
                 return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
             }
+            if ($existing) {
+                $this->authorize('update', $existing);
+            }
             // BUG-05: Lock quotation read-only once approved by client
             if ($existing && $existing->status === 'Disetujui') {
                 return response()->json([
@@ -197,8 +200,7 @@ class QuotationController extends Controller
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }
-
-        $qNo = $quotation->q_no;
+        $this->authorize('delete', $quotation);
         $clientName = $quotation->client;
 
         // RT-15 & RT-10: Approved or converted quotations cannot be deleted; archive them instead
@@ -248,6 +250,7 @@ class QuotationController extends Controller
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }
+        $this->authorize('update', $quotation);
 
         $quotation->status = 'Arsip';
         $quotation->save();
@@ -366,6 +369,7 @@ class QuotationController extends Controller
         if (!$quotation) {
             return response()->json(['success' => false, 'error' => 'Penawaran tidak ditemukan'], 404);
         }
+        $this->authorize('update', $quotation);
 
         if ($quotation->booking_id) {
             $existing = Booking::where('user_id', $user->id)->find($quotation->booking_id);

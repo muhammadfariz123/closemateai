@@ -201,7 +201,11 @@ class ClientReviewController extends Controller
         $user = Auth::user();
         $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
 
-        $review = ClientReview::where('user_id', $ownerId)->findOrFail($id);
+        $review = ClientReview::findForOwner($ownerId, $id);
+        if (!$review) {
+            abort(404);
+        }
+        $this->authorize('delete', $review);
         $review->delete();
 
         return response()->json([

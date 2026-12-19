@@ -63,7 +63,11 @@ class OfficeEvaluationController extends Controller
         ];
 
         if ($id) {
-            $eval = OfficeWorkEvaluation::where('user_id', $ownerId)->findOrFail($id);
+            $eval = OfficeWorkEvaluation::findForOwner($ownerId, $id);
+            if (!$eval) {
+                abort(404);
+            }
+            $this->authorize('update', $eval);
             $eval->update($data);
         } else {
             $eval = OfficeWorkEvaluation::create($data);
@@ -117,7 +121,11 @@ class OfficeEvaluationController extends Controller
         $user = Auth::user();
         $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
 
-        $eval = OfficeWorkEvaluation::where('user_id', $ownerId)->findOrFail($id);
+        $eval = OfficeWorkEvaluation::findForOwner($ownerId, $id);
+        if (!$eval) {
+            abort(404);
+        }
+        $this->authorize('delete', $eval);
         $eval->delete();
 
         return response()->json([

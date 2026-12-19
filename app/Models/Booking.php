@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPublicUuid;
 use Illuminate\Database\Eloquent\Model;
 
 class Booking extends Model
 {
+    use HasPublicUuid;
+
     protected $guarded = [];
     
     protected $casts = [

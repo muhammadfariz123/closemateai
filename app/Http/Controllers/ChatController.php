@@ -101,7 +101,11 @@ class ChatController extends Controller
             return response()->json([]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('view', $chat);
         $messages = Message::where('chat_id', $chat->id)->orderBy('created_at', 'asc')->get();
 
         return response()->json([
@@ -117,7 +121,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('update', $chat);
         $messageText = (string) $request->input('message', '');
 
         $message = Message::create([
@@ -167,7 +175,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('update', $chat);
         $chat->is_human_takeover = $request->input('is_takeover', false);
 
         if (!$chat->is_human_takeover) {
@@ -186,7 +198,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('update', $chat);
         Message::where('chat_id', $chat->id)->delete();
 
         $chat->ai_reply_count = 0;
@@ -203,7 +219,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('update', $chat);
         $chat->handled_by = strip_tags((string) $request->input('handler', ''));
         $chat->save();
 
@@ -217,7 +237,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->firstOrFail();
+        $chat = Chat::findForOwner($user->id, $chatId);
+        if (!$chat) {
+            abort(404);
+        }
+        $this->authorize('update', $chat);
 
         $fields = ['client_name', 'quick_notes', 'status', 'event_date', 'location', 'package', 'lead_score', 'client_wa_number'];
         foreach ($fields as $field) {
@@ -283,10 +307,11 @@ class ChatController extends Controller
             return response()->json(['success' => false]);
         }
 
-        $chat = Chat::where('id', $chatId)->where('user_id', $user->id)->first();
+        $chat = Chat::findForOwner($user->id, $chatId);
         if (!$chat) {
             return response()->json(['success' => false, 'error' => 'Lead tidak ditemukan atau sudah dihapus.'], 404);
         }
+        $this->authorize('delete', $chat);
         $clientName = $chat->client_name ?: $chat->client_wa_number;
 
         if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'lead_id')) {

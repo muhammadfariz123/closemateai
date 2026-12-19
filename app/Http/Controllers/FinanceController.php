@@ -764,12 +764,13 @@ class FinanceController extends Controller
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
-        $expense = FinancialExpense::where('user_id', $ownerId)->where('id', $id)->first();
+        $expense = FinancialExpense::findForOwner($ownerId, $id);
         if ($expense) {
+            $this->authorize('delete', $expense);
             $expName = $expense->name;
             $expAmt = (float) $expense->amount;
             $expense->delete();
-            \App\Services\StudioHelper::markActivitySubjectDeleted($ownerId, 'FinancialExpense', (string) $id);
+            \App\Services\StudioHelper::markActivitySubjectDeleted($ownerId, 'FinancialExpense', (string) $expense->id);
             \App\Services\StudioHelper::logActivity(
                 $ownerId,
                 'expense_deleted',
@@ -1137,7 +1138,11 @@ class FinanceController extends Controller
         $owner = $this->getEffectiveOwnerUser();
         $ownerId = $owner ? $owner->id : 1;
 
-        $booking = Booking::where('user_id', $ownerId)->findOrFail($id);
+        $booking = Booking::findForOwner($ownerId, $id);
+        if (!$booking) {
+            abort(404, 'Booking tidak ditemukan.');
+        }
+        $this->authorize('verifyDp', $booking);
         $totalPrice = \App\Services\StudioHelper::getBookingContractTotal($booking);
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($ownerId, $actor, $booking, $totalPrice) {
