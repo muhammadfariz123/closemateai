@@ -14,10 +14,39 @@ class Quotation extends Model
     protected $casts = [
         'items' => 'array',
         'termins' => 'array',
-        'event_date' => 'date',
-        'valid_until' => 'date',
+        'event_date' => 'date:Y-m-d',
+        'valid_until' => 'date:Y-m-d',
         'approved_at' => 'datetime',
     ];
+
+    protected static function normalizeDateOnly($value): ?string
+    {
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return null;
+        }
+        if ($value instanceof \DateTimeInterface) {
+            return \Carbon\Carbon::instance($value)->timezone('Asia/Jakarta')->format('Y-m-d');
+        }
+        $str = trim((string) $value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
+            return $str;
+        }
+        try {
+            return \Carbon\Carbon::parse($str)->timezone('Asia/Jakarta')->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    public function setEventDateAttribute($value): void
+    {
+        $this->attributes['event_date'] = self::normalizeDateOnly($value);
+    }
+
+    public function setValidUntilAttribute($value): void
+    {
+        $this->attributes['valid_until'] = self::normalizeDateOnly($value);
+    }
 
     protected static function boot()
     {

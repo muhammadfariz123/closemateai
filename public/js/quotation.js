@@ -197,6 +197,20 @@ function calculateQuotationTotals() {
     renderTerminItems(); // update termin values
 }
 
+function extractQuotationDateYmd(val) {
+    if (!val) return '';
+    const str = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    if (/^\d{4}-\d{2}-\d{2}[T\s]/.test(str) && /(Z|[+\-]\d{2}:?\d{2})$/i.test(str)) {
+        const d = new Date(str);
+        if (!isNaN(d.getTime())) {
+            return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+        }
+    }
+    const m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    return m ? m[1] : '';
+}
+
 function openQuotationModal(id = null) {
     editingQuotationId = id;
     
@@ -209,9 +223,9 @@ function openQuotationModal(id = null) {
             document.getElementById('q_status').value = q.status || 'Draft';
             document.getElementById('q_client').value = q.client || '';
             document.getElementById('q_phone').value = q.phone || '';
-            document.getElementById('q_event_date').value = q.event_date ? q.event_date.substring(0, 10) : '';
+            document.getElementById('q_event_date').value = extractQuotationDateYmd(q.event_date);
             document.getElementById('q_venue').value = q.venue || '';
-            document.getElementById('q_valid_until').value = q.valid_until ? q.valid_until.substring(0, 10) : '';
+            document.getElementById('q_valid_until').value = extractQuotationDateYmd(q.valid_until);
             document.getElementById('q_discount').value = q.discount ? q.discount.toLocaleString('id-ID') : '';
             document.getElementById('q_tnc').value = q.tnc || '';
             document.getElementById('q_internal_notes').value = q.internal_notes || '';
@@ -618,8 +632,8 @@ function renderQuotationsList() {
         if(q.status === 'Disetujui') statusClass = 'status-disetujui';
         if(q.status === 'Ditolak') statusClass = 'status-ditolak';
         
-        let validDate = q.valid_until ? new Date(q.valid_until).toLocaleDateString('id-ID', {day: 'numeric', month: 'long', year: 'numeric'}) : '-';
-        let eventDateStr = q.event_date ? new Date(q.event_date).toLocaleDateString('id-ID', {day: 'numeric', month: 'long', year: 'numeric'}) : '';
+        let validDate = q.valid_until ? formatIndonesianDate(q.valid_until) : '-';
+        let eventDateStr = q.event_date ? formatIndonesianDate(q.event_date) : '';
         let venueStr = q.venue ? ' · ' + q.venue : '';
         let phoneStr = q.phone ? ' · ' + q.phone : '';
         
@@ -927,7 +941,7 @@ function previewCurrentForm() {
             harga: 0
         }],
         termins: currentTermins,
-        created_at: new Date().toISOString()
+        created_at: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
     };
 
     currentPreviewId = formQuotation.id;

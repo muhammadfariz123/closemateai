@@ -2240,4 +2240,56 @@ class FinalAuditVerificationTest extends TestCase
             'base_salary' => 4500000,
         ])->assertOk();
     }
+
+    public function test_rt24_quotation_dates_never_shift_backward_on_repeated_saves(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        // 1. Create quotation with exact dates 2027-05-15 & 2026-12-31
+        $createRes = $this->postJson('/api/quotations', [
+            'client' => 'Client RT24 Tanggal',
+            'phone' => '081234560024',
+            'event_date' => '2027-05-15',
+            'valid_until' => '2026-12-31',
+            'status' => 'Draft',
+            'grandTotal' => 7500000,
+            'items' => [['name' => 'Paket Gold', 'qty' => 1, 'harga' => 7500000]],
+        ])->assertOk();
+
+        $qId = $createRes->json('id');
+        $this->assertSame('2027-05-15', $createRes->json('event_date'));
+        $this->assertSame('2026-12-31', $createRes->json('valid_until'));
+
+        // 2. Fetch list and re-save 3 times with unchanged dates (simulating repeated Edit -> Save cycles)
+        for ($i = 1; $i <= 3; $i++) {
+            $list = $this->getJson('/api/quotations')->assertOk()->json();
+            $fetched = collect($list)->firstWhere('id', $qId);
+            $this->assertNotNull($fetched);
+            $this->assertSame('2027-05-15', $fetched['event_date']);
+            $this->assertSame('2026-12-31', $fetched['valid_until']);
+
+            $resave = $this->postJson('/api/quotations', [
+                'id' => $qId,
+                'client' => 'Client RT24 Tanggal',
+                'phone' => '081234560024',
+                'event_date' => $fetched['event_date'],
+                'valid_until' => $fetched['valid_until'],
+                'status' => 'Draft',
+                'grandTotal' => 7500000 + ($i * 500000),
+                'items' => [['name' => 'Paket Gold', 'qty' => 1, 'harga' => 7500000 + ($i * 500000)]],
+            ])->assertOk();
+
+            $this->assertSame('2027-05-15', $resave->json('event_date'));
+            $this->assertSame('2026-12-31', $resave->json('valid_until'));
+        }
+
+        // 3. Frontend quotation.js uses timezone-safe extractor & formatter without UTC shift
+        $qJs = File::get(public_path('js/quotation.js'));
+        $this->assertStringContainsString('extractQuotationDateYmd(q.event_date)', $qJs);
+        $this->assertStringContainsString('extractQuotationDateYmd(q.valid_until)', $qJs);
+        $this->assertStringContainsString('formatIndonesianDate(q.event_date)', $qJs);
+        $this->assertStringNotContainsString('new Date(q.event_date)', $qJs);
+        $this->assertStringNotContainsString('new Date(q.valid_until)', $qJs);
+    }
 }
