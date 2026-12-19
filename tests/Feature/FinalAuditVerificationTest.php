@@ -2012,4 +2012,169 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertTrue((bool) $owner->fresh()->two_factor_enabled);
         $this->assertTrue((bool) $karyawan->fresh()->two_factor_enabled);
     }
+
+    public function test_sec04_no_user_id_leak_and_full_cross_vendor_isolation_across_endpoints(): void
+    {
+        $vendorA = User::ensurePenapictOwner();
+        $vendorB = User::create([
+            'name' => 'Vendor B Audit',
+            'business_name' => 'VENDOR B AUDIT',
+            'email' => 'vendorb.sec04@studio.test',
+            'password' => bcrypt('SecretB123!'),
+            'role' => 'owner',
+            'two_factor_enabled' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        // Seed Vendor A & Vendor B resources
+        $bookingA = Booking::create([
+            'user_id' => $vendorA->id,
+            'client_name' => 'Klien A Sec04',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Gold A',
+            'package_price' => 5000000,
+            'dp_required' => 1000000,
+            'payment_status' => 'Menunggu DP',
+        ]);
+        $bookingB = Booking::create([
+            'user_id' => $vendorB->id,
+            'client_name' => 'Klien B Sec04',
+            'event_date' => '2026-12-30',
+            'package_name' => 'Gold B',
+            'package_price' => 8000000,
+            'dp_required' => 2000000,
+            'payment_status' => 'Menunggu DP',
+        ]);
+
+        $stockA = \App\Models\StockItem::create([
+            'user_id' => $vendorA->id,
+            'code' => 'STK-SA1',
+            'name' => 'Kamera A',
+            'category' => 'Kamera',
+            'stock_system' => 3,
+            'unit' => 'unit',
+            'price' => 15000000,
+        ]);
+        $pkgA = \App\Models\StudioPackage::create([
+            'user_id' => $vendorA->id,
+            'name' => 'Paket Resmi A',
+            'category' => 'Wedding',
+            'price' => 5000000,
+            'status' => 'aktif',
+        ]);
+        $pkgB = \App\Models\StudioPackage::create([
+            'user_id' => $vendorB->id,
+            'name' => 'Paket Resmi B',
+            'category' => 'Wedding',
+            'price' => 7000000,
+            'status' => 'aktif',
+        ]);
+        $addonB = \App\Models\StudioAddon::create([
+            'user_id' => $vendorB->id,
+            'name' => 'Addon B',
+            'category' => 'Cetak',
+            'price' => 500000,
+        ]);
+        $invPkgB = \App\Models\InvoicePackage::create([
+            'user_id' => $vendorB->id,
+            'name' => 'Inv Pkg B',
+            'price' => 3000000,
+            'discount' => 0,
+        ]);
+        $invB = \App\Models\Invoice::create([
+            'user_id' => $vendorB->id,
+            'invoice_number' => 'INV-VB-001',
+            'client_name' => 'Client B Inv',
+            'grand_total' => 4000000,
+            'payment_status' => 'Belum Dibayar',
+        ]);
+        $chatB = \App\Models\Chat::create([
+            'user_id' => $vendorB->id,
+            'client_name' => 'Lead B Secret',
+            'client_wa_number' => '628123000999',
+            'status' => 'New Inquiry',
+        ]);
+        $empA = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorA->id,
+            'employee_code' => 'EMP-VA1',
+            'name' => 'Kru A',
+            'email' => 'krua@penapict.my.id',
+            'status' => 'active',
+        ]);
+        $empB = \App\Models\HrisEmployee::create([
+            'user_id' => $vendorB->id,
+            'employee_code' => 'EMP-VB1',
+            'name' => 'Kru B Secret',
+            'email' => 'krub@studio.test',
+            'status' => 'active',
+        ]);
+        $leaveB = \App\Models\HrisLeave::create([
+            'user_id' => $vendorB->id,
+            'employee_id' => $empB->id,
+            'type' => 'Cuti Tahunan',
+            'start_date' => '2026-12-25',
+            'end_date' => '2026-12-25',
+            'total_days' => 1,
+            'reason' => 'Cuti acara keluarga',
+            'status' => 'pending',
+        ]);
+        $evalB = \App\Models\OfficeWorkEvaluation::create([
+            'user_id' => $vendorB->id,
+            'booking_id' => $bookingB->id,
+            'editor_name' => 'Editor B',
+            'quality_score' => 5,
+        ]);
+
+        // 1. Verify API responses expose UUIDs and NEVER serialize sequential user_id
+        $this->actingAs($vendorA);
+        $bookingsJson = $this->getJson('/api/bookings')->assertOk()->json();
+        $firstBooking = collect($bookingsJson)->firstWhere('uuid', $bookingA->uuid);
+        $this->assertNotNull($firstBooking);
+        $this->assertArrayNotHasKey('user_id', $firstBooking);
+
+        $stockJson = $this->getJson('/api/stock/items')->assertOk()->json('data');
+        $firstStock = collect($stockJson)->firstWhere('uuid', $stockA->uuid);
+        $this->assertNotNull($firstStock);
+        $this->assertArrayNotHasKey('user_id', $firstStock);
+
+        $pkgJson = $this->getJson('/api/finance/packages')->assertOk()->json('data');
+        $firstPkg = collect($pkgJson)->firstWhere('uuid', $pkgA->uuid);
+        $this->assertNotNull($firstPkg);
+        $this->assertArrayNotHasKey('user_id', $firstPkg);
+
+        // 2. Vendor A requesting Vendor B data by BOTH sequential ID and UUID MUST return 403/404 and leave Vendor B untouched
+        $this->postJson('/api/bookings/' . $bookingB->id . '/verify-dp', ['amount' => 1000000])->assertStatus(404);
+        $this->postJson('/api/bookings/' . $bookingB->uuid . '/verify-dp', ['amount' => 1000000])->assertStatus(404);
+        $this->postJson('/api/finance/operations/settle-payment/' . $bookingB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/bookings/packages/' . $pkgB->id)->assertStatus(404);
+        $this->deleteJson('/api/bookings/packages/' . $pkgB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/finance/packages/' . $pkgB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/finance/addons/' . $addonB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/finance/employees/' . $empB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/invoices/packages/' . $invPkgB->uuid)->assertStatus(404);
+        $this->postJson('/api/invoices/' . $invB->id . '/mark-paid')->assertStatus(404);
+        $this->postJson('/api/invoices/' . $invB->id . '/duplicate')->assertStatus(404);
+        $this->getJson('/api/chats/' . $chatB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/chats/' . $chatB->uuid)->assertStatus(404);
+        $this->deleteJson('/api/office-evaluations/' . $evalB->uuid)->assertStatus(404);
+        $this->postJson('/api/office-evaluations', ['booking_id' => $bookingB->uuid, 'editor_name' => 'Hack'])->assertStatus(404);
+        $this->postJson('/api/hris/switch-employee', ['employee_uuid' => $empB->uuid])->assertStatus(404);
+        $this->postJson('/api/hris/admin/payroll/save', ['employee_uuid' => $empB->uuid, 'period_month' => '2026-12', 'base_salary' => 999])->assertStatus(404);
+        $this->postJson('/api/hris/admin/leaves/' . $leaveB->uuid . '/action', ['action' => 'approved'])->assertStatus(404);
+
+        $this->assertDatabaseHas('bookings', ['id' => $bookingB->id, 'payment_status' => 'Menunggu DP']);
+        $this->assertDatabaseHas('studio_packages', ['id' => $pkgB->id]);
+        $this->assertDatabaseHas('studio_addons', ['id' => $addonB->id]);
+        $this->assertDatabaseHas('invoice_packages', ['id' => $invPkgB->id]);
+        $this->assertDatabaseHas('hris_leaves', ['id' => $leaveB->id, 'status' => 'pending']);
+
+        // 3. Vendor A operating on OWN records using UUID succeeds cleanly (200)
+        $this->postJson('/api/bookings/' . $bookingA->uuid . '/verify-dp', ['amount' => 1000000])->assertOk();
+        $this->postJson('/api/hris/switch-employee', ['employee_uuid' => $empA->uuid])->assertOk();
+        $this->postJson('/api/hris/admin/payroll/save', [
+            'employee_uuid' => $empA->uuid,
+            'period_month' => '2026-12',
+            'base_salary' => 4500000,
+        ])->assertOk();
+    }
 }

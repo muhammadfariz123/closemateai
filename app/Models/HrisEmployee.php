@@ -12,6 +12,8 @@ class HrisEmployee extends Model
 
     protected $table = 'hris_employees';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'auth_user_id',

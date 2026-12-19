@@ -12,6 +12,8 @@ class OfficeWorkEvaluation extends Model
 
     protected $table = 'office_work_evaluations';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'booking_id',

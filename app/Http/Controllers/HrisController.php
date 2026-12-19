@@ -1261,7 +1261,7 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id');
+        $empId = $request->input('employee_uuid') ?: $request->input('employee_id');
         $targetEmp = HrisEmployee::findForOwner($ownerId, $empId);
         if (!$targetEmp) {
             return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan pada studio ini.'], 404);
@@ -1535,7 +1535,7 @@ class HrisController extends Controller
     {
         $this->requireAdmin();
         $ownerId = $this->getOwnerId();
-        $empId = $request->input('employee_id');
+        $empId = $request->input('employee_uuid') ?: $request->input('employee_id');
         $employee = HrisEmployee::findForOwner($ownerId, $empId);
         if (!$employee) {
             abort(404);

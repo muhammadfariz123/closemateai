@@ -12,6 +12,8 @@ class HrisAnnouncement extends Model
 
     protected $table = 'hris_announcements';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'title',

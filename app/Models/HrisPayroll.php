@@ -12,6 +12,8 @@ class HrisPayroll extends Model
 
     protected $table = 'hris_payrolls';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'employee_id',

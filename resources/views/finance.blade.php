@@ -2966,7 +2966,7 @@
                                 const actionBtn = p.id ? `
                                     <div style="display:flex; gap:4px; justify-content:center;">
                                         <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px;" title="Edit Paket" onclick="editPackage('${jsonStr}')"><i class="fa-solid fa-pen"></i></button>
-                                        <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; color:#ef4444; border-color:#fca5a5;" title="Hapus Paket" onclick="deletePackage(${p.id})"><i class="fa-solid fa-trash"></i></button>
+                                        <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; color:#ef4444; border-color:#fca5a5;" title="Hapus Paket" onclick="deletePackage('${p.uuid || p.id}')"><i class="fa-solid fa-trash"></i></button>
                                     </div>
                                 ` : `<span style="font-size:10px; color:var(--text-muted);">-</span>`;
 
@@ -3007,7 +3007,7 @@
                                 const actionBtn = a.id ? `
                                     <div style="display:flex; gap:4px; justify-content:center;">
                                         <button class="btn btn-outline" style="padding: 3px 6px; font-size: 10px;" title="Edit Add-On" onclick="editAddon('${jsonStr}')"><i class="fa-solid fa-pen"></i></button>
-                                        <button class="btn btn-outline" style="padding: 3px 6px; font-size: 10px; color:#ef4444; border-color:#fca5a5;" title="Hapus Add-On" onclick="deleteAddon(${a.id})"><i class="fa-solid fa-trash"></i></button>
+                                        <button class="btn btn-outline" style="padding: 3px 6px; font-size: 10px; color:#ef4444; border-color:#fca5a5;" title="Hapus Add-On" onclick="deleteAddon('${a.uuid || a.id}')"><i class="fa-solid fa-trash"></i></button>
                                     </div>
                                 ` : `<span style="font-size:10px; color:var(--text-muted);">-</span>`;
 
@@ -3303,10 +3303,10 @@
                                                     <i class="fa-solid fa-receipt"></i> Bukti TF
                                                 </a>` : ''}
                                                 ${(Number(u.paid_amount || 0) <= 0 || u.payment_status === 'Menunggu DP') ? `
-                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #059669; border-color: #6ee7b7; background: #ecfdf5;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-dp-required="${Number(u.dp_required || 0)}" onclick="verifyBookingDpFinance(this.dataset.bookingId, this.dataset.dpRequired, this.dataset.clientName)" title="Verifikasi DP Transfer">
+                                                <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; color: #059669; border-color: #6ee7b7; background: #ecfdf5;" data-booking-id="${u.uuid || u.id}" data-client-name="${safeClientAttr}" data-dp-required="${Number(u.dp_required || 0)}" onclick="verifyBookingDpFinance(this.dataset.bookingId, this.dataset.dpRequired, this.dataset.clientName)" title="Verifikasi DP Transfer">
                                                     <i class="fa-solid fa-circle-check"></i> Verifikasi DP
                                                 </button>` : ''}
-                                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" onclick="settleClientPayment(this.dataset.bookingId, this.dataset.clientName)" title="Catat Pelunasan Tagihan Sekarang">
+                                                <button class="btn btn-primary" style="padding: 4px 8px; font-size: 11px; border-radius: 6px; background: #10b981; border-color: #10b981;" data-booking-id="${u.uuid || u.id}" data-client-name="${safeClientAttr}" onclick="settleClientPayment(this.dataset.bookingId, this.dataset.clientName)" title="Catat Pelunasan Tagihan Sekarang">
                                                     <i class="fa-solid fa-check"></i> Lunasi
                                                 </button>
                                                 <button class="btn btn-outline" style="padding: 4px 8px; font-size: 11px; border-radius: 6px;" data-booking-id="${u.id}" data-client-name="${safeClientAttr}" data-lead-source="${safeSourceAttr}" onclick="openUpdateLeadSourceModal(this.dataset.bookingId, this.dataset.clientName, this.dataset.leadSource)" title="Ubah Asal Klien">

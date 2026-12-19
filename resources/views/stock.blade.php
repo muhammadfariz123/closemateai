@@ -525,7 +525,7 @@
                                             <i class="fa-solid fa-pen-to-square"></i> Edit
                                         </button>
                                         @if(!$isProduction)
-                                        <button class="btn-danger btn-sm" onclick="confirmDeleteItem({{ $item->id }}, '{{ addslashes($item->name) }}')" title="Hapus Barang">
+                                        <button class="btn-danger btn-sm" onclick="confirmDeleteItem('{{ $item->uuid ?: $item->id }}', '{{ addslashes($item->name) }}')" title="Hapus Barang">
                                             <i class="fa-regular fa-trash-can"></i>
                                         </button>
                                         @endif
@@ -1290,7 +1290,7 @@
 
         function openEditItemModal(item) {
             document.getElementById('itemModalTitle').innerText = 'Edit Barang: ' + item.name;
-            document.getElementById('itemEditId').value = item.id;
+            document.getElementById('itemEditId').value = item.uuid || item.id;
             document.getElementById('itemCode').value = item.code || '';
             document.getElementById('itemName').value = item.name || '';
             document.getElementById('itemCategory').value = item.category || 'Perlengkapan';
@@ -1511,10 +1511,10 @@
             if (isOwner && op.status === 'pending') {
                 actionHtml = `
                 <div style="display: flex; gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; justify-content: flex-end;">
-                    <button class="btn-danger" onclick="verifyOpnameAction(${op.id}, 'reject')">
+                    <button class="btn-danger" onclick="verifyOpnameAction('${op.uuid || op.id}', 'reject')">
                         <i class="fa-solid fa-xmark"></i> Tolak Pemeriksaan
                     </button>
-                    <button class="btn-success" onclick="verifyOpnameAction(${op.id}, 'approve')">
+                    <button class="btn-success" onclick="verifyOpnameAction('${op.uuid || op.id}', 'approve')">
                         <i class="fa-solid fa-check"></i> Setujui & Update Stok Sistem
                     </button>
                 </div>`;
@@ -1719,10 +1719,10 @@
             if (isOwner && pc.status === 'pending') {
                 actionHtml = `
                 <div style="display: flex; gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; justify-content: flex-end;">
-                    <button class="btn-danger" onclick="verifyPurchaseAction(${pc.id}, 'reject')">
+                    <button class="btn-danger" onclick="verifyPurchaseAction('${pc.uuid || pc.id}', 'reject')">
                         <i class="fa-solid fa-xmark"></i> Tolak Pengajuan
                     </button>
-                    <button class="btn-success" onclick="verifyPurchaseAction(${pc.id}, 'approve')">
+                    <button class="btn-success" onclick="verifyPurchaseAction('${pc.uuid || pc.id}', 'approve')">
                         <i class="fa-solid fa-check"></i> Setujui Pembelian (Potong Saldo & Tambah Stok)
                     </button>
                 </div>`;

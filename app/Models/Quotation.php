@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Quotation extends Model
 {
     protected $guarded = [];
+    protected $hidden = ['user_id'];
     public $incrementing = false;
     protected $keyType = 'string';
 

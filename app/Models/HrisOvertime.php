@@ -12,6 +12,8 @@ class HrisOvertime extends Model
 
     protected $table = 'hris_overtimes';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'employee_id',

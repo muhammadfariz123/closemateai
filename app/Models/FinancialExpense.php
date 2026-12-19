@@ -10,6 +10,8 @@ class FinancialExpense extends Model
 {
     use HasFactory, HasPublicUuid;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'booking_id',

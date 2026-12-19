@@ -12,6 +12,8 @@ class ClientReview extends Model
 
     protected $table = 'client_reviews';
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'booking_id',

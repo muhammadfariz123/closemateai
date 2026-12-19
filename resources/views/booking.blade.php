@@ -751,7 +751,8 @@
                 document.getElementById('booking_modal_title').innerText = 'Edit Booking & Biaya Operasional';
                 
                 const bookings = globalBookings;
-                const b = bookings.find(x => x.id === (typeof id === 'number' ? id : parseInt(id)) || x.id == id);
+                const b = bookings.find(x => (x.uuid && x.uuid === id) || x.id == id);
+                editingBookingId = b ? (b.uuid || b.id) : id;
                 if (b) {
                     if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = b.lead_id || '';
                     document.getElementById('b_client_name').value = b.client_name || '';
@@ -781,7 +782,7 @@
                     const verifyBtnModal = document.getElementById('btnVerifyDpModal');
                     if (verifyBtnModal) {
                         verifyBtnModal.style.display = (canVerifyDpModal && currentPayStatus === 'Menunggu DP') ? 'inline-flex' : 'none';
-                        verifyBtnModal.dataset.bookingId = b.id;
+                        verifyBtnModal.dataset.bookingId = b.uuid || b.id;
                         verifyBtnModal.dataset.dpAmount = Number(b.dp_required || b.dp_amount || 0);
                     }
                     const proofBoxModal = document.getElementById('b_dp_proof_container');
@@ -1472,7 +1473,7 @@
                         <div style="font-size: 13px; font-weight: 600;">${esc(pkg.name)}</div>
                         <div style="font-size: 12px; color: rgba(255,255,255,0.7);">${formatRupiah(pkg.price)}</div>
                     </div>
-                    <button type="button" data-pkg-id="${pkg.id || ''}" data-pkg-name="${esc(pkg.name)}" onclick="deleteSavedPackage(event, this.dataset.pkgName, this.dataset.pkgId)" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 14px; padding: 4px;"><i class="fa-regular fa-trash-can"></i></button>
+                    <button type="button" data-pkg-id="${pkg.uuid || pkg.id || ''}" data-pkg-name="${esc(pkg.name)}" onclick="deleteSavedPackage(event, this.dataset.pkgName, this.dataset.pkgId)" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 14px; padding: 4px;"><i class="fa-regular fa-trash-can"></i></button>
                 </div>`;
             });
             
@@ -1497,7 +1498,7 @@
                     headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken }
                 });
                 if (res.ok) {
-                    masterSavedPackages = masterSavedPackages.filter(p => String(p.id) !== String(pkgId));
+                    masterSavedPackages = masterSavedPackages.filter(p => String(p.uuid || p.id) !== String(pkgId));
                     renderPackageDropdown(masterSavedPackages);
                     if (masterSavedPackages.length === 0) {
                         packageDropdown.style.display = 'none';
@@ -2029,7 +2030,7 @@
                 }
 
                 const verifyDpBtn = (canVerifyDp && b.payment_status === 'Menunggu DP')
-                    ? `<button type="button" class="btn" style="padding:3px 8px;font-size:11px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;border-radius:6px;margin-right:4px;" onclick="verifyBookingDp(${b.id}, ${Number(b.dp_required || b.dp_amount || 0)})" title="Verifikasi bukti transfer DP">Verifikasi DP</button>`
+                    ? `<button type="button" class="btn" style="padding:3px 8px;font-size:11px;background:#ecfdf5;color:#059669;border:1px solid #a7f3d0;border-radius:6px;margin-right:4px;" onclick="verifyBookingDp('${b.uuid || b.id}', ${Number(b.dp_required || b.dp_amount || 0)})" title="Verifikasi bukti transfer DP">Verifikasi DP</button>`
                     : '';
                 const proofBadge = b.dp_proof_url
                     ? `<a href="${window.escapeHtml(b.dp_proof_url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;font-size:11px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:6px;text-decoration:none;margin-right:4px;" title="Lihat Bukti Transfer DP"><i class="fa-solid fa-receipt"></i> Bukti TF</a>`
@@ -2059,7 +2060,7 @@
                             <i class="fa-solid fa-star" title="Salin Link Review Klien (Bintang & Feedback Kru)" onclick="copyReviewLink('${window.escapeHtml(b.public_review_token || '')}')" style="cursor: pointer; color: #f59e0b;"></i>
                             <i class="fa-regular fa-folder" title="Buka event workspace" onclick="openWorkspace('${b.id}')"></i>
                             <i class="fa-regular fa-calendar-check" title="Tambah ke google calender" onclick="addToGoogleCalendar('${b.id}')"></i>
-                            <i class="fa-solid fa-pen" onclick="openBookingModal('${b.id}')"></i>
+                            <i class="fa-solid fa-pen" onclick="openBookingModal('${b.uuid || b.id}')"></i>
                             <i class="fa-regular fa-trash-can delete" onclick="deleteBooking('${b.uuid || b.id}')"></i>
                         </div>
                     </td>

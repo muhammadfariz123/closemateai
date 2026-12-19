@@ -949,10 +949,14 @@ class FinanceController extends Controller
     public function deleteEmployee(Request $request, $id)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $owner->id;
 
-        $emp = \App\Models\HrisEmployee::where('user_id', $ownerId)->find($id);
+        $emp = \App\Models\HrisEmployee::findForOwner($ownerId, $id);
         if ($emp) {
+            $this->authorize('delete', $emp);
             $emp->delete();
             return response()->json(['success' => true, 'message' => 'Data kru berhasil dihapus dari sistem']);
         }
@@ -963,15 +967,20 @@ class FinanceController extends Controller
     public function getPackages(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
-        $packages = \App\Models\StudioPackage::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $packages = \App\Models\StudioPackage::where('user_id', $owner->id)->orderBy('id', 'asc')->get();
         return response()->json(['success' => true, 'data' => $packages]);
     }
 
     public function storePackage(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $owner->id;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -1008,12 +1017,14 @@ class FinanceController extends Controller
             'status' => $statusVal,
         ]);
 
-        if ($request->filled('id') && is_numeric($request->id)) {
-            $pkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($request->id);
-            if ($pkg) {
-                $pkg->update($data);
-                return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP berhasil diperbarui', 'data' => $pkg]);
+        if ($request->filled('id')) {
+            $pkg = \App\Models\StudioPackage::findForOwner($ownerId, $request->input('id'));
+            if (!$pkg) {
+                return response()->json(['success' => false, 'message' => 'Paket tidak ditemukan'], 404);
             }
+            $this->authorize('update', $pkg);
+            $pkg->update($data);
+            return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP berhasil diperbarui', 'data' => $pkg]);
         }
 
         $pkg = \App\Models\StudioPackage::create($data);
@@ -1023,10 +1034,13 @@ class FinanceController extends Controller
     public function deletePackage(Request $request, $id)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
 
-        $pkg = \App\Models\StudioPackage::where('user_id', $ownerId)->find($id);
+        $pkg = \App\Models\StudioPackage::findForOwner($owner->id, $id);
         if ($pkg) {
+            $this->authorize('delete', $pkg);
             $pkg->delete();
             return response()->json(['success' => true, 'message' => 'Paket foto berhasil dihapus']);
         }
@@ -1036,15 +1050,20 @@ class FinanceController extends Controller
     public function getAddons(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
-        $addons = \App\Models\StudioAddon::where('user_id', $ownerId)->orderBy('id', 'asc')->get();
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $addons = \App\Models\StudioAddon::where('user_id', $owner->id)->orderBy('id', 'asc')->get();
         return response()->json(['success' => true, 'data' => $addons]);
     }
 
     public function storeAddon(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $owner->id;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -1060,12 +1079,14 @@ class FinanceController extends Controller
             'hpp_amount' => (float) ($validated['hpp_amount'] ?? 0),
         ]);
 
-        if ($request->filled('id') && is_numeric($request->id)) {
-            $addon = \App\Models\StudioAddon::where('user_id', $ownerId)->find($request->id);
-            if ($addon) {
-                $addon->update($data);
-                return response()->json(['success' => true, 'message' => 'Item Add-On berhasil diperbarui', 'data' => $addon]);
+        if ($request->filled('id')) {
+            $addon = \App\Models\StudioAddon::findForOwner($ownerId, $request->input('id'));
+            if (!$addon) {
+                return response()->json(['success' => false, 'message' => 'Add-On tidak ditemukan'], 404);
             }
+            $this->authorize('update', $addon);
+            $addon->update($data);
+            return response()->json(['success' => true, 'message' => 'Item Add-On berhasil diperbarui', 'data' => $addon]);
         }
 
         $addon = \App\Models\StudioAddon::create($data);
@@ -1075,10 +1096,13 @@ class FinanceController extends Controller
     public function deleteAddon(Request $request, $id)
     {
         $owner = $this->getEffectiveOwnerUser();
-        $ownerId = $owner ? $owner->id : 1;
+        if (!$owner) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
 
-        $addon = \App\Models\StudioAddon::where('user_id', $ownerId)->find($id);
+        $addon = \App\Models\StudioAddon::findForOwner($owner->id, $id);
         if ($addon) {
+            $this->authorize('delete', $addon);
             $addon->delete();
             return response()->json(['success' => true, 'message' => 'Item Add-On berhasil dihapus']);
         }

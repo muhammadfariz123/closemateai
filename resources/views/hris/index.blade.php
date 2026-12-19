@@ -3248,6 +3248,8 @@
         }
 
         try {
+            const empObj = (state.employees || []).find(e => e.id == empId || e.uuid == empId);
+            const targetUuid = (empObj && empObj.uuid) ? empObj.uuid : empId;
             const res = await fetch('/api/hris/switch-employee', {
                 method: 'POST',
                 headers: {
@@ -3255,7 +3257,7 @@
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({ employee_id: empId })
+                body: JSON.stringify({ employee_uuid: targetUuid })
             });
             const json = await res.json();
             if (json.success) {
@@ -4035,10 +4037,10 @@
                     </div>
                     <div style="font-size: 12px; color: #6B7280; margin-top: 6px;">Alasan: <i>"${item.reason || item.description || '-'}"</i></div>
                     <div style="display: flex; gap: 8px; margin-top: 14px;">
-                        <button onclick="processApproval('${type}', ${item.id}, 'approved')" style="flex: 1; background: var(--primary); color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
+                        <button onclick="processApproval('${type}', '${item.uuid || item.id}', 'approved')" style="flex: 1; background: var(--primary); color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
                             ✓ Setujui
                         </button>
-                        <button onclick="processApproval('${type}', ${item.id}, 'rejected')" style="flex: 1; background: #DC2626; color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
+                        <button onclick="processApproval('${type}', '${item.uuid || item.id}', 'rejected')" style="flex: 1; background: #DC2626; color: #FFFFFF; border: none; padding: 10px; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer;">
                             ✕ Tolak
                         </button>
                     </div>
@@ -4474,6 +4476,7 @@
         }
 
         const activeEmp = employees.find(e => e.id == state.selectedPayrollEmpId) || employees[0];
+        state.selectedPayrollEmpUuid = activeEmp ? (activeEmp.uuid || activeEmp.id) : null;
         const monthStr = document.getElementById('admPayrollMonth').value || formatPayrollMonthString(currentAdminPayrollDate);
 
         // Fetch existing payrolls
@@ -4604,7 +4607,7 @@
         btn.innerHTML = '<ion-icon name="sync-outline" class="spin"></ion-icon> Menerbitkan Slip Gaji...';
 
         const payload = {
-            employee_id: state.selectedPayrollEmpId,
+            employee_uuid: state.selectedPayrollEmpUuid || state.selectedPayrollEmpId,
             period_month: document.getElementById('admPayrollMonth').value,
             base_salary: document.getElementById('payBaseInput').value,
             allowance: document.getElementById('payAllowanceInput').value,

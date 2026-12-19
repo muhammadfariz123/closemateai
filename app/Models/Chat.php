@@ -10,6 +10,7 @@ class Chat extends Model
     use HasPublicUuid;
 
     protected $guarded = [];
+    protected $hidden = ['user_id'];
     
     public function messages()
     {

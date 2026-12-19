@@ -10,6 +10,8 @@ class StockTransaction extends Model
 {
     use HasFactory, HasPublicUuid;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'stock_item_id',

@@ -10,6 +10,7 @@ class Booking extends Model
     use HasPublicUuid;
 
     protected $guarded = [];
+    protected $hidden = ['user_id'];
     
     protected $casts = [
         'addons' => 'array',

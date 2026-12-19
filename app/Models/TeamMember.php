@@ -11,6 +11,7 @@ class TeamMember extends Model
     use HasFactory, HasPublicUuid;
 
     protected $guarded = [];
+    protected $hidden = ['user_id'];
 
     protected $casts = [
         'invited_at' => 'datetime',

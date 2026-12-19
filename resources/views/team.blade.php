@@ -619,15 +619,15 @@
                                         <i class="fa-solid fa-ellipsis-vertical"></i>
                                     </button>
                                     <div class="dropdown-popup" id="memberDropdown-{{ $m->id }}">
-                                        <div class="dropdown-item-action" onclick="toggleMemberStatus({{ $m->id }})">
+                                        <div class="dropdown-item-action" onclick="toggleMemberStatus({{ $m->id }}, '{{ $m->uuid ?: $m->id }}')">
                                             <i class="fa-solid fa-power-off" id="icon-toggle-{{ $m->id }}" style="color: {{ $isActive ? '#10b981' : '#64748b' }};"></i>
                                             <span id="text-toggle-{{ $m->id }}">{{ $isActive ? 'Nonaktifkan Anggota' : 'Aktifkan Anggota' }}</span>
                                         </div>
-                                        <div class="dropdown-item-action" onclick="sendResetPasswordFromMenu({{ $m->id }})">
+                                        <div class="dropdown-item-action" onclick="sendResetPasswordFromMenu({{ $m->id }}, '{{ $m->uuid ?: $m->id }}')">
                                             <i class="fa-solid fa-key" style="color: #64748b;"></i>
                                             <span>Kirim Reset Password</span>
                                         </div>
-                                        <div class="dropdown-item-action item-danger" onclick="deleteTeamMemberFromMenu({{ $m->id }}, '{{ addslashes($m->name ?: ($isProductionRole ? 'Divisi Produksi' : 'Admin CS')) }}')">
+                                        <div class="dropdown-item-action item-danger" onclick="deleteTeamMemberFromMenu({{ $m->id }}, '{{ addslashes($m->name ?: ($isProductionRole ? 'Divisi Produksi' : 'Admin CS')) }}', '{{ $m->uuid ?: $m->id }}')">
                                             <i class="fa-regular fa-trash-can"></i>
                                             <span>Hapus Anggota</span>
                                         </div>
@@ -668,13 +668,13 @@
                                     <i class="fa-regular fa-copy" style="font-size: 12px;"></i> Salin Link Undangan
                                 </button>
                                 @endif
-                                <button type="button" onclick="resendInvite({{ $p->id }}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                <button type="button" onclick="resendInvite('{{ $p->uuid ?: $p->id }}', this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                     <i class="fa-regular fa-paper-plane" style="font-size: 12px;"></i> Kirim Ulang Email
                                 </button>
-                                <button type="button" onclick="sendResetPassword({{ $p->id }}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                <button type="button" onclick="sendResetPassword('{{ $p->uuid ?: $p->id }}', this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                     <i class="fa-solid fa-key" style="font-size: 12px;"></i> Kirim Reset Password
                                 </button>
-                                <button type="button" onclick="deleteTeamMember({{ $p->id }})" style="background: none; border: none; color: #ef4444; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px;">
+                                <button type="button" onclick="deleteTeamMember('{{ $p->uuid ?: $p->id }}')" style="background: none; border: none; color: #ef4444; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px;">
                                     <i class="fa-regular fa-trash-can" style="font-size: 13px;"></i> Hapus Undangan
                                 </button>
                             </div>
@@ -991,12 +991,12 @@
         });
 
         // Toggle Member Active / Inactive Status
-        function toggleMemberStatus(id) {
+        function toggleMemberStatus(id, apiId) {
             const dropdown = document.getElementById(`memberDropdown-${id}`);
             if (dropdown) dropdown.classList.remove('show');
             document.querySelectorAll('.btn-dots-action.active').forEach(el => el.classList.remove('active'));
 
-            fetch(`/api/team/members/${id}/toggle-status`, {
+            fetch(`/api/team/members/${apiId || id}/toggle-status`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -1044,16 +1044,16 @@
         }
 
         // Send Reset Password from 3-dots Dropdown Menu
-        function sendResetPasswordFromMenu(id) {
+        function sendResetPasswordFromMenu(id, apiId) {
             const dropdown = document.getElementById(`memberDropdown-${id}`);
             if (dropdown) dropdown.classList.remove('show');
             document.querySelectorAll('.btn-dots-action.active').forEach(el => el.classList.remove('active'));
 
-            sendResetPassword(id, null);
+            sendResetPassword(apiId || id, null);
         }
 
         // Delete Member from 3-dots Dropdown Menu
-        async function deleteTeamMemberFromMenu(id, name) {
+        async function deleteTeamMemberFromMenu(id, name, apiId) {
             const dropdown = document.getElementById(`memberDropdown-${id}`);
             if (dropdown) dropdown.classList.remove('show');
             document.querySelectorAll('.btn-dots-action.active').forEach(el => el.classList.remove('active'));
@@ -1068,7 +1068,7 @@
                 return;
             }
 
-            deleteTeamMember(id);
+            deleteTeamMember(apiId || id);
         }
 
         // Helper to update team capacity numbers and progress bar
@@ -1197,15 +1197,15 @@
                                             <i class="fa-solid fa-ellipsis-vertical"></i>
                                         </button>
                                         <div class="dropdown-popup" id="memberDropdown-${m.id}">
-                                            <div class="dropdown-item-action" onclick="toggleMemberStatus(${m.id})">
+                                            <div class="dropdown-item-action" onclick="toggleMemberStatus(${m.id}, '${m.uuid || m.id}')">
                                                 <i class="fa-solid fa-power-off" id="icon-toggle-${m.id}" style="color: ${isActive ? '#10b981' : '#64748b'};"></i>
                                                 <span id="text-toggle-${m.id}">${isActive ? 'Nonaktifkan Anggota' : 'Aktifkan Anggota'}</span>
                                             </div>
-                                            <div class="dropdown-item-action" onclick="sendResetPasswordFromMenu(${m.id})">
+                                            <div class="dropdown-item-action" onclick="sendResetPasswordFromMenu(${m.id}, '${m.uuid || m.id}')">
                                                 <i class="fa-solid fa-key" style="color: #64748b;"></i>
                                                 <span>Kirim Reset Password</span>
                                             </div>
-                                            <div class="dropdown-item-action item-danger" onclick="deleteTeamMemberFromMenu(${m.id}, '${escapeHtml(name)}')">
+                                            <div class="dropdown-item-action item-danger" onclick="deleteTeamMemberFromMenu(${m.id}, '${escapeHtml(name)}', '${m.uuid || m.id}')">
                                                 <i class="fa-regular fa-trash-can"></i>
                                                 <span>Hapus Anggota</span>
                                             </div>
@@ -1242,13 +1242,13 @@
                                     ${p.invite_url ? `<button type="button" onclick="copyInviteLink('${escapeHtml(p.invite_url)}')" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                         <i class="fa-regular fa-copy" style="font-size: 12px;"></i> Salin Link Undangan
                                     </button>` : ''}
-                                    <button type="button" onclick="resendInvite(${p.id}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                    <button type="button" onclick="resendInvite('${p.uuid || p.id}', this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                         <i class="fa-regular fa-paper-plane" style="font-size: 12px;"></i> Kirim Ulang Email
                                     </button>
-                                    <button type="button" onclick="sendResetPassword(${p.id}, this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
+                                    <button type="button" onclick="sendResetPassword('${p.uuid || p.id}', this)" style="background: white; border: 1px solid #e2e8f0; color: #1e293b; padding: 6px 14px; border-radius: 8px; font-size: 12px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;" onmouseover="this.style.borderColor='var(--primary)'; this.style.color='var(--primary)'" onmouseout="this.style.borderColor='#e2e8f0'; this.style.color='#1e293b'">
                                         <i class="fa-solid fa-key" style="font-size: 12px;"></i> Kirim Reset Password
                                     </button>
-                                    <button type="button" onclick="deleteTeamMember(${p.id})" style="background: none; border: none; color: #ef4444; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px;">
+                                    <button type="button" onclick="deleteTeamMember('${p.uuid || p.id}')" style="background: none; border: none; color: #ef4444; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px;">
                                         <i class="fa-regular fa-trash-can" style="font-size: 13px;"></i> Hapus Undangan
                                     </button>
                                 </div>

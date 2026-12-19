@@ -9,6 +9,8 @@ class Faq extends Model
 {
     use HasPublicUuid;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'question',

@@ -518,6 +518,7 @@ class BookingController extends Controller
             ->get()
             ->map(fn ($p) => [
                 'id' => $p->id,
+                'uuid' => $p->uuid,
                 'name' => $p->name,
                 'price' => (float) $p->price,
                 'category' => $p->category,
@@ -565,10 +566,11 @@ class BookingController extends Controller
         if (!$user) {
             return response()->json(['success' => false, 'error' => 'Unauthorized'], 401);
         }
-        $pkg = StudioPackage::where('user_id', $user->id)->find($id);
+        $pkg = StudioPackage::findForOwner($user->id, $id);
         if (!$pkg) {
             return response()->json(['success' => false, 'error' => 'Paket tidak ditemukan.'], 404);
         }
+        $this->authorize('delete', $pkg);
         $pkg->delete();
         return response()->json(['success' => true]);
     }

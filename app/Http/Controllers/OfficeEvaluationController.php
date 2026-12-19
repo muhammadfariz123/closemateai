@@ -15,7 +15,10 @@ class OfficeEvaluationController extends Controller
     public function getEvaluations(Request $request)
     {
         $user = Auth::user();
-        $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $user->getEffectiveOwnerId();
 
         $evals = OfficeWorkEvaluation::where('user_id', $ownerId)
             ->with('booking')
@@ -44,12 +47,24 @@ class OfficeEvaluationController extends Controller
     public function storeEvaluation(Request $request)
     {
         $user = Auth::user();
-        $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $user->getEffectiveOwnerId();
+
+        $bookingId = $request->input('booking_id');
+        if ($bookingId) {
+            $linkedBooking = Booking::findForOwner($ownerId, $bookingId);
+            if (!$linkedBooking) {
+                return response()->json(['success' => false, 'message' => 'Booking tidak ditemukan'], 404);
+            }
+            $bookingId = $linkedBooking->id;
+        }
 
         $id = $request->input('id');
         $data = [
             'user_id' => $ownerId,
-            'booking_id' => $request->input('booking_id'),
+            'booking_id' => $bookingId,
             'editor_name' => $request->input('editor_name'),
             'production_staff_name' => $request->input('production_staff_name'),
             'fast_edit_type' => $request->input('fast_edit_type', 'Normal'),
@@ -86,7 +101,10 @@ class OfficeEvaluationController extends Controller
     public function exportCsv(Request $request)
     {
         $user = Auth::user();
-        $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
+        if (!$user) {
+            abort(401);
+        }
+        $ownerId = $user->getEffectiveOwnerId();
 
         $evals = OfficeWorkEvaluation::where('user_id', $ownerId)->with('booking')->orderByDesc('created_at')->get();
 
@@ -119,7 +137,10 @@ class OfficeEvaluationController extends Controller
     public function deleteEvaluation($id)
     {
         $user = Auth::user();
-        $ownerId = $user ? $user->getEffectiveOwnerId() : 1;
+        if (!$user) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+        $ownerId = $user->getEffectiveOwnerId();
 
         $eval = OfficeWorkEvaluation::findForOwner($ownerId, $id);
         if (!$eval) {

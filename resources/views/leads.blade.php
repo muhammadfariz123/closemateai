@@ -581,7 +581,7 @@
                 let event_date = esc(lead.event_date ? lead.event_date : '-');
                 let package_name = esc(lead.package || '-');
                 let status = esc(lead.status || 'New Inquiry');
-                let leadId = parseInt(lead.id, 10) || 0;
+                let leadId = esc(String(lead.uuid || lead.id));
                 
                 html += `
                     <tr>
@@ -607,10 +607,10 @@
                                 <a href="/chat?id=${leadId}" style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" title="Buka Chat">
                                     <i class="fa-regular fa-comment"></i>
                                 </a>
-                                <span style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" onclick="openEditModal(${leadId})" title="Edit Lead">
+                                <span style="color: var(--text-muted); cursor: pointer; transition: 0.2s;" onmouseover="this.style.color='var(--primary)'" onmouseout="this.style.color='var(--text-muted)'" onclick="openEditModal('${leadId}')" title="Edit Lead">
                                     <i class="fa-solid fa-pen"></i>
                                 </span>
-                                <span style="color: var(--danger); cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.7'" onmouseout="this.style.opacity='1'" onclick="openDeleteModal(${leadId})" title="Hapus Lead">
+                                <span style="color: var(--danger); cursor: pointer; transition: 0.2s;" onmouseover="this.style.opacity='0.7'" onmouseout="this.style.opacity='1'" onclick="openDeleteModal('${leadId}')" title="Hapus Lead">
                                     <i class="fa-regular fa-trash-can"></i>
                                 </span>
                             </div>
@@ -787,7 +787,7 @@
             editingLeadId = id;
             document.getElementById('modalLeadTitle').innerText = 'Edit Lead';
             
-            let lead = allLeads.find(l => l.id === id);
+            let lead = allLeads.find(l => (l.uuid && l.uuid === id) || l.id == id);
             if(!lead) return;
             
             document.getElementById('editLeadName').value = lead.client_name || '';
@@ -883,7 +883,7 @@
                     }
                 });
                 if (res.ok || res.status === 404) {
-                    allLeads = (allLeads || []).filter(l => String(l.id) !== String(targetId));
+                    allLeads = (allLeads || []).filter(l => String(l.uuid || l.id) !== String(targetId) && String(l.id) !== String(targetId));
                     renderLeads();
                     closeDeleteModal();
                     showToast(res.ok ? 'Lead berhasil dihapus dari database' : 'Lead sudah terhapus dari database', 'fa-trash-can');

@@ -4845,7 +4845,7 @@ Terima kasih banyak! 🤍`;
                                 <div style="font-weight: 500; font-size: 13px; color: #181c32; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.name || '-'}</div>
                                 <div style="font-size: 11px; color: #888; margin-top: 2px;">Rp ${formatRupiah(p.price || 0)}</div>
                             </div>
-                            <button type="button" class="btn-hapus-paket-preset" onclick="hapusPaketTersimpan(${p.id}, event)" style="position: relative; top: auto; right: auto; background: none; border: none; color: #a1a5b7; cursor: pointer; font-size: 15px; padding: 6px 10px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: 0.15s;" title="Hapus paket" onmouseover="this.style.color='#ef4444'; this.style.background='rgba(239, 68, 68, 0.08)'" onmouseout="this.style.color='#a1a5b7'; this.style.background='transparent'">
+                            <button type="button" class="btn-hapus-paket-preset" onclick="hapusPaketTersimpan('${p.uuid || p.id}', event)" style="position: relative; top: auto; right: auto; background: none; border: none; color: #a1a5b7; cursor: pointer; font-size: 15px; padding: 6px 10px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; transition: 0.15s;" title="Hapus paket" onmouseover="this.style.color='#ef4444'; this.style.background='rgba(239, 68, 68, 0.08)'" onmouseout="this.style.color='#a1a5b7'; this.style.background='transparent'">
                                 <i class="fa-regular fa-trash-can"></i>
                             </button>
                         </div>`;

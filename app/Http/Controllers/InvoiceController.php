@@ -590,6 +590,7 @@ class InvoiceController extends Controller
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
+            $this->authorize('update', $invoice);
 
             DB::transaction(function () use ($user, $invoice) {
                 // Remove last pelunasan / last payment row
@@ -657,6 +658,7 @@ class InvoiceController extends Controller
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
+            $this->authorize('update', $invoice);
 
             $amount = (float) $this->parseNumber($request->input('amount', 0));
             if ($amount <= 0) {
@@ -735,6 +737,7 @@ class InvoiceController extends Controller
             if (!$invoice) {
                 return response()->json(['error' => 'Not found'], 404);
             }
+            $this->authorize('update', $invoice);
 
             DB::transaction(function () use ($user, $invoice, $paymentId) {
                 if (is_numeric($paymentId)) {
@@ -848,6 +851,7 @@ class InvoiceController extends Controller
             if (!$source) {
                 return response()->json(['success' => false, 'error' => 'Invoice sumber tidak ditemukan'], 404);
             }
+            $this->authorize('view', $source);
 
             $linkBooking = $request->boolean('link_booking', false);
             $linkedBookingId = null;
@@ -1082,6 +1086,7 @@ class InvoiceController extends Controller
                 $seenNames[strtolower($ip->name)] = true;
                 $merged[] = [
                     'id' => $ip->id,
+                    'uuid' => $ip->uuid,
                     'source' => 'invoice',
                     'name' => $ip->name,
                     'price' => (float) $ip->price,
@@ -1160,7 +1165,12 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false], 401);
             }
 
-            InvoicePackage::where('user_id', $user->id)->where('id', $id)->delete();
+            $pkg = InvoicePackage::findForOwner($user->id, $id);
+            if (!$pkg) {
+                return response()->json(['success' => false, 'error' => 'Paket tidak ditemukan.'], 404);
+            }
+            $this->authorize('delete', $pkg);
+            $pkg->delete();
             return response()->json(['success' => true, 'packages' => $this->getPackages()->original]);
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);

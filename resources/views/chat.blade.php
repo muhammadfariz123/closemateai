@@ -600,7 +600,7 @@
                 let rawMsg = chat.messages && chat.messages.length > 0 ? chat.messages[0].message : 'Tidak ada pesan';
                 let cleanPreview = rawMsg.replace(/[\*_~`]/g, '').replace(/\r?\n+/g, ' ').trim();
                 let time = chat.updated_at ? window.formatIdTime24(chat.updated_at) : '';
-                let isActive = chat.id === activeChatId ? 'active' : '';
+                let isActive = (chat.uuid || chat.id) == activeChatId ? 'active' : '';
                 let tagColor = chat.is_human_takeover ? 'tag-danger' : 'tag-primary';
                 let tagText = chat.is_human_takeover ? 'HUMAN TAKEOVER' : 'AI Active';
                 let name = chat.client_name || chat.client_wa_number || '-';
@@ -612,8 +612,9 @@
                     statusTag = `<div class="tag tag-light">${window.escapeHtml(chat.status || 'Belum Dihandle')}</div>`;
                 }
 
+                const chatIdentifier = window.escapeHtml(String(chat.uuid || chat.id));
                 html += `
-                    <div class="chat-item ${isActive}" data-id="${chat.id}" onclick="openChat(${chat.id})">
+                    <div class="chat-item ${isActive}" data-id="${chatIdentifier}" onclick="openChat('${chatIdentifier}')">
                         <div class="chat-item-header">
                             <div class="chat-item-title">${window.escapeHtml(name)}</div>
                             <div class="chat-item-time">${window.escapeHtml(time)}</div>

@@ -10,6 +10,8 @@ class StockItem extends Model
 {
     use HasFactory, HasPublicUuid;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'code',
