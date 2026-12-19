@@ -422,13 +422,20 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertEquals('Menunggu DP', $booking->payment_status);
         $this->assertEquals(0, \App\Models\Payment::where('booking_id', $booking->id)->count());
 
-        // Finance Uang Masuk must remain 0 before DP verification
+        // Finance Uang Masuk must remain 0 & calendar feed must NOT lock date before DP verification
+        $calToken = $owner->public_calendar_token ?: $owner->getPublicBookingToken();
+        $calBefore = $this->get('/api/public/calendar/' . $calToken . '.ics')->assertOk()->getContent();
+        $this->assertStringNotContainsString('Rizky & Putri', $calBefore);
+
         $this->actingAs($owner);
         $financeBefore = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
         $this->assertEquals(0.0, (float) $financeBefore->json('data.operations.cash_inflow'));
+        $unpaidBefore = collect($financeBefore->json('data.operations.unpaid_clients'))->firstWhere('id', $booking->id);
+        $this->assertEquals('Menunggu DP', $unpaidBefore['payment_status'] ?? null);
+        $this->assertNull($unpaidBefore['verified_by'] ?? null);
 
-        // 2. Owner verifies DP transfer -> records paid_amount, verified_by, verified_at, and increases Uang Masuk
-        $verifyRes = $this->postJson("/api/bookings/{$booking->id}/verify-dp");
+        // 2. Owner verifies DP transfer -> records paid_amount, verified_by, verified_at, unlocks calendar event, and increases Uang Masuk
+        $verifyRes = $this->postJson("/api/bookings/{$booking->uuid}/verify-dp");
         $verifyRes->assertOk()->assertJson(['success' => true]);
 
         $booking->refresh();
@@ -437,8 +444,14 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertEquals($owner->name, $booking->verified_by);
         $this->assertNotNull($booking->verified_at);
 
+        $calAfter = $this->get('/api/public/calendar/' . $calToken . '.ics')->assertOk()->getContent();
+        $this->assertStringContainsString('Rizky & Putri', $calAfter);
+
         $financeAfter = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
         $this->assertEquals(2400000.0, (float) $financeAfter->json('data.operations.cash_inflow'));
+        $unpaidAfter = collect($financeAfter->json('data.operations.unpaid_clients'))->firstWhere('id', $booking->id);
+        $this->assertEquals($owner->name, $unpaidAfter['verified_by'] ?? null);
+        $this->assertNotEmpty($unpaidAfter['verified_at'] ?? null);
 
         if ($booking->dp_proof_url && File::exists(public_path(ltrim($booking->dp_proof_url, '/')))) {
             File::delete(public_path(ltrim($booking->dp_proof_url, '/')));

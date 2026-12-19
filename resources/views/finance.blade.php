@@ -3286,7 +3286,10 @@
                                             </span>
                                         </td>
                                         <td style="font-weight: 600;">Rp ${new Intl.NumberFormat('id-ID').format(u.package_price)}</td>
-                                        <td style="color: #10b981; font-weight: 600;">Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}</td>
+                                        <td style="color: #10b981; font-weight: 600;">
+                                            Rp ${new Intl.NumberFormat('id-ID').format(u.paid_amount)}
+                                            ${u.verified_by ? `<div style="font-size:10px; color:#059669; font-weight:500; margin-top:2px;">Verif: ${window.escapeHtml(u.verified_by)}${u.verified_at ? ' (' + window.escapeHtml(u.verified_at) + ' WIB)' : ''}</div>` : (u.payment_status === 'Menunggu DP' ? `<div style="font-size:10px; color:#d97706; font-weight:500; margin-top:2px;">Menunggu Verifikasi DP</div>` : '')}
+                                        </td>
                                         <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
                                         <td>
                                             <span class="badge" style="background:${badgeDueBg}; color:${badgeDueColor}; font-weight:700; font-size:11px;">

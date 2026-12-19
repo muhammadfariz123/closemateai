@@ -785,6 +785,17 @@
                         verifyBtnModal.dataset.bookingId = b.uuid || b.id;
                         verifyBtnModal.dataset.dpAmount = Number(b.dp_required || b.dp_amount || 0);
                     }
+                    const verifiedMetaEl = document.getElementById('b_dp_verified_meta');
+                    if (verifiedMetaEl) {
+                        if (b.verified_by) {
+                            const verTime = b.verified_at ? new Date(b.verified_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) + ' WIB' : '';
+                            verifiedMetaEl.textContent = `Diverifikasi oleh: ${b.verified_by}${verTime ? ' · ' + verTime : ''}`;
+                            verifiedMetaEl.style.display = 'block';
+                        } else {
+                            verifiedMetaEl.textContent = '';
+                            verifiedMetaEl.style.display = 'none';
+                        }
+                    }
                     const proofBoxModal = document.getElementById('b_dp_proof_container');
                     const proofImgModal = document.getElementById('b_dp_proof_img');
                     const proofLinkModal = document.getElementById('b_dp_proof_link');
@@ -932,6 +943,8 @@
                 if (verifyBtnModalReset) verifyBtnModalReset.style.display = 'none';
                 const proofBoxReset = document.getElementById('b_dp_proof_container');
                 if (proofBoxReset) proofBoxReset.style.display = 'none';
+                const verifiedMetaReset = document.getElementById('b_dp_verified_meta');
+                if (verifiedMetaReset) { verifiedMetaReset.textContent = ''; verifiedMetaReset.style.display = 'none'; }
                 document.getElementById('b_custom_status_container').style.display = 'none';
                 document.getElementById('b_production_status').style.display = 'block';
                 document.getElementById('b_custom_status_input').value = '';
@@ -1942,8 +1955,14 @@
                     let bgCol = '#ffc700';
                     let textCol = '#fff';
                     let borderCol = '#e0b000';
+                    let labelPrefix = '';
                     
-                    if (evt.payment_status === 'DP 2' || evt.payment_status === 'Termin 2') {
+                    if (evt.payment_status === 'Menunggu DP') {
+                        bgCol = '#f1f5f9';
+                        textCol = '#475569';
+                        borderCol = '#94a3b8';
+                        labelPrefix = '[Menunggu DP] ';
+                    } else if (evt.payment_status === 'DP 2' || evt.payment_status === 'Termin 2') {
                         bgCol = '#50cd89';
                         textCol = '#fff';
                         borderCol = '#47b679';
@@ -1954,7 +1973,7 @@
                         borderCol = dynamicPrimary;
                     }
                     
-                    eventsHtml += `<div class="event-pill" onclick="openBookingModal('${evt.id}')" style="cursor: pointer; margin-top: 4px; padding: 4px 8px; border-radius: 4px; background: ${bgCol}; color: ${textCol}; border: 1px solid ${borderCol}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${window.escapeHtml(evt.client_name || 'No Name')}</div>`;
+                    eventsHtml += `<div class="event-pill" onclick="openBookingModal('${evt.uuid || evt.id}')" style="cursor: pointer; margin-top: 4px; padding: 4px 8px; border-radius: 4px; background: ${bgCol}; color: ${textCol}; border: 1px ${evt.payment_status === 'Menunggu DP' ? 'dashed' : 'solid'} ${borderCol}; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${labelPrefix}${window.escapeHtml(evt.client_name || 'No Name')}</div>`;
                 });
                 
                 html += `
@@ -2036,6 +2055,12 @@
                     ? `<a href="${window.escapeHtml(b.dp_proof_url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:3px 7px;font-size:11px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:6px;text-decoration:none;margin-right:4px;" title="Lihat Bukti Transfer DP"><i class="fa-solid fa-receipt"></i> Bukti TF</a>`
                     : '';
 
+                const verifiedTimeStr = b.verified_at
+                    ? new Date(b.verified_at).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) + ' WIB'
+                    : '';
+                const verifiedBadge = b.verified_by
+                    ? `<div style="font-size: 10px; color: #059669; margin-top: 4px;"><i class="fa-solid fa-circle-check"></i> Verifikasi: ${window.escapeHtml(b.verified_by)}${verifiedTimeStr ? ' &middot; ' + window.escapeHtml(verifiedTimeStr) : ''}</div>`
+                    : '';
                 html += `
                 <tr>
                     <td>
@@ -2050,7 +2075,7 @@
                         <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Rp ${new Intl.NumberFormat('id-ID').format(b.package_price || 0)} &middot; dibayar</div>
                         <div style="font-size: 11px; color: var(--text-muted);">Rp ${new Intl.NumberFormat('id-ID').format(b.paid_amount || 0)}</div>
                     </td>
-                    <td><span class="badge-status ${badgeClass}">${window.escapeHtml(b.payment_status || 'Menunggu DP')}</span></td>
+                    <td><span class="badge-status ${badgeClass}">${window.escapeHtml(b.payment_status || 'Menunggu DP')}</span>${verifiedBadge}</td>
                     <td><span class="badge-status badge-production">${window.escapeHtml(b.production_status || 'Pre-Event')}</span></td>
                     <td>${resultLinkHtml}</td>
                     <td>

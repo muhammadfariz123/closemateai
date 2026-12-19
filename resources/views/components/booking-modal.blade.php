@@ -430,6 +430,7 @@
                             <option value="Termin 2">Termin 2</option>
                             <option value="Lunas">Lunas</option>
                         </select>
+                        <div id="b_dp_verified_meta" style="display: none; margin-top: 6px; font-size: 11px; color: #059669; font-weight: 600;"></div>
                     </div>
                     <div>
                         <label style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px;">Status Produksi</label>

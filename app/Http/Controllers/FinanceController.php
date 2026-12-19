@@ -1193,6 +1193,12 @@ class FinanceController extends Controller
             $profitCalc = \App\Services\BookingProfit::calculate($booking);
             $booking->total_operational_cost = $profitCalc['ops_cost'];
             $booking->net_profit = $profitCalc['net_profit'];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'verified_by') && empty($booking->verified_by)) {
+                $booking->verified_by = $actor?->name ?: 'Admin';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('bookings', 'verified_at') && empty($booking->verified_at)) {
+                $booking->verified_at = now('Asia/Jakarta');
+            }
             $booking->save();
         }
         \App\Services\StudioHelper::logActivity(
@@ -1803,6 +1809,7 @@ class FinanceController extends Controller
 
             return [
                 'id' => $b->id,
+                'uuid' => $b->uuid,
                 'client_name' => $b->client_name ?: 'Klien',
                 'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
                 'event_date' => $b->event_date ? (\Carbon\Carbon::parse($b->event_date)->format('Y-m-d')) : '-',
@@ -1814,6 +1821,8 @@ class FinanceController extends Controller
                 'paid_amount' => $paid,
                 'dp_required' => (float) ($b->dp_required ?: $b->dp_amount ?: 0),
                 'dp_proof_url' => $b->dp_proof_url,
+                'verified_by' => $b->verified_by,
+                'verified_at' => $b->verified_at ? \Carbon\Carbon::parse($b->verified_at)->timezone('Asia/Jakarta')->format('d M Y H:i') : null,
                 'payment_status' => $b->payment_status ?: 'Menunggu DP',
                 'remaining' => $rem,
                 'due_status' => $dueStatus,
