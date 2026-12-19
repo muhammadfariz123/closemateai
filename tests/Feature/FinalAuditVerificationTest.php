@@ -507,11 +507,35 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertNotNull($bookingId);
 
         // API delete on converted quotation must return 422 and keep booking intact
-        $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->deleteJson("/api/quotations/{$qId}")
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
         $this->assertDatabaseHas('quotations', ['id' => $qId]);
         $this->assertDatabaseHas('bookings', [
             'id' => $bookingId,
             'client_name' => 'Client Konversi RT15',
+        ]);
+
+        // Archiving converted quotation preserves booking & archived converted quotation still cannot be deleted (422)
+        $this->postJson("/api/quotations/{$qId}/archive")->assertOk()->assertJson(['success' => true]);
+        $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->assertDatabaseHas('bookings', ['id' => $bookingId]);
+
+        // Deleting an unconverted Draft quotation works cleanly and logs to activity history
+        $draftRes = $this->postJson('/api/quotations', [
+            'client' => 'Draft Hapus Aman',
+            'phone' => '081234560099',
+            'event_date' => '2026-12-29',
+            'status' => 'Draft',
+            'grandTotal' => 4000000,
+            'items' => [['name' => 'Paket Silver', 'qty' => 1, 'harga' => 4000000]],
+        ])->assertOk();
+        $draftId = $draftRes->json('id');
+        $this->deleteJson("/api/quotations/{$draftId}")->assertOk()->assertJson(['success' => true]);
+        $this->assertDatabaseMissing('quotations', ['id' => $draftId]);
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'quotation_deleted',
         ]);
     }
 
