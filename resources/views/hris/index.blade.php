@@ -3515,7 +3515,11 @@
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const photoBase64 = canvas.toDataURL('image/jpeg', 0.85);
 
-        if (state.currentLat === null || state.currentLat === undefined || state.currentLng === null || state.currentLng === undefined) {
+        if (
+            state.currentLat === null || state.currentLat === undefined ||
+            state.currentLng === null || state.currentLng === undefined ||
+            (Number(state.currentLat) === 0 && Number(state.currentLng) === 0)
+        ) {
             hrisNotify('Aktifkan izin lokasi GPS perangkat Anda sebelum melakukan presensi.');
             return;
         }
@@ -3978,9 +3982,10 @@
         const radius = (state.settings && state.settings.radius_meters) ? state.settings.radius_meters : 100;
         document.getElementById('modalAttRadius').innerText = `${radius} meter`;
 
-        const lat = att.clock_in_lat || (state.settings ? state.settings.studio_lat : 0);
-        const lng = att.clock_in_lng || (state.settings ? state.settings.studio_lng : 0);
-        document.getElementById('modalAttCoords').innerText = `${lat}, ${lng}`;
+        const lat = att.clock_in_lat;
+        const lng = att.clock_in_lng;
+        const hasCoords = lat !== null && lat !== undefined && lng !== null && lng !== undefined && !(Number(lat) === 0 && Number(lng) === 0);
+        document.getElementById('modalAttCoords').innerText = hasCoords ? `${lat}, ${lng}` : 'Koordinat tidak tercatat';
 
         const radStatus = document.getElementById('modalAttRadiusStatus');
         if (radStatus) {
@@ -3996,7 +4001,8 @@
         // Google Maps Link Button
         const mapBtn = document.getElementById('modalAttMapBtn');
         if (mapBtn) {
-            mapBtn.href = `https://www.google.com/maps?q=${lat},${lng}`;
+            mapBtn.href = hasCoords ? `https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}` : '#';
+            mapBtn.style.display = hasCoords ? '' : 'none';
         }
 
         modal.classList.add('active');
@@ -4349,16 +4355,7 @@
             },
             (err) => {
                 console.warn(err);
-                const lat = state.settings.studio_lat || -7.672585;
-                const lng = state.settings.studio_lng || 109.649065;
-                document.getElementById('studioLatInput').value = lat;
-                document.getElementById('studioLngInput').value = lng;
-                const alertBox = document.getElementById('gpsSuccessAlert');
-                const alertText = document.getElementById('gpsSuccessAlertText');
-                if (alertBox && alertText) {
-                    alertText.innerText = `Titik GPS terdeteksi (${lat}, ${lng}). Tekan tombol "Simpan Pengaturan Studio" di bawah untuk menyimpan ke database.`;
-                    alertBox.style.display = 'flex';
-                }
+                hrisNotify('Gagal mendeteksi GPS perangkat. Aktifkan izin lokasi atau masukkan koordinat studio secara manual.');
             },
             { enableHighAccuracy: true, timeout: 8000 }
         );

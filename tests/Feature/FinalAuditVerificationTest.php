@@ -603,15 +603,43 @@ class FinalAuditVerificationTest extends TestCase
             'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
         ])->assertStatus(422)->assertJson(['location_status' => 'outside_radius']);
 
-        // Clock in at studio with tampered employee_id -> accepted & strictly records logged-in employee
+        // Clock in without coordinates or (0,0) -> rejected 422
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422)->assertJson(['location_status' => 'unknown_location']);
+        $this->postJson('/api/hris/attendance/clock-in', [
+            'lat' => 0,
+            'lng' => 0,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422)->assertJson(['location_status' => 'unknown_location']);
+
+        // Clock in at studio with tampered employee_id -> accepted & strictly records logged-in employee + GPS telemetry
         $ok = $this->postJson('/api/hris/attendance/clock-in', [
+            'employee_id' => $otherEmp->id,
+            'lat' => -7.672585,
+            'lng' => 109.649065,
+            'accuracy' => 12,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertOk()->assertJson(['success' => true, 'location_status' => 'inside_radius']);
+
+        $this->assertEquals($crewEmp->id, $ok->json('attendance.employee_id'));
+        $this->assertEquals(-7.672585, (float) $ok->json('attendance.clock_in_lat'));
+        $this->assertEquals(109.649065, (float) $ok->json('attendance.clock_in_lng'));
+        $this->assertEquals(12.0, (float) $ok->json('attendance.accuracy'));
+
+        // Clock out outside radius -> rejected 422, inside radius -> accepted 200
+        $this->postJson('/api/hris/attendance/clock-out', [
+            'lat' => -7.800000,
+            'lng' => 109.700000,
+            'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
+        ])->assertStatus(422)->assertJson(['location_status' => 'outside_radius']);
+
+        $this->postJson('/api/hris/attendance/clock-out', [
             'employee_id' => $otherEmp->id,
             'lat' => -7.672585,
             'lng' => 109.649065,
             'photo' => 'data:image/jpeg;base64,/9j/4AAQ',
         ])->assertOk()->assertJson(['success' => true, 'location_status' => 'inside_radius']);
-
-        $this->assertEquals($crewEmp->id, $ok->json('attendance.employee_id'));
     }
 
     public function test_sec09_owner_2fa_blocks_bypass_and_admin_cs_gets_403_on_finance_analytics(): void

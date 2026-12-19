@@ -132,9 +132,9 @@ class HrisController extends Controller
             $settings = HrisSetting::create([
                 'user_id' => $ownerId,
                 'studio_name' => $studioName,
-                'studio_address' => 'Jl. Studio Fotografi No. 1 (Ubah titik GPS asli langsung dari menu Admin di HP)',
-                'studio_lat' => -7.672585,
-                'studio_lng' => 109.649065,
+                'studio_address' => 'Belum diatur — buka menu Pengaturan Studio untuk menentukan titik GPS studio.',
+                'studio_lat' => 0,
+                'studio_lng' => 0,
                 'radius_meters' => 100,
                 'work_start_time' => '08:00',
                 'work_end_time' => '17:00',
@@ -448,10 +448,16 @@ class HrisController extends Controller
             ], 422);
         }
 
-        // BUG-25: Never fall back to studio coordinates if GPS is missing!
+        // BUG-25: Never fall back to studio coordinates if GPS is missing or invalid!
         $rawLat = $request->input('lat');
         $rawLng = $request->input('lng');
-        if ($rawLat === null || $rawLng === null || !is_numeric($rawLat) || !is_numeric($rawLng) || ((float) $rawLat === 0.0 && (float) $rawLng === 0.0)) {
+        if (
+            $rawLat === null || $rawLng === null ||
+            !is_numeric($rawLat) || !is_numeric($rawLng) ||
+            ((float) $rawLat === 0.0 && (float) $rawLng === 0.0) ||
+            (float) $rawLat < -90 || (float) $rawLat > 90 ||
+            (float) $rawLng < -180 || (float) $rawLng > 180
+        ) {
             return response()->json([
                 'success' => false,
                 'message' => 'Aktifkan lokasi GPS perangkat Anda sebelum melakukan Clock In.',
@@ -473,7 +479,7 @@ class HrisController extends Controller
         }
         $studioLat = (float) $settings->studio_lat;
         $studioLng = (float) $settings->studio_lng;
-        $radiusAllowed = intval($settings->radius_meters ?: 100);
+        $radiusAllowed = max(10, intval($settings->radius_meters ?: 100));
 
         $photo = $request->input('photo');
         if (!$photo) {
@@ -483,7 +489,7 @@ class HrisController extends Controller
         $distance = round($this->calculateDistance($lat, $lng, $studioLat, $studioLng), 1);
         $isMarketing = $employee->isMarketing();
         $isBypass = $isMarketing || $employee->canManage();
-        $isInsideRadius = $radiusAllowed <= 0 || $distance <= $radiusAllowed;
+        $isInsideRadius = $distance <= $radiusAllowed;
         $locationStatus = $isInsideRadius ? 'inside_radius' : 'outside_radius';
 
         if (!$isBypass && !$isInsideRadius) {
@@ -576,7 +582,13 @@ class HrisController extends Controller
 
         $rawLat = $request->input('lat');
         $rawLng = $request->input('lng');
-        if ($rawLat === null || $rawLng === null || !is_numeric($rawLat) || !is_numeric($rawLng) || ((float) $rawLat === 0.0 && (float) $rawLng === 0.0)) {
+        if (
+            $rawLat === null || $rawLng === null ||
+            !is_numeric($rawLat) || !is_numeric($rawLng) ||
+            ((float) $rawLat === 0.0 && (float) $rawLng === 0.0) ||
+            (float) $rawLat < -90 || (float) $rawLat > 90 ||
+            (float) $rawLng < -180 || (float) $rawLng > 180
+        ) {
             return response()->json([
                 'success' => false,
                 'message' => 'Aktifkan lokasi GPS perangkat Anda sebelum melakukan Clock Out.',
@@ -599,12 +611,12 @@ class HrisController extends Controller
         }
         $studioLat = (float) $settings->studio_lat;
         $studioLng = (float) $settings->studio_lng;
-        $radiusAllowed = intval($settings->radius_meters ?: 100);
+        $radiusAllowed = max(10, intval($settings->radius_meters ?: 100));
 
         $outDistance = round($this->calculateDistance($lat, $lng, $studioLat, $studioLng), 1);
         $isMarketing = $employee->isMarketing();
         $isBypass = $isMarketing || $employee->canManage();
-        $isInsideRadius = $radiusAllowed <= 0 || $outDistance <= $radiusAllowed;
+        $isInsideRadius = $outDistance <= $radiusAllowed;
         $locationStatus = $isInsideRadius ? 'inside_radius' : 'outside_radius';
 
         if (!$isBypass && !$isInsideRadius) {
@@ -1210,13 +1222,29 @@ class HrisController extends Controller
         $ownerId = $this->getOwnerId();
         $settings = HrisSetting::where('user_id', $ownerId)->first();
 
+        $newLat = $request->has('studio_lat')
+            ? (is_numeric($request->input('studio_lat')) ? floatval($request->input('studio_lat')) : 0.0)
+            : ($settings ? floatval($settings->studio_lat) : 0.0);
+        $newLng = $request->has('studio_lng')
+            ? (is_numeric($request->input('studio_lng')) ? floatval($request->input('studio_lng')) : 0.0)
+            : ($settings ? floatval($settings->studio_lng) : 0.0);
+
+        if ($request->has('studio_lat') || $request->has('studio_lng')) {
+            if (($newLat === 0.0 && $newLng === 0.0) || $newLat < -90 || $newLat > 90 || $newLng < -180 || $newLng > 180) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Koordinat GPS studio tidak valid. Gunakan GPS saat ini atau masukkan latitude/longitude studio yang benar.',
+                ], 422);
+            }
+        }
+
         $data = [
             'user_id' => $ownerId,
             'studio_name' => $request->input('studio_name', $settings ? $settings->studio_name : 'Studio Foto Utama'),
             'studio_address' => $request->input('studio_address', $settings ? $settings->studio_address : ''),
-            'studio_lat' => floatval($request->input('studio_lat', $settings ? $settings->studio_lat : -7.672585)),
-            'studio_lng' => floatval($request->input('studio_lng', $settings ? $settings->studio_lng : 109.649065)),
-            'radius_meters' => intval($request->input('radius_meters', $settings ? $settings->radius_meters : 100)),
+            'studio_lat' => $newLat,
+            'studio_lng' => $newLng,
+            'radius_meters' => max(10, intval($request->input('radius_meters', $settings ? $settings->radius_meters : 100))),
             'work_start_time' => $request->input('work_start_time', $settings ? $settings->work_start_time : '08:00'),
             'work_end_time' => $request->input('work_end_time', $settings ? $settings->work_end_time : '17:00'),
             'late_tolerance_minutes' => intval($request->input('late_tolerance_minutes', $settings ? $settings->late_tolerance_minutes : 15)),
