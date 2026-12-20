@@ -500,14 +500,36 @@
     }
 
     /* UI-02: Toast sits cleanly below header and modals/pickers stay within viewport */
-    .toast-notification, .toast, #toast {
+    .toast-notification, .toast, #toast, .toast-notif, #invoiceToast {
         top: 72px !important;
+        max-width: calc(100vw - 32px) !important;
         z-index: 10500 !important;
     }
     .daterangepicker, .flatpickr-calendar {
         max-width: calc(100vw - 32px) !important;
         overflow-x: auto !important;
         box-sizing: border-box !important;
+    }
+    @media (max-width: 768px) {
+        .toast-notification, .toast, #toast, .toast-notif, #invoiceToast {
+            top: 128px !important;
+            right: 16px !important;
+        }
+        .flatpickr-calendar.open {
+            left: 16px !important;
+            right: 16px !important;
+            width: auto !important;
+        }
+        #customRangePickerPopover {
+            position: fixed !important;
+            left: 16px !important;
+            right: 16px !important;
+            top: 136px !important;
+            width: auto !important;
+            max-width: calc(100vw - 32px) !important;
+            max-height: 75vh !important;
+            overflow: auto !important;
+        }
     }
 </style>
 <script nonce="{{ $cspNonce ?? '' }}">

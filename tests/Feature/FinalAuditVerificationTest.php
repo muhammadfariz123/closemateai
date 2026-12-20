@@ -1366,9 +1366,17 @@ class FinalAuditVerificationTest extends TestCase
         $invoiceHtml = $this->actingAs($owner)->get('/invoices')->assertOk()->getContent();
         $this->assertStringContainsString('max-width: calc(100vw - 32px);', $invoiceHtml);
 
-        // 4. Settings mobile & desktop toast clears topbar
+        // 4. Settings & Stock toasts clear topbar/user profile
         $settingsHtml = $this->actingAs($owner)->get('/settings')->assertOk()->getContent();
         $this->assertStringNotContainsString('.toast { top: 20px;', $settingsHtml);
+
+        $stockHtml = $this->actingAs($owner)->get('/stock')->assertOk()->getContent();
+        $this->assertStringContainsString('top: 76px;', $stockHtml);
+        $this->assertStringNotContainsString('.toast-notif { display: none; position: fixed; top: 28px;', $stockHtml);
+        $this->assertStringNotContainsString('waGlobalWidget', $stockHtml);
+
+        $this->assertStringContainsString('overflow-x: auto; box-sizing: border-box;', $invoiceHtml);
+        $this->assertStringContainsString('flex-wrap: wrap;', $invoiceHtml);
 
         // 5. Public landing page still displays WhatsApp widget for unauthenticated guests
         auth()->logout();

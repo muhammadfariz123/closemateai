@@ -57,7 +57,7 @@
         body.sidebar-collapsed #collapse-icon { transform: rotate(180deg); }
 
         /* Main Content */
-        .main-content { margin-left: 260px; flex: 1; padding: 30px; display: flex; flex-direction: column; transition: margin-left 0.3s ease; }
+        .main-content { margin-left: 260px; flex: 1; padding: 30px 30px 96px 30px; display: flex; flex-direction: column; transition: margin-left 0.3s ease; }
         
         .topbar { display: flex; justify-content: space-between; align-items: center; margin: -30px -30px 30px -30px; padding: 16px 30px; background-color: white; border-bottom: 1px solid var(--border-color); }
         .page-title h1 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }

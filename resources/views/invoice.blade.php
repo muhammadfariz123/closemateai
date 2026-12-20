@@ -1591,8 +1591,8 @@
                             </button>
                             
                             <!-- 2-Month Calendar Popover Dropdown (Image 4) -->
-                            <div id="customRangePickerPopover" style="display: none; position: absolute; right: 0; top: calc(100% + 8px); background: #ffffff; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 22px; z-index: 9999; width: 620px; max-width: calc(100vw - 32px);">
-                                <div style="display: flex; gap: 24px;">
+                            <div id="customRangePickerPopover" style="display: none; position: absolute; right: 0; top: calc(100% + 8px); background: #ffffff; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.15); border: 1px solid #e2e8f0; padding: 22px; z-index: 9999; width: 620px; max-width: calc(100vw - 32px); overflow-x: auto; box-sizing: border-box;">
+                                <div style="display: flex; gap: 24px; flex-wrap: wrap;">
                                     <!-- Left Month -->
                                     <div style="flex: 1;">
                                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">

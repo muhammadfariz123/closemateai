@@ -145,7 +145,7 @@
         .modal-close:hover { color: #181c32; }
 
         /* Toast */
-        .toast-notif { display: none; position: fixed; top: 28px; right: 28px; background: white; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); padding: 14px 20px; font-size: 13px; font-weight: 600; color: #181c32; z-index: 999999; align-items: center; gap: 12px; opacity: 0; transform: translateY(-10px); transition: all 0.3s ease; }
+        .toast-notif { display: none; position: fixed; top: 76px; right: 28px; max-width: calc(100vw - 32px); background: white; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); padding: 14px 20px; font-size: 13px; font-weight: 600; color: #181c32; z-index: 999999; align-items: center; gap: 12px; opacity: 0; transform: translateY(-10px); transition: all 0.3s ease; }
 
         /* Quick Chips */
         .chip-btn { padding: 6px 14px; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 20px; font-size: 12px; font-weight: 600; color: #475569; cursor: pointer; transition: 0.15s; }
