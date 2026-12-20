@@ -349,6 +349,32 @@ PROMPT;
     }
 
     /**
+     * AMB-08: Detect whether a prompt still contains unresolved template placeholders.
+     */
+    public static function hasTemplatePlaceholders(?string $prompt): bool
+    {
+        $text = (string) $prompt;
+        if (trim($text) === '') {
+            return false;
+        }
+        $placeholders = [
+            '[NAMA KAMU]',
+            '[Nama AI]',
+            '[NAMA BRAND ANDA]',
+            '[Nama Brand/Perusahaan]',
+            '[Nama Bisnis/Vendor]',
+            '[Alamat Lengkap]',
+            '[Jenis Jasa]',
+        ];
+        foreach ($placeholders as $ph) {
+            if (stripos($text, $ph) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * AMB-08: Resolve AI persona name consistently from Settings without ever falling back to personal owner name.
      */
     public static function resolveAiPersonaName($owner): string
@@ -379,19 +405,49 @@ PROMPT;
             ? $trimmedClient
             : "Kak {$trimmedClient}";
 
+        // Keep client salutation placeholder unless an explicit client name is requested
+        $preserveClientTag = str_contains($template, '[Nama Klien]') && $clientName === 'Kak [Nama Klien]';
+
         $replacements = [
             '[NAMA KAMU]' => $aiPersonaName,
             '[Nama AI]' => $aiPersonaName,
             '[NAMA BRAND ANDA]' => $businessName,
             '[Nama Brand/Perusahaan]' => $businessName,
-            'Kak [Nama Klien]' => $salutation,
-            '[Nama Klien]' => $salutation,
+            'Kak [Nama Klien]' => $preserveClientTag ? 'Kak [Nama Klien]' : $salutation,
+            '[Nama Klien]' => $preserveClientTag ? 'Kak [Nama Klien]' : $salutation,
             '[Nama Bisnis/Vendor]' => $businessName,
             '[Alamat Lengkap]' => $vendorAddress,
             '[Jenis Jasa]' => $vendorCategory,
         ];
 
-        return str_replace(array_keys($replacements), array_values($replacements), $template);
+        $resolved = str_replace(array_keys($replacements), array_values($replacements), $template);
+
+        // Case-insensitive safety pass for any casing variation of vendor/persona placeholders
+        $resolved = str_ireplace(
+            ['[NAMA KAMU]', '[Nama AI]', '[NAMA BRAND ANDA]', '[Nama Brand/Perusahaan]', '[Nama Bisnis/Vendor]', '[Alamat Lengkap]', '[Jenis Jasa]'],
+            [$aiPersonaName, $aiPersonaName, $businessName, $businessName, $businessName, $vendorAddress, $vendorCategory],
+            $resolved
+        );
+
+        // BUG-26: Never leak personal owner name as AI persona name inside stored or live prompt
+        $ownerPersonalName = trim((string) ($owner->name ?? ''));
+        if ($ownerPersonalName !== '' && strcasecmp($ownerPersonalName, $businessName) !== 0 && mb_strlen($ownerPersonalName) >= 3) {
+            $resolved = preg_replace('/\b' . preg_quote($ownerPersonalName, '/') . '\b/iu', $aiPersonaName, $resolved);
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * AMB-08: Hydrate an existing or default prompt cleanly for persistent storage in users.ai_prompt.
+     */
+    public static function hydratePromptForStorage(?string $template, $owner, string $type = 'casual'): string
+    {
+        $source = trim((string) $template);
+        if ($source === '') {
+            $source = self::getDefaultPrompt($type ?: 'casual');
+        }
+        return self::resolvePromptPlaceholders($source, $owner, 'Kak [Nama Klien]');
     }
 
     /**
@@ -399,8 +455,7 @@ PROMPT;
      */
     public static function getHydratedDefaultPrompt(string $type, $owner): string
     {
-        $resolved = self::resolvePromptPlaceholders(self::getDefaultPrompt($type), $owner, 'Kakak');
-        return str_replace('Kakak', 'Kak [Nama Klien]', str_replace('"Kak Kakak"', '"Kak"', $resolved));
+        return self::hydratePromptForStorage(self::getDefaultPrompt($type), $owner, $type);
     }
 
     /**
@@ -527,11 +582,15 @@ PROMPT;
                 $url = !empty($link['url']) ? $link['url'] : '#';
                 $formattedLinks .= "• {$title}: {$url}\n";
             }
+        } elseif ($file) {
+            $formattedLinks = "• File Price List {$businessName}: " . asset('storage/' . $file->file_path) . "\n";
+        } elseif (!empty($pkgLines)) {
+            $formattedLinks = implode("\n", $pkgLines) . "\n";
         } else {
-            $formattedLinks = $file ? asset('storage/' . $file->file_path) : '[Link Price List belum diisi]';
+            $formattedLinks = "• Daftar paket akan dikirim langsung oleh tim admin {$businessName}.\n";
         }
 
-        $aiRequireData = $owner->ai_require_data_before_price ?? true;
+        $aiRequireData = (bool) ($owner->ai_require_data_before_price ?? false);
         $aiRequiredDataList = is_array($owner->ai_required_data) ? $owner->ai_required_data : [];
         $customQuestions = $owner->ai_custom_questions ?? '';
 
@@ -546,11 +605,13 @@ PROMPT;
             }
 
             $priceListRule = "ATURAN PENGIRIMAN PRICE LIST (FILTER LEADS):\n"
-                . "- Jika klien meminta Price List dan BELUM menyebutkan informasi [{$requirementsText}] dalam riwayat chat sebelumnya, minta informasi tersebut terlebih dahulu.\n"
-                . "- PENTING: Jika klien SUDAH menyebutkan tanggal/lokasi/nama di pesan sebelumnya dalam riwayat percakapan, JANGAN bertanya ulang data yang sudah disebutkan! Langsung jawab dan berikan informasi paket.\n";
+                . "- Jika daftar paket resmi database tersedia di atas dan klien menanyakan kisaran/daftar harga, BERIKAN informasi nama paket beserta angka harga resmi dari DAFTAR PAKET & HARGA RESMI DATABASE terlebih dahulu agar klien langsung mendapat kepastian harga (JANGAN hanya meminta data diri tanpa angka).\n"
+                . "- Untuk pengiriman file PDF/link Price List lengkap, jika klien belum menyebutkan [{$requirementsText}] pada riwayat chat sebelumnya, tanyakan data tersebut dengan ramah setelah memberikan gambaran paket.\n"
+                . "- PENTING: Jika klien SUDAH menyebutkan tanggal/lokasi/nama di pesan sebelumnya dalam riwayat percakapan, JANGAN bertanya ulang data yang sudah disebutkan!\n";
         } else {
-            $priceListRule = "ATURAN PENGIRIMAN PRICE LIST (MODUS CEPAT):\n"
-                . "- Jika klien meminta Price List (PL), langsung berikan ringkasan paket dari database & tautan berikut:\n{$formattedLinks}\n";
+            $priceListRule = "ATURAN PENGIRIMAN PRICE LIST (MODUS CEPAT — LANGSUNG SEBUT HARGA):\n"
+                . "- Jika klien menanyakan harga, price list (PL), atau daftar paket: LANGSUNG sebutkan nama paket resmi beserta angka harga Rupiah dan minimal DP dari DAFTAR PAKET & HARGA RESMI DATABASE (atau file Knowledge Base) serta tautan berikut bila ada:\n{$formattedLinks}"
+                . "- DILARANG menolak atau menahan angka harga dengan meminta klien mengisi data diri terlebih dahulu. Berikan angka harga yang diminta terlebih dahulu, lalu di akhir pesan baru tanyakan rencana tanggal & lokasi acara secara singkat.\n";
         }
 
         // 6. Real Database Bookings (paid/verified only) + Google Calendar Booked Dates (BUG-27 & BUG-37)

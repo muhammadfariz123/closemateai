@@ -87,16 +87,63 @@ class KnowledgeFileController extends Controller
             }
         }
 
-        if (empty($user->ai_prompt)) {
+        $aiType = $user->ai_personality_type ?: 'casual';
+        if (empty(trim((string) $user->ai_prompt)) || AiBrainService::hasTemplatePlaceholders($user->ai_prompt)) {
             try {
-                $user->ai_prompt = AiBrainService::getDefaultPrompt($user->ai_personality_type ?: 'casual');
+                $user->ai_prompt = AiBrainService::hydratePromptForStorage($user->ai_prompt, $user, $aiType);
                 $user->save();
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('ai_prompt save error: ' . $e->getMessage());
             }
         }
-        
-        return view('knowledge', compact('file', 'user', 'faqs'));
+
+        // AMB-08: Load active official packages from database so Knowledge Base shows prices connected to AI
+        $officialPackages = collect();
+        try {
+            $isTestPkg = static function (?string $name): bool {
+                $n = trim((string) $name);
+                return $n === '' || preg_match('/^tes\b|\b(tes\s*paket|test\s*gold|data\s*uji|uji\s*coba|dummy\s*package)\b/i', $n) === 1;
+            };
+            $seen = [];
+            $studioPkgs = \App\Models\StudioPackage::where('user_id', $user->id)
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'status'), fn ($q) => $q->whereRaw("LOWER(COALESCE(status, 'aktif')) IN ('aktif', 'active')"))
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_active'), fn ($q) => $q->where('is_active', true))
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('studio_packages', 'is_sample'), fn ($q) => $q->where('is_sample', false))
+                ->whereRaw("COALESCE(description, '') != ?", ['Otomatis ditarik dari data transaksi booking'])
+                ->orderBy('price', 'asc')
+                ->get();
+            foreach ($studioPkgs as $sp) {
+                if ($isTestPkg($sp->name)) {
+                    continue;
+                }
+                $seen[strtolower($sp->name)] = true;
+                $officialPackages->push((object) [
+                    'name' => $sp->name,
+                    'price' => (float) $sp->price,
+                    'category' => $sp->category ?? 'Paket',
+                    'source' => 'Master Paket',
+                ]);
+            }
+            $invPkgs = \App\Models\InvoicePackage::where('user_id', $user->id)
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('invoice_packages', 'is_active'), fn ($q) => $q->where('is_active', true))
+                ->orderBy('price', 'asc')
+                ->get();
+            foreach ($invPkgs as $ip) {
+                if ($isTestPkg($ip->name) || isset($seen[strtolower($ip->name)])) {
+                    continue;
+                }
+                $officialPackages->push((object) [
+                    'name' => $ip->name,
+                    'price' => (float) $ip->price,
+                    'category' => 'Paket Invoice',
+                    'source' => 'Invoice Paket',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Knowledge officialPackages load error: ' . $e->getMessage());
+        }
+
+        return view('knowledge', compact('file', 'user', 'faqs', 'officialPackages'));
     }
 
     public function saveCalendar(Request $request)
@@ -241,11 +288,20 @@ class KnowledgeFileController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthenticated'], 401);
         }
 
-        $user->ai_prompt = $request->input('ai_prompt');
-        $user->ai_personality_type = $request->input('ai_personality_type', 'casual');
+        $aiType = $request->input('ai_personality_type', 'casual') ?: 'casual';
+        $user->ai_personality_type = $aiType;
+        $user->ai_prompt = AiBrainService::hydratePromptForStorage(
+            $request->input('ai_prompt'),
+            $user,
+            $aiType
+        );
         $user->save();
 
-        return response()->json(['success' => true, 'message' => 'Pengaturan AI berhasil disimpan']);
+        return response()->json([
+            'success' => true,
+            'message' => 'Pengaturan AI berhasil disimpan',
+            'ai_prompt' => $user->ai_prompt,
+        ]);
     }
 
     public function saveAiLimits(Request $request)

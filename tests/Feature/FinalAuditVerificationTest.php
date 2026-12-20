@@ -2249,11 +2249,15 @@ class FinalAuditVerificationTest extends TestCase
     {
         $owner = User::ensurePenapictOwner();
         $owner->update([
+            'name' => 'Fariz Hidayat',
             'business_name' => 'PENAPICT',
             'ai_persona_name' => 'Vira CS',
             'vendor_address' => 'Jl. Studio No. 9 Purwokerto',
             'category' => 'Fotografi & Videografi',
-            'ai_prompt' => null,
+            'ai_prompt' => "Nama Bisnis: [Nama Bisnis/Vendor]\nHalo aku [NAMA KAMU] dari [NAMA BRAND ANDA] di [Alamat Lengkap] ([Jenis Jasa]).",
+            'ai_require_data_before_price' => true,
+            'ai_required_data' => null,
+            'ai_custom_questions' => null,
         ]);
 
         \App\Models\StudioPackage::create([
@@ -2266,24 +2270,59 @@ class FinalAuditVerificationTest extends TestCase
             'is_sample' => false,
         ]);
 
+        // Migration hydrates stale DB template prompt and switches unconfigured leads filter to Modus Cepat
+        $migration = require database_path('migrations/2026_12_20_000001_hydrate_ai_prompts_and_quick_price_mode_for_amb08.php');
+        $migration->up();
+
+        $owner->refresh();
+        $this->assertFalse((bool) $owner->ai_require_data_before_price);
+        $this->assertStringContainsString('PENAPICT', (string) $owner->ai_prompt);
+        $this->assertStringContainsString('Vira CS', (string) $owner->ai_prompt);
+        $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', (string) $owner->ai_prompt);
+        $this->assertStringNotContainsString('[NAMA KAMU]', (string) $owner->ai_prompt);
+
         $this->actingAs($owner);
+
+        // Saving custom template with owner personal name & placeholders via Knowledge Base persists hydrated value
+        $this->postJson('/knowledge/save-ai-prompt', [
+            'ai_personality_type' => 'casual',
+            'ai_prompt' => 'Halo, aku Fariz Hidayat alias [NAMA KAMU] dari [Nama Bisnis/Vendor] ([Jenis Jasa]) di [Alamat Lengkap].',
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $owner->refresh();
+        $this->assertStringNotContainsString('Fariz Hidayat', (string) $owner->ai_prompt);
+        $this->assertStringNotContainsString('[NAMA KAMU]', (string) $owner->ai_prompt);
+        $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', (string) $owner->ai_prompt);
+        $this->assertStringContainsString('Vira CS', (string) $owner->ai_prompt);
+
         $kbHtml = $this->get('/knowledge')->assertOk()->getContent();
         $this->assertStringContainsString('Vira CS', $kbHtml);
         $this->assertStringContainsString('Jl. Studio No. 9 Purwokerto', $kbHtml);
         $this->assertStringContainsString('Fotografi &amp; Videografi', $kbHtml);
+        $this->assertStringContainsString('Daftar Paket Resmi Terhubung ke AI (Database)', $kbHtml);
+        $this->assertStringContainsString('Paket Signature', $kbHtml);
+        $this->assertStringContainsString('Rp 9.500.000', $kbHtml);
         $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', $kbHtml);
         $this->assertStringNotContainsString('[NAMA KAMU]', $kbHtml);
         $this->assertStringNotContainsString('[NAMA BRAND ANDA]', $kbHtml);
         $this->assertStringNotContainsString('[Nama AI]', $kbHtml);
         $this->assertStringNotContainsString('[Nama Brand/Perusahaan]', $kbHtml);
 
-        $systemPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Sinta');
+        $systemPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Sinta', 'Kak harga paket berapa?');
         $this->assertStringContainsString('Vira CS', $systemPrompt);
         $this->assertStringContainsString('PENAPICT', $systemPrompt);
         $this->assertStringContainsString('Paket Signature: Rp 9.500.000', $systemPrompt);
+        $this->assertStringContainsString('LANGSUNG sebutkan nama paket resmi beserta angka harga Rupiah', $systemPrompt);
+        $this->assertStringNotContainsString('Fariz Hidayat', $systemPrompt);
+        $this->assertStringNotContainsString('[Link Price List belum diisi]', $systemPrompt);
         $this->assertStringNotContainsString('[Nama Bisnis/Vendor]', $systemPrompt);
         $this->assertStringNotContainsString('[NAMA KAMU]', $systemPrompt);
         $this->assertStringNotContainsString('[NAMA BRAND ANDA]', $systemPrompt);
+
+        // Even if Filter Leads is intentionally enabled, AI can still quote official DB prices rather than withholding numbers
+        $owner->update(['ai_require_data_before_price' => true]);
+        $filteredPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner->fresh(), 'Sinta', 'Harga paketnya berapa?');
+        $this->assertStringContainsString('JANGAN hanya meminta data diri tanpa angka', $filteredPrompt);
     }
 
     public function test_sec09_and_sec04_policies_uuids_non_json_403_and_hris_no_browser_employee_id(): void

@@ -457,6 +457,31 @@
                     </div>
                 </div>
             </div>
+
+            <div class="kb-card">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2" style="margin-bottom: 12px;">
+                    <div>
+                        <div class="kb-card-title" style="margin-bottom: 2px;">Daftar Paket Resmi Terhubung ke AI (Database)</div>
+                        <div class="kb-card-desc" style="margin-bottom: 0;">AI otomatis membaca harga &amp; nominal DP dari tabel paket resmi berikut meskipun file PDF belum diunggah.</div>
+                    </div>
+                    <a href="/booking" class="btn btn-secondary" style="font-size: 12px; padding: 8px 14px; text-decoration: none;"><i class="fa-solid fa-box-open"></i> Kelola Paket</a>
+                </div>
+                @if(isset($officialPackages) && $officialPackages->isNotEmpty())
+                    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 12px;">
+                        @foreach($officialPackages as $op)
+                            <div style="border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 14px; background: #fafafe;">
+                                <div style="font-weight: 600; font-size: 14px; color: var(--text-dark);">{{ $op->name }}</div>
+                                <div style="font-size: 13px; font-weight: 700; color: var(--primary); margin-top: 4px;">Rp {{ number_format($op->price, 0, ',', '.') }}</div>
+                                <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">{{ $op->category }} &bull; {{ $op->source }}</div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div style="border: 1px dashed #cfd2d6; border-radius: 8px; padding: 18px; text-align: center; color: #6b7280; font-size: 13px;">
+                        Belum ada paket resmi aktif di database. Tambahkan paket di menu Booking / Invoice atau unggah Price List PDF di atas agar AI dapat menyebutkan angka harga.
+                    </div>
+                @endif
+            </div>
         </div>
 
         <!-- TAB 2: Google Calendar -->
@@ -599,11 +624,11 @@
                 </div>
                 
                 <div style="border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; margin-top: 16px;">
-                    <div class="switch-row" style="padding: 16px 20px; background: white; border-bottom: {{ ($user->ai_require_data_before_price ?? true) ? '1px solid var(--border-color)' : 'none' }}; margin: 0;">
+                    <div class="switch-row" style="padding: 16px 20px; background: white; border-bottom: {{ ($user->ai_require_data_before_price ?? false) ? '1px solid var(--border-color)' : 'none' }}; margin: 0;">
                         <div>
                             <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px;">Wajibkan Data Klien Sebelum Kirim File Price List</div>
                             <div id="price_list_mode_text" style="font-size: 12px; color: var(--text-muted);">
-                                @if($user->ai_require_data_before_price ?? true)
+                                @if($user->ai_require_data_before_price ?? false)
                                     <i class="fa-solid fa-lock" style="color: var(--warning);"></i> Modus Filter Leads: AI akan menggali data wajib di bawah sebelum mengirim file Price List.
                                 @else
                                     <i class="fa-solid fa-bolt" style="color: var(--warning);"></i> Modus Cepat (Default): AI akan langsung menyerahkan file Price List begitu diminta, lalu menanyakan detail acara di akhir pesan.
@@ -611,7 +636,7 @@
                             </div>
                         </div>
                         <label class="switch">
-                            <input type="checkbox" id="ai_require_data_before_price" {{ ($user->ai_require_data_before_price ?? true) ? 'checked' : '' }} onchange="const msg = toggleRequiredDataForm(); saveAiLimits(msg);">
+                            <input type="checkbox" id="ai_require_data_before_price" {{ ($user->ai_require_data_before_price ?? false) ? 'checked' : '' }} onchange="const msg = toggleRequiredDataForm(); saveAiLimits(msg);">
                             <span class="slider"></span>
                         </label>
                     </div>
@@ -620,7 +645,7 @@
                         $reqData = is_array($user->ai_required_data) ? $user->ai_required_data : [];
                     @endphp
 
-                    <div id="required_data_form" style="padding: 20px; background: white; {{ ($user->ai_require_data_before_price ?? true) ? '' : 'display: none;' }}">
+                    <div id="required_data_form" style="padding: 20px; background: white; {{ ($user->ai_require_data_before_price ?? false) ? '' : 'display: none;' }}">
                         <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px;">Data Wajib yang Harus Ditanyakan AI</div>
                         <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Centang informasi yang wajib didapat sebelum file price list dikirim.</div>
 
@@ -1089,6 +1114,9 @@
                 ai_personality_type: currentActivePromptType
             }, function(res) {
                 if(res.success) {
+                    if (res.ai_prompt) {
+                        document.getElementById('ai-prompt-textarea').value = res.ai_prompt;
+                    }
                     showToast(res.message);
                 } else {
                     window.appAlert(res.message, 'Perhatian');

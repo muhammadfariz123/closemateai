@@ -321,12 +321,24 @@ class SettingsController extends Controller
             User::where('owner_id', $owner->id)->update(['two_factor_enabled' => $enabled]);
         }
 
+        // AMB-08: Ensure stored AI prompt in DB has all Settings placeholders hydrated
+        if (empty(trim((string) $owner->ai_prompt)) || \App\Services\AiBrainService::hasTemplatePlaceholders($owner->ai_prompt) || $request->hasAny(['business_name', 'ai_persona_name', 'vendor_address', 'category'])) {
+            $owner->ai_prompt = \App\Services\AiBrainService::hydratePromptForStorage(
+                $owner->ai_prompt,
+                $owner,
+                $owner->ai_personality_type ?: 'casual'
+            );
+            $user->ai_prompt = $owner->ai_prompt;
+        }
+
         $user->save();
         if ($owner->id !== $user->id) {
             $owner->business_name = $user->business_name;
             $owner->business_wa_number = $user->business_wa_number;
             $owner->category = $user->category;
             $owner->business_description = $user->business_description;
+            $owner->save();
+        } else {
             $owner->save();
         }
 
