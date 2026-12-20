@@ -18,7 +18,10 @@ class MailDeliveryService
     {
         $brevoApiKey = env('BREVO_API_KEY') ?: config('services.brevo.key');
         $fromEmail = env('BREVO_SENDER_EMAIL') ?: config('services.brevo.sender', 'yesokegass@gmail.com');
-        $fromName = env('MAIL_FROM_NAME', 'CloseMateAI');
+        $rawFromName = config('mail.from.name') ?: env('MAIL_FROM_NAME', 'PENAPICT App');
+        $fromName = (empty($rawFromName) || preg_match('/closemate/i', (string) $rawFromName))
+            ? 'PENAPICT App'
+            : (string) $rawFromName;
 
         // 1. Try Brevo REST API if API Key is available
         if (!empty($brevoApiKey)) {

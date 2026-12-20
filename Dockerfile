@@ -57,7 +57,8 @@ COPY . .
 # Generate optimized autoload files
 RUN composer dump-autoload --optimize
 
-# Default Mail Environment Configuration
+# Default App & Mail Environment Configuration
+ENV APP_NAME="PENAPICT App"
 ENV BREVO_SENDER_EMAIL=yesokegass@gmail.com
 ENV MAIL_MAILER=failover
 ENV MAIL_SCHEME=smtps
@@ -66,7 +67,7 @@ ENV MAIL_PORT=465
 ENV MAIL_USERNAME=notifsistem19@gmail.com
 ENV MAIL_PASSWORD=nshtclqmonmilfjw
 ENV MAIL_FROM_ADDRESS=notifsistem19@gmail.com
-ENV MAIL_FROM_NAME=CloseMateAI
+ENV MAIL_FROM_NAME="PENAPICT App"
 
 # Set permissions
 RUN mkdir -p /app/database /var/www/html/database /var/www/html/storage /var/www/html/bootstrap/cache

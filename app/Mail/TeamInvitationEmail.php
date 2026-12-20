@@ -27,8 +27,11 @@ class TeamInvitationEmail extends Mailable
 
     public function envelope(): Envelope
     {
+        $brand = ($this->owner && !empty($this->owner->business_name))
+            ? $this->owner->business_name . ' App'
+            : config('app.name', 'PENAPICT App');
         return new Envelope(
-            subject: 'Undangan bergabung ke CloseMateAI',
+            subject: 'Undangan bergabung ke ' . $brand,
         );
     }
 

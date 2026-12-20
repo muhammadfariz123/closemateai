@@ -91,10 +91,10 @@ class SpreadsheetMLReportService
 
         // Document Properties
         $xml .= '  <DocumentProperties xmlns="urn:schemas-microsoft-com:office:office">' . "\r\n";
-        $xml .= '    <Author>Penapict / CloseMate AI</Author>' . "\r\n";
-        $xml .= '    <LastAuthor>Penapict</LastAuthor>' . "\r\n";
+        $xml .= '    <Author>PENAPICT App</Author>' . "\r\n";
+        $xml .= '    <LastAuthor>PENAPICT</LastAuthor>' . "\r\n";
         $xml .= '    <Created>' . \Carbon\Carbon::now('Asia/Jakarta')->format('Y-m-d\TH:i:s') . '</Created>' . "\r\n";
-        $xml .= '    <Company>Penapict</Company>' . "\r\n";
+        $xml .= '    <Company>PENAPICT</Company>' . "\r\n";
         $xml .= '  </DocumentProperties>' . "\r\n";
 
         // Styles
@@ -791,7 +791,7 @@ class SpreadsheetMLReportService
         $xml .= '      </Row>' . "\r\n";
 
         // Metadata
-        $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Bisnis</Data></Cell><Cell ss:MergeAcross="3" ss:StyleID="MetaValue"><Data ss:Type="String">Penapict</Data></Cell></Row>' . "\r\n";
+        $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Bisnis</Data></Cell><Cell ss:MergeAcross="3" ss:StyleID="MetaValue"><Data ss:Type="String">PENAPICT</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Pemilik</Data></Cell><Cell ss:MergeAcross="3" ss:StyleID="MetaValue"><Data ss:Type="String">Dian Rahmandanu</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Tahun Laporan</Data></Cell><Cell ss:MergeAcross="3" ss:StyleID="MetaValue"><Data ss:Type="String">2026</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="12"></Row>' . "\r\n";
@@ -852,7 +852,7 @@ class SpreadsheetMLReportService
         $xml .= '      </Row>' . "\r\n";
 
         // Metadata
-        $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Bisnis</Data></Cell><Cell ss:MergeAcross="2" ss:StyleID="MetaValue"><Data ss:Type="String">Penapict</Data></Cell></Row>' . "\r\n";
+        $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Bisnis</Data></Cell><Cell ss:MergeAcross="2" ss:StyleID="MetaValue"><Data ss:Type="String">PENAPICT</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Nama Pemilik</Data></Cell><Cell ss:MergeAcross="2" ss:StyleID="MetaValue"><Data ss:Type="String">Dian Rahmandanu</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="18"><Cell ss:StyleID="MetaLabel"><Data ss:Type="String">Tahun Laporan</Data></Cell><Cell ss:MergeAcross="2" ss:StyleID="MetaValue"><Data ss:Type="String">2026</Data></Cell></Row>' . "\r\n";
         $xml .= '      <Row ss:Height="12"></Row>' . "\r\n";

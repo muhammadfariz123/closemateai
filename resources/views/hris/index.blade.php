@@ -9,7 +9,7 @@
     <meta name="apple-mobile-web-app-title" content="Studio HRIS">
     <meta name="application-name" content="Studio HRIS">
     <meta name="theme-color" content="#059669">
-    <title>HRIS Studio Absensi</title>
+    <title>HRIS Studio Absensi - {{ $sharedAppTitle ?? config('app.name', 'PENAPICT App') }}</title>
 
     <!-- PWA Manifest & Icons -->
     <link rel="manifest" href="/manifest.json">
@@ -2060,14 +2060,14 @@
                                     <span>🎨 Warna Tema Aplikasi Absensi</span>
                                     <span id="currentHrisThemeBadge" style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--primary); color: #FFFFFF; font-weight: 700;">{{ $appTheme }}</span>
                                 </label>
-                                <p style="font-size: 12px; color: #64748B; margin: 4px 0 10px;">Pilih warna tema visual utama untuk aplikasi absensi &amp; HRIS ini (tersinkronisasi dengan web CloseMate AI).</p>
+                                <p style="font-size: 12px; color: #64748B; margin: 4px 0 10px;">Pilih warna tema visual utama untuk aplikasi absensi &amp; HRIS ini (tersinkronisasi dengan web {{ $sharedAppTitle ?? config('app.name', 'PENAPICT App') }}).</p>
                                 <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 10px;">
                                     <input type="color" id="hrisThemePicker" value="{{ $appTheme }}" style="width: 44px; height: 38px; border: none; border-radius: 8px; cursor: pointer; padding: 0; background: none;" oninput="onHrisThemeChange(this.value)">
                                     <input type="text" id="hrisThemeInput" class="form-control" value="{{ $appTheme }}" placeholder="#4472c4" style="font-family: monospace; font-weight: 700; max-width: 130px;" onchange="onHrisThemeChange(this.value)">
                                     <button type="button" onclick="saveHrisThemeColor()" style="background: var(--primary); color: #FFFFFF; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;">Terapkan Warna</button>
                                 </div>
                                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                                    <button type="button" onclick="onHrisThemeChange('#4472c4')" style="background: #4472c4; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Biru CloseMate (#4472c4)</button>
+                                    <button type="button" onclick="onHrisThemeChange('#4472c4')" style="background: #4472c4; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Biru {{ $sharedBusinessName ?? 'PENAPICT' }} (#4472c4)</button>
                                     <button type="button" onclick="onHrisThemeChange('#006847')" style="background: #006847; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Hijau Emerald (#006847)</button>
                                     <button type="button" onclick="onHrisThemeChange('#2563EB')" style="background: #2563EB; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Sapphire Blue</button>
                                     <button type="button" onclick="onHrisThemeChange('#7C3AED')" style="background: #7C3AED; color: #fff; border: none; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Ungu Modern</button>

@@ -1294,12 +1294,18 @@ class FinalAuditVerificationTest extends TestCase
     public function test_ui04_zero_mixed_case_penapict_and_closemateai_in_views_and_js(): void
     {
         $this->assertEquals('PENAPICT App', config('app.name'));
+        $this->assertStringNotContainsStringIgnoringCase('closemate', (string) config('mail.from.name'));
 
-        $roots = [resource_path('views'), public_path('js')];
+        $roots = [
+            resource_path('views'),
+            public_path('js'),
+            public_path('css'),
+            app_path('Mail'),
+        ];
         foreach ($roots as $root) {
             $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
             foreach ($it as $file) {
-                if (!$file->isFile() || !in_array($file->getExtension(), ['php', 'js'], true)) {
+                if (!$file->isFile() || !in_array($file->getExtension(), ['php', 'js', 'css'], true)) {
                     continue;
                 }
                 $content = File::get($file->getPathname());
@@ -1308,10 +1314,45 @@ class FinalAuditVerificationTest extends TestCase
                     "Found mixed-case 'Penapict' in " . $file->getPathname()
                 );
                 $this->assertFalse(
-                    stripos($content, 'CloseMateAI') !== false,
-                    "Found 'CloseMateAI' in " . $file->getPathname()
+                    (bool) preg_match('/closemate\s*ai/i', $content),
+                    "Found 'CloseMateAI / CloseMate AI' in " . $file->getPathname()
                 );
             }
+        }
+
+        // Dockerfile & services must never ship CloseMateAI in headers/metadata
+        $this->assertStringNotContainsStringIgnoringCase('CloseMate', File::get(base_path('Dockerfile')));
+        $this->assertFalse((bool) preg_match('/closemate\s*ai/i', File::get(app_path('Services/MailDeliveryService.php'))));
+        $this->assertStringNotContainsStringIgnoringCase('CloseMate', File::get(app_path('Services/SpreadsheetMLReportService.php')));
+
+        // Email subjects & HTML bodies use PENAPICT / business_name, never CloseMateAI
+        $owner = User::ensurePenapictOwner();
+        $member = \App\Models\TeamMember::create([
+            'user_id' => $owner->id,
+            'name' => 'UI04 Member',
+            'email' => 'ui04-member@penapict.my.id',
+            'role' => 'admin_cs',
+            'token' => Str::random(32),
+            'status' => 'pending',
+            'invited_at' => now(),
+        ]);
+
+        $inviteMail = new \App\Mail\TeamInvitationEmail($member, $owner);
+        $this->assertStringNotContainsStringIgnoringCase('closemate', $inviteMail->envelope()->subject);
+        $this->assertStringContainsString('PENAPICT', $inviteMail->envelope()->subject);
+        $this->assertStringNotContainsStringIgnoringCase('closemate', $inviteMail->render());
+
+        $activatedMail = new \App\Mail\TeamAccountActivatedEmail($member, $owner);
+        $this->assertStringNotContainsStringIgnoringCase('closemate', $activatedMail->envelope()->subject);
+        $this->assertStringContainsString('PENAPICT', $activatedMail->envelope()->subject);
+        $this->assertStringNotContainsStringIgnoringCase('closemate', $activatedMail->render());
+
+        // Browser tab titles across authenticated routes render PENAPICT App (no CloseMateAI)
+        $this->actingAs($owner);
+        foreach (['/dashboard', '/booking', '/invoices', '/quotations', '/finance', '/knowledge', '/stock', '/team', '/settings', '/hris'] as $route) {
+            $html = $this->get($route)->assertOk()->getContent();
+            $this->assertStringContainsString('PENAPICT App</title>', $html, "Missing PENAPICT App title on {$route}");
+            $this->assertStringNotContainsStringIgnoringCase('closemateai', $html, "Found closemateai on {$route}");
         }
     }
 

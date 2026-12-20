@@ -19,11 +19,11 @@
 <body>
     <div class="card">
         <div class="header">
-            <h3>CloseMate AI</h3>
+            <h3>{{ $user?->getEffectiveOwner()?->business_name ?: 'PENAPICT' }}</h3>
             <h1>Selamat datang, {{ $member->name }}!</h1>
         </div>
         <div class="content">
-            <p>Terima kasih telah bergabung dengan CloseMate AI. Workspace studio Anda sudah aktif dan siap digunakan untuk merapikan alur kerja bisnis wedding/event Anda.</p>
+            <p>Terima kasih telah bergabung dengan {{ config('app.name', 'PENAPICT App') }}. Workspace studio Anda sudah aktif dan siap digunakan untuk merapikan alur kerja bisnis wedding/event Anda.</p>
             <a href="{{ $dashboardUrl }}" class="btn">Buka Dashboard Utama</a>
             
             <div class="steps">

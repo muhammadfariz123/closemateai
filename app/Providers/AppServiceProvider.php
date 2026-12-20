@@ -21,6 +21,14 @@ class AppServiceProvider extends ServiceProvider
     {
         \Carbon\Carbon::setLocale('id');
 
+        // UI-04: Never expose legacy brand name in browser titles or email headers even if stale env exists
+        if (empty(config('app.name')) || preg_match('/closemate/i', (string) config('app.name'))) {
+            config(['app.name' => 'PENAPICT App']);
+        }
+        if (empty(config('mail.from.name')) || preg_match('/closemate/i', (string) config('mail.from.name'))) {
+            config(['mail.from.name' => 'PENAPICT App']);
+        }
+
         \Illuminate\Support\Facades\DB::prohibitDestructiveCommands($this->app->isProduction());
 
         // SEC-04: Register server-side Laravel Authorization Policies for all tenant resources
@@ -76,18 +84,23 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Support\Facades\URL::forceScheme('https');
         }
 
-        // BUG-22: Share consistent workspace owner & business display metadata across authenticated views
+        // BUG-22 & UI-04: Share consistent workspace owner & business display metadata across authenticated views
         \Illuminate\Support\Facades\View::composer('*', function ($view) {
+            $appBase = config('app.name', 'PENAPICT App');
             if (\Illuminate\Support\Facades\Auth::check()) {
                 $authUser = \Illuminate\Support\Facades\Auth::user();
                 $effectiveOwner = method_exists($authUser, 'getEffectiveOwner') ? $authUser->getEffectiveOwner() : $authUser;
+                $bizName = trim((string) ($effectiveOwner?->business_name ?: 'PENAPICT'));
+                $appTitle = str_ends_with(strtolower($bizName), ' app') ? $bizName : ($bizName . ' App');
                 $view->with('sharedOwner', $effectiveOwner);
-                $view->with('sharedBusinessName', $effectiveOwner?->business_name ?: 'PENAPICT');
+                $view->with('sharedBusinessName', $bizName);
+                $view->with('sharedAppTitle', $appTitle);
                 $view->with('sharedPlanName', 'Pro Studio');
                 $view->with('sharedPlanPrice', 'Rp125.000 / bulan atau Rp1.250.000 / tahun');
                 $view->with('sharedPlanSeats', 99);
             } else {
                 $view->with('sharedBusinessName', 'PENAPICT');
+                $view->with('sharedAppTitle', $appBase);
                 $view->with('sharedPlanName', 'Pro Studio');
                 $view->with('sharedPlanPrice', 'Rp125.000 / bulan atau Rp1.250.000 / tahun');
                 $view->with('sharedPlanSeats', 99);

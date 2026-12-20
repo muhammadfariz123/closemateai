@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'PENAPICT App'),
+    'name' => preg_match('/closemate/i', (string) env('APP_NAME', '')) ? 'PENAPICT App' : (env('APP_NAME') ?: 'PENAPICT App'),
 
     /*
     |--------------------------------------------------------------------------

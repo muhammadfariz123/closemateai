@@ -29,8 +29,11 @@ class TeamAccountActivatedEmail extends Mailable
 
     public function envelope(): Envelope
     {
+        $brand = ($this->user && !empty($this->user->getEffectiveOwner()->business_name))
+            ? $this->user->getEffectiveOwner()->business_name . ' App'
+            : config('app.name', 'PENAPICT App');
         return new Envelope(
-            subject: 'Selamat Datang di CloseMate AI — Akun Anda Sudah Aktif!',
+            subject: 'Selamat Datang di ' . $brand . ' — Akun Anda Sudah Aktif!',
         );
     }
 

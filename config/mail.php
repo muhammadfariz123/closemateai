@@ -125,7 +125,7 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'notifsistem19@gmail.com'),
-        'name' => env('MAIL_FROM_NAME', 'PENAPICT'),
+        'name' => preg_match('/closemate/i', (string) env('MAIL_FROM_NAME', '')) ? 'PENAPICT App' : (env('MAIL_FROM_NAME') ?: 'PENAPICT App'),
     ],
 
 ];
