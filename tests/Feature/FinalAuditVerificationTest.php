@@ -744,14 +744,27 @@ class FinalAuditVerificationTest extends TestCase
 
         $this->actingAs($owner);
 
-        foreach ([0, -10, 150] as $invalidDp) {
+        foreach ([0, -10, 101, 150, 200, '12.5', 'abc'] as $invalidDp) {
             $this->postJson('/settings/business-profile', [
                 'dp_percentage' => $invalidDp,
             ])->assertStatus(422)->assertJsonValidationErrors('dp_percentage');
         }
 
+        // Plain non-JSON POST (e.g. curl / form submission without Accept: application/json) MUST also return 422
+        $this->post('/settings/business-profile', [
+            'dp_percentage' => 150,
+        ])->assertStatus(422)->assertJsonValidationErrors('dp_percentage');
+
         $owner->refresh();
         $this->assertEquals(25, (int) $owner->dp_percentage);
+
+        // Valid boundaries (1 and 100) succeed and persist in DB, then restore 25
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 1])->assertOk();
+        $this->assertEquals(1, (int) $owner->fresh()->dp_percentage);
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 100])->assertOk();
+        $this->assertEquals(100, (int) $owner->fresh()->dp_percentage);
+        $this->postJson('/settings/business-profile', ['dp_percentage' => 25])->assertOk();
+        $this->assertEquals(25, (int) $owner->fresh()->dp_percentage);
     }
 
     public function test_bug33_stock_api_rejects_negative_stock_and_insufficient_balance_purchases(): void

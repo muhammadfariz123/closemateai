@@ -153,11 +153,11 @@ class SettingsController extends Controller
     {
         $user = $this->getUser();
         if (!$user) {
-            return response()->json(['success' => false, 'message' => 'User not found']);
+            return response()->json(['success' => false, 'message' => 'User not found'], 401);
         }
 
-        // BUG-31: Server-side validation on dp_percentage & unified business rules
-        $request->validate([
+        // BUG-31: Server-side validation on dp_percentage & unified business rules (always returns 422 even without Accept: application/json)
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'dp_percentage' => 'sometimes|required|integer|between:1,100',
             'pelunasan_days' => 'nullable|integer|between:0,365',
             'reschedule_max' => 'nullable|integer|between:0,10',
@@ -170,6 +170,14 @@ class SettingsController extends Controller
             'dp_percentage.integer' => 'Persentase DP harus berupa bilangan bulat.',
             'dp_percentage.between' => 'Persentase DP harus antara 1% hingga 100%.',
         ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
 
         $owner = $user->getEffectiveOwner() ?: $user;
 
