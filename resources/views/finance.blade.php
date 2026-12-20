@@ -436,9 +436,9 @@
                     <div class="stat-icon"><i class="fa-solid fa-arrow-trend-down"></i></div>
                 </div>
                 <div class="stat-card green">
-                    <div class="stat-title" title="Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara">LABA (NILAI KONTRAK)</div>
+                    <div class="stat-title" title="Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara">LABA (NILAI KONTRAK) <i class="fa-regular fa-circle-question" style="font-size: 11px; color: #94a3b8; cursor: help;" title="Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara"></i></div>
                     <div class="stat-value" id="val_profit"><span style="font-size:14px;color:var(--text-muted);font-weight:500;"><i class="fa-solid fa-spinner fa-spin"></i> Memuat...</span></div>
-                    <div class="stat-desc">Nilai paket dikurangi seluruh biaya acara</div>
+                    <div class="stat-desc">Rumus: Nilai kontrak paket &minus; seluruh biaya HPP &amp; acara</div>
                     <div class="stat-icon"><i class="fa-solid fa-piggy-bank"></i></div>
                 </div>
             </div>
@@ -474,7 +474,7 @@
                         <!-- Pengeluaran Bar -->
                         <div id="chart_bar_keluar" style="position: absolute; bottom: 0; left: 50%; width: 40%; height: 0%; background: #dc2626; border-radius: 4px 4px 0 0;"></div>
                         
-                        <!-- Net Profit Line -->
+                        <!-- Kas Bersih Line -->
                         <div id="chart_line_profit" style="position: absolute; bottom: 0%; left: 50%; width: 40%; height: 0px; border-top: 1px dashed #3b82f6;"></div>
                         <div id="chart_dot_profit" style="position: absolute; bottom: 0%; left: 50%; width: 8px; height: 8px; border-radius: 50%; border: 2px solid #3b82f6; background: white; transform: translate(-50%, 4px);"></div>
                     </div>
@@ -484,7 +484,7 @@
                         <div class="chart-tooltip-title" id="tooltip_title">Okt 26</div>
                         <div style="color: var(--success);">Uang Masuk: <span id="tooltip_masuk">Rp 0</span></div>
                         <div style="color: #dc2626;">Pengeluaran: <span id="tooltip_keluar">Rp 0</span></div>
-                        <div style="color: #3b82f6;" title="Rumus: Uang masuk aktual dikurangi total pengeluaran">Kas Bersih: <span id="tooltip_profit">Rp 0</span></div>
+                        <div style="color: #3b82f6;" title="Rumus: Uang masuk aktual dikurangi total pengeluaran">Kas Bersih: <span id="tooltip_profit">Rp 0</span><div style="font-size: 10px; color: #64748b; font-weight: 400;">Rumus: Uang masuk &minus; pengeluaran</div></div>
                     </div>
                 </div>
                 
@@ -504,7 +504,7 @@
                     <div class="legend-color" style="border: 2px solid #3b82f6; width: 14px; height: 4px; border-radius: 4px; background: white; position: relative;">
                         <div style="position: absolute; width: 4px; height: 4px; background: #3b82f6; border-radius: 50%; top: -2px; left: 3px;"></div>
                     </div>
-                    <span style="color: #3b82f6;">Kas Bersih</span>
+                    <span style="color: #3b82f6; cursor: help;" title="Rumus: Uang masuk aktual dikurangi total pengeluaran">Kas Bersih <i class="fa-regular fa-circle-question" style="font-size: 11px;"></i></span>
                 </div>
             </div>
         </div>
@@ -819,7 +819,7 @@
                                 <th>Total HPP &amp; Biaya</th>
                                 <th style="text-align: center;">Jumlah Terjual</th>
                                 <th>Total Omset</th>
-                                <th>Profit Bersih</th>
+                                <th title="Rumus: Total omset paket dikurangi modal HPP & biaya acara">Laba (Nilai Kontrak)</th>
                                 <th>Margin %</th>
                                 <th>Evaluasi &amp; Rekomendasi</th>
                                 <th style="text-align: center;">Aksi</th>
@@ -926,10 +926,10 @@
                         <div style="font-size: 18px; font-weight: 700; color: #dc2626; margin-top: 4px;" id="cf_total_outflow">Rp 0</div>
                         <div style="font-size: 11px; color: #991b1b; margin-top: 2px;">Operasional bulanan &amp; beban studio</div>
                     </div>
-                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 14px 16px;">
-                        <div style="font-size: 11px; font-weight: 600; color: #1e40af; text-transform: uppercase;">Sisa Keuntungan Kas (Net Cash)</div>
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 14px 16px;" title="Rumus: Uang masuk aktual dikurangi total pengeluaran">
+                        <div style="font-size: 11px; font-weight: 600; color: #1e40af; text-transform: uppercase;">Kas Bersih (Net Cash)</div>
                         <div style="font-size: 18px; font-weight: 700; color: #2563eb; margin-top: 4px;" id="cf_net_cash_flow">Rp 0</div>
-                        <div style="font-size: 11px; color: #1e40af; margin-top: 2px;">Kas riil tersisa setelah seluruh biaya</div>
+                        <div style="font-size: 11px; color: #1e40af; margin-top: 2px;">Uang masuk aktual &minus; total pengeluaran</div>
                     </div>
                 </div>
             </div>

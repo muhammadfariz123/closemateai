@@ -1920,8 +1920,16 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringContainsString('Rumus: Nilai kontrak paket - biaya HPP & pengeluaran acara', $html);
         $this->assertStringContainsString('Kas Bersih', $html);
         $this->assertStringContainsString('Rumus: Uang masuk aktual dikurangi total pengeluaran', $html);
+        $this->assertStringContainsString('Rumus: Uang masuk &minus; pengeluaran', $html);
+        $this->assertStringContainsString('Laba (Nilai Kontrak)', $html);
         $this->assertStringContainsString("const kasBersih = uangMasuk - totalPengeluaran;", $html);
         $this->assertStringContainsString("document.getElementById('tooltip_profit').innerText = (kasBersih < 0 ? '- Rp ' : 'Rp ') + formatRupiah(Math.abs(kasBersih));", $html);
+
+        // CSV export also distinguishes Kas Bersih vs Laba (Nilai Kontrak)
+        $csvRes = $this->actingAs($owner)->get('/api/finance/export/csv')->assertOk();
+        $csvContent = $csvRes->streamedContent();
+        $this->assertStringContainsString('Kas Bersih (Uang Masuk - Pengeluaran)', $csvContent);
+        $this->assertStringContainsString('Laba (Nilai Kontrak)', $csvContent);
     }
 
     public function test_amb02_hris_payroll_is_single_official_source_in_expenses_team_csv_and_excel(): void
