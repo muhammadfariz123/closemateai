@@ -1461,6 +1461,9 @@ class HrisController extends Controller
             $allowance = $emp->allowance;
             $netSalary = max(0, $baseSalary + $allowance + $totalOvertimePay - $lateDeduction);
 
+            $nowJkt = Carbon::now('Asia/Jakarta');
+            $payDate = $nowJkt->format('Y-m') === $month ? $nowJkt->toDateString() : ($month . '-01');
+
             HrisPayroll::updateOrCreate(
                 [
                     'user_id' => $ownerId,
@@ -1480,6 +1483,8 @@ class HrisController extends Controller
                     'total_leave' => $totalLeaves,
                     'total_overtime_hours' => $totalOvertimeHours,
                     'status' => 'paid',
+                    'published_at' => $nowJkt,
+                    'payment_date' => $payDate,
                     'notes' => "Slip Gaji Otomatis Periode {$month}",
                 ]
             );

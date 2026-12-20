@@ -1985,15 +1985,41 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringContainsString(',Gaji,', $csvContent);
         $this->assertStringContainsString('7000000', $csvContent);
 
-        // 4. Excel report service includes HRIS Payroll
+        // 4. Excel report service includes HRIS Payroll in Expenses, PAYROLL PER CREW sheet, and valid styles
         $xml = (new \App\Services\SpreadsheetMLReportService($owner->id, '2026-12-01', '2026-12-31'))->generateXml();
         $this->assertStringContainsString('Gaji HRIS: Raka Resmi HRIS (2026-12)', $xml);
         $this->assertStringContainsString('7000000', $xml);
+        $this->assertStringContainsString('LAPORAN REKAPITULASI PAYROLL &amp; GAJI CREW (SUMBER RESMI HRIS PAYROLL)', $xml);
+        $this->assertStringNotContainsString('HeaderTitle', $xml);
 
-        // 5. Finance Tim & Gaji UI is read-only & filter dropdown includes Gaji
+        // 5. Bulk HRIS payroll publish sets payment_date & published_at so it appears in Keuangan & Profit
+        $emp2 = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'EMP-AMB02-B',
+            'name' => 'Dika HRIS Batch',
+            'division' => 'Videografi',
+            'position' => 'Videographer',
+            'base_salary' => 3000000,
+            'allowance' => 500000,
+            'status' => 'active',
+        ]);
+        $this->postJson('/api/hris/admin/payrolls/generate', ['month' => '2026-12'])->assertOk();
+        $this->assertDatabaseHas('hris_payrolls', [
+            'user_id' => $owner->id,
+            'employee_id' => $emp2->id,
+            'period_month' => '2026-12',
+            'status' => 'paid',
+        ]);
+        $batchExpRes = $this->getJson('/api/finance/expenses?start=2026-12-01&end=2026-12-31')->assertOk();
+        $batchGaji = collect($batchExpRes->json('data'))->firstWhere('name', 'Gaji HRIS: Dika HRIS Batch (2026-12)');
+        $this->assertNotNull($batchGaji);
+        $this->assertEquals(3500000.0, (float) $batchGaji['amount']);
+
+        // 6. Finance Tim & Gaji UI is read-only & filter dropdown includes Gaji & Master links to HRIS Payroll
         $financeHtml = $this->get('/finance')->assertOk()->getContent();
         $this->assertStringContainsString('<option value="Gaji">Gaji</option>', $financeHtml);
         $this->assertStringContainsString('Kelola di HRIS Payroll', $financeHtml);
+        $this->assertStringContainsString('Sumber gaji resmi karyawan dikelola di HRIS Payroll.', $financeHtml);
         $this->assertStringNotContainsString('+ Tambah Kru &amp; Gaji', $financeHtml);
     }
 

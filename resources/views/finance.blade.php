@@ -1435,17 +1435,21 @@
 
             <!-- Tabs -->
             <div style="display: flex; gap: 8px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px;">
-                <button type="button" class="master-tab-btn active" id="mtab_btn_studio" onclick="switchMasterTab('studio')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid #2563eb; color: #2563eb; cursor: pointer;">Gaji Studio</button>
-                <button type="button" class="master-tab-btn" id="mtab_btn_sosmed" onclick="switchMasterTab('sosmed')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid transparent; color: #64748b; cursor: pointer;">Gaji Sosmed</button>
-                <button type="button" class="master-tab-btn" id="mtab_btn_ops" onclick="switchMasterTab('ops')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid transparent; color: #64748b; cursor: pointer;">Operasional Bulanan</button>
+                <button type="button" class="master-tab-btn active" id="mtab_btn_ops" onclick="switchMasterTab('ops')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid #2563eb; color: #2563eb; cursor: pointer;">Operasional Bulanan</button>
+                <button type="button" class="master-tab-btn" id="mtab_btn_studio" onclick="switchMasterTab('studio')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid transparent; color: #64748b; cursor: pointer;">Referensi Gaji Studio</button>
+                <button type="button" class="master-tab-btn" id="mtab_btn_sosmed" onclick="switchMasterTab('sosmed')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid transparent; color: #64748b; cursor: pointer;">Referensi Gaji Sosmed</button>
                 <button type="button" class="master-tab-btn" id="mtab_btn_album" onclick="switchMasterTab('album')" style="padding: 8px 16px; font-size: 13px; font-weight: 600; border: none; background: none; border-bottom: 2px solid transparent; color: #64748b; cursor: pointer;">Info Album</button>
             </div>
 
             <div id="master_tab_content">
                 <!-- Studio Tab -->
-                <div id="master_content_studio">
+                <div id="master_content_studio" style="display: none;">
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <span style="font-size: 12px; color: #1e40af;"><i class="fa-solid fa-circle-info"></i> <strong>Sumber gaji resmi karyawan dikelola di HRIS Payroll.</strong> Slip gaji yang diterbitkan di HRIS otomatis masuk ke kategori &ldquo;Gaji&rdquo; di Pengeluaran &amp; Ekspor.</span>
+                        <a href="/hris" class="btn btn-primary" style="font-size: 11px; padding: 5px 10px; text-decoration: none;">Buka HRIS Payroll</a>
+                    </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                        <p style="font-size: 12px; color: #64748b; margin: 0;">Daftar staf tetap studio {{ $sharedBusinessName ?? 'PENAPICT' }} (tab <strong>BEBAN GAJI DIVISI STUDIO</strong> di Excel):</p>
+                        <p style="font-size: 12px; color: #64748b; margin: 0;">Pos referensi tambahan staf studio {{ $sharedBusinessName ?? 'PENAPICT' }} (opsional untuk sheet <strong>BEBAN GAJI DIVISI STUDIO</strong> di Excel):</p>
                         <button type="button" class="btn btn-outline" onclick="addMasterStudioRow()" style="font-size: 12px; padding: 6px 14px; font-weight: 600; border-color: #2563eb; color: #2563eb; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-plus"></i> Tambah Staf Baru
                         </button>
@@ -1457,6 +1461,10 @@
 
                 <!-- Sosmed Tab -->
                 <div id="master_content_sosmed" style="display: none;">
+                    <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <span style="font-size: 12px; color: #1e40af;"><i class="fa-solid fa-circle-info"></i> <strong>Sumber gaji resmi karyawan dikelola di HRIS Payroll.</strong></span>
+                        <a href="/hris" class="btn btn-primary" style="font-size: 11px; padding: 5px 10px; text-decoration: none;">Buka HRIS Payroll</a>
+                    </div>
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                         <p style="font-size: 12px; color: #64748b; margin: 0;">Daftar channel sosmed (tab <strong>BEBAN GAJI DIVISI SOSMED</strong> di Excel):</p>
                         <button type="button" class="btn btn-outline" onclick="addMasterSosmedRow()" style="font-size: 12px; padding: 6px 14px; font-weight: 600; border-color: #2563eb; color: #2563eb; display: inline-flex; align-items: center; gap: 6px;">
@@ -1468,8 +1476,8 @@
                     </div>
                 </div>
 
-                <!-- Ops Tab -->
-                <div id="master_content_ops" style="display: none;">
+                <!-- Ops Tab (Default) -->
+                <div id="master_content_ops">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                         <p style="font-size: 12px; color: #64748b; margin: 0;">Biaya operasional rutin tetap (tab <strong>OPERASIONAL BULANAN</strong> di Excel):</p>
                         <button type="button" class="btn btn-outline" onclick="addMasterOpsRow()" style="font-size: 12px; padding: 6px 14px; font-weight: 600; border-color: #2563eb; color: #2563eb; display: inline-flex; align-items: center; gap: 6px;">
@@ -1829,12 +1837,13 @@
         let masterOpsData = [];
         let deletedSalariesIds = [];
         let deletedOpsIds = [];
-        let currentMasterTab = 'studio';
+        let currentMasterTab = 'ops';
 
         async function openMasterModal() {
             document.getElementById('masterModal').style.display = 'flex';
             deletedSalariesIds = [];
             deletedOpsIds = [];
+            switchMasterTab('ops');
             await loadMasterData();
         }
 

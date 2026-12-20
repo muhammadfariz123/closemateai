@@ -45,7 +45,7 @@ class SpreadsheetMLReportService
 
         // AMB-02: Include published HRIS Payrolls as category "Gaji" in expenses & Excel totals
         $payrollQuery = \App\Models\HrisPayroll::where('user_id', $this->userId)
-            ->where('status', 'paid')
+            ->whereIn('status', ['paid', 'published'])
             ->with('employee');
         if ($this->filterStart && $this->filterEnd) {
             try {
@@ -1227,6 +1227,18 @@ class SpreadsheetMLReportService
         }
         $bookings = $bookingQuery->get();
 
+        $payrollQuery = \App\Models\HrisPayroll::where('user_id', $this->userId)
+            ->whereIn('status', ['paid', 'published']);
+        if ($this->filterStart && $this->filterEnd) {
+            try {
+                $sMonth = \Carbon\Carbon::parse($this->filterStart)->format('Y-m');
+                $eMonth = \Carbon\Carbon::parse($this->filterEnd)->format('Y-m');
+                $payrollQuery->whereBetween('period_month', [$sMonth, $eMonth]);
+            } catch (\Throwable $e) {
+            }
+        }
+        $payrollsByEmp = $payrollQuery->get()->groupBy('employee_id');
+
         $xml = '  <Worksheet ss:Name="PAYROLL PER CREW">' . "\r\n";
         $xml .= '    <Table ss:DefaultRowHeight="20">' . "\r\n";
         $xml .= '      <Column ss:Width="40"/>' . "\r\n";
@@ -1241,20 +1253,20 @@ class SpreadsheetMLReportService
 
         // Title
         $xml .= '      <Row ss:Height="30">' . "\r\n";
-        $xml .= '        <Cell ss:MergeAcross="8" ss:StyleID="HeaderTitle"><Data ss:Type="String">LAPORAN REKAPITULASI PAYROLL &amp; GAJI CREW</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:MergeAcross="8" ss:StyleID="TitleBanner"><Data ss:Type="String">LAPORAN REKAPITULASI PAYROLL &amp; GAJI CREW (SUMBER RESMI HRIS PAYROLL)</Data></Cell>' . "\r\n";
         $xml .= '      </Row>' . "\r\n";
 
         // Headers
         $xml .= '      <Row ss:Height="24">' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">No</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Nama Karyawan / Kru</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Jabatan / Divisi</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Beban Sesi</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Gaji Pokok</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Uang Makan / Trans</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Lembur</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Bonus &amp; Fee Proyek</Data></Cell>' . "\r\n";
-        $xml .= '        <Cell ss:StyleID="HeaderCol"><Data ss:Type="String">Total Diterima</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">No</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Nama Karyawan / Kru</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Jabatan / Divisi</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Beban Sesi</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Gaji Pokok</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Uang Makan / Trans</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Lembur</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Bonus &amp; Fee Proyek</Data></Cell>' . "\r\n";
+        $xml .= '        <Cell ss:StyleID="ColHeaderMain"><Data ss:Type="String">Total Diterima</Data></Cell>' . "\r\n";
         $xml .= '      </Row>' . "\r\n";
 
         $idx = 1;
@@ -1268,14 +1280,23 @@ class SpreadsheetMLReportService
                 }
             }
 
-            $base = (float) ($emp->base_salary ?: 0);
-            $mealRate = (float) ($emp->meal_rate ?: 50000);
-            $mealTransport = $countSessions * $mealRate;
-            $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
-            $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
-            $bonusRate = (float) ($emp->bonus_rate ?: 100000);
-            $bonus = $countSessions * $bonusRate;
-            $total = $base + $mealTransport + $overtime + $bonus;
+            $empPayrolls = $payrollsByEmp->get($emp->id);
+            if ($empPayrolls && $empPayrolls->isNotEmpty()) {
+                $base = (float) $empPayrolls->sum('base_salary');
+                $mealTransport = (float) $empPayrolls->sum('allowance');
+                $overtime = (float) $empPayrolls->sum('overtime_pay');
+                $bonus = (float) $empPayrolls->sum('bonus');
+                $total = (float) $empPayrolls->sum('net_salary');
+            } else {
+                $base = (float) ($emp->base_salary ?: 0);
+                $mealRate = (float) ($emp->meal_rate ?: 50000);
+                $mealTransport = $countSessions * $mealRate;
+                $overtimeRate = (float) ($emp->overtime_rate ?: 75000);
+                $overtime = ($countSessions > 10 ? ($countSessions - 10) * $overtimeRate : 0);
+                $bonusRate = (float) ($emp->bonus_rate ?: 100000);
+                $bonus = $countSessions * $bonusRate;
+                $total = $base + $mealTransport + $overtime + $bonus;
+            }
             $grandTotal += $total;
 
             $xml .= '      <Row ss:Height="20">' . "\r\n";

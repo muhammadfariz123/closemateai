@@ -68,7 +68,7 @@ class FinanceController extends Controller
     private function getPaidPayrolls(array $ownerIds, ?string $startDate = null, ?string $endDate = null)
     {
         $query = \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)
-            ->where('status', 'paid')
+            ->whereIn('status', ['paid', 'published'])
             ->with('employee');
 
         if ($startDate && $endDate) {
@@ -544,7 +544,7 @@ class FinanceController extends Controller
             $cashIn = (float) $bookings->sum('paid_amount');
             $monthlyOps = (float) \App\Models\FinancialMonthlyOperation::where('user_id', $ownerId)->sum('total');
             $extraExp = (float) $expenses->sum('amount');
-            $hrisPayrollExp = (float) \App\Models\HrisPayroll::where('user_id', $ownerId)->where('status', 'paid')->sum('net_salary');
+            $hrisPayrollExp = $pengeluaranGajiHris;
             $totalOut = $monthlyOps + $extraExp + $hrisPayrollExp;
             $netCash = $cashIn - $totalOut;
             $receivables = max(0, $grossRev - $cashIn);
@@ -1782,7 +1782,7 @@ class FinanceController extends Controller
         $monthlyOpsCost = (float) \App\Models\FinancialMonthlyOperation::whereIn('user_id', $ownerIds)->sum('total');
 
         $expenseFilterQuery = \App\Models\FinancialExpense::whereIn('user_id', $ownerIds);
-        $payrollFilterQuery = \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)->where('status', 'paid');
+        $payrollFilterQuery = \App\Models\HrisPayroll::whereIn('user_id', $ownerIds)->whereIn('status', ['paid', 'published']);
         if ($startDate && $endDate) {
             try {
                 $sD = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
