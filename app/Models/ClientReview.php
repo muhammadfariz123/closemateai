@@ -28,6 +28,7 @@ class ClientReview extends Model
         'positive_tags',
         'review_comment',
         'is_public',
+        'is_sample',
     ];
 
     protected $casts = [
@@ -36,6 +37,7 @@ class ClientReview extends Model
         'rating_hospitality' => 'integer',
         'rating_overall' => 'integer',
         'is_public' => 'boolean',
+        'is_sample' => 'boolean',
     ];
 
     public function booking()

@@ -681,13 +681,13 @@
                 okBtn.disabled = true;
                 okBtn.style.opacity = '0.5';
                 inputEl.addEventListener('input', () => {
-                    const match = inputEl.value.trim().toUpperCase() === cfg.requireText.toUpperCase();
+                    const match = inputEl.value.trim() === cfg.requireText;
                     okBtn.disabled = !match;
                     okBtn.style.opacity = match ? '1' : '0.5';
                 });
             }
             okBtn.onclick = () => {
-                if (inputEl && inputEl.value.trim().toUpperCase() !== cfg.requireText.toUpperCase()) return;
+                if (inputEl && inputEl.value.trim() !== cfg.requireText) return;
                 const val = inputEl ? inputEl.value.trim() : true;
                 overlay.remove();
                 resolve(val);

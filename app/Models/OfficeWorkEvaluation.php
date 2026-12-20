@@ -27,6 +27,7 @@ class OfficeWorkEvaluation extends Model
         'print_status',
         'quality_score',
         'office_notes',
+        'is_sample',
     ];
 
     protected $casts = [
@@ -34,6 +35,7 @@ class OfficeWorkEvaluation extends Model
         'print_deadline_date' => 'date',
         'ready_to_pickup_date' => 'date',
         'quality_score' => 'integer',
+        'is_sample' => 'boolean',
     ];
 
     public function booking()

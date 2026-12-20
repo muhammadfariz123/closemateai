@@ -39,12 +39,14 @@ class HrisEmployee extends Model
         'leave_balance',
         'status',
         'avatar_url',
+        'is_sample',
     ];
 
     protected $casts = [
         'base_salary' => 'float',
         'allowance' => 'float',
         'leave_balance' => 'integer',
+        'is_sample' => 'boolean',
     ];
 
     public function attendances()

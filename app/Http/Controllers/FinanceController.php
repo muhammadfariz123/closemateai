@@ -1253,7 +1253,7 @@ class FinanceController extends Controller
             return response()->json(['success' => false, 'message' => 'Hanya Owner studio yang dapat membersihkan data sampel.'], 403);
         }
 
-        $confirmation = strtoupper(trim((string) $request->input('confirmation_text', '')));
+        $confirmation = trim((string) $request->input('confirmation_text', ''));
         if ($confirmation !== 'HAPUS DATA SAMPEL') {
             return response()->json([
                 'success' => false,
@@ -1268,10 +1268,23 @@ class FinanceController extends Controller
             : collect();
         $sampleExpenses = FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->get();
         $sampleEmployees = \App\Models\HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->get();
+        $sampleEmployeeIds = $sampleEmployees->pluck('id');
         $sampleReviews = \App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->get();
         $sampleEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->get();
 
-        // Automatic JSON backup before deleting sample rows
+        $totalSampleRecords = $sampleBookings->count()
+            + $sampleExpenses->count()
+            + $sampleEmployees->count()
+            + $sampleReviews->count()
+            + $sampleEvals->count();
+        if ($totalSampleRecords === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tidak ada data sampel yang perlu dibersihkan (jumlah data sampel: 0).',
+            ], 422);
+        }
+
+        // Automatic JSON backup BEFORE deleting sample rows
         $backupDir = storage_path('app/backups');
         if (!\Illuminate\Support\Facades\File::isDirectory($backupDir)) {
             \Illuminate\Support\Facades\File::makeDirectory($backupDir, 0755, true, true);
@@ -1293,14 +1306,27 @@ class FinanceController extends Controller
             json_encode($backupPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
         );
 
-        if ($sampleBookingIds->isNotEmpty()) {
-            \App\Models\Payment::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->delete();
-        }
-        $deletedBookings = Booking::where('user_id', $owner->id)->where('is_sample', true)->delete();
-        $deletedExpenses = FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->delete();
-        $deletedEmployees = \App\Models\HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->delete();
-        $deletedReviews = \App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->delete();
-        $deletedEvals = \App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->delete();
+        [$deletedBookings, $deletedExpenses, $deletedEmployees, $deletedReviews, $deletedEvals] = \Illuminate\Support\Facades\DB::transaction(function () use ($owner, $sampleBookingIds, $sampleEmployeeIds) {
+            if ($sampleBookingIds->isNotEmpty()) {
+                \App\Models\Payment::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->delete();
+                \App\Models\Invoice::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->update(['booking_id' => null]);
+                \App\Models\Quotation::where('user_id', $owner->id)->whereIn('booking_id', $sampleBookingIds)->update(['booking_id' => null]);
+            }
+            if ($sampleEmployeeIds->isNotEmpty()) {
+                \App\Models\HrisAttendance::where('user_id', $owner->id)->whereIn('employee_id', $sampleEmployeeIds)->delete();
+                \App\Models\HrisLeave::where('user_id', $owner->id)->whereIn('employee_id', $sampleEmployeeIds)->delete();
+                \App\Models\HrisOvertime::where('user_id', $owner->id)->whereIn('employee_id', $sampleEmployeeIds)->delete();
+                \App\Models\HrisPayroll::where('user_id', $owner->id)->whereIn('employee_id', $sampleEmployeeIds)->delete();
+            }
+
+            $bDel = Booking::where('user_id', $owner->id)->where('is_sample', true)->delete();
+            $eDel = FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->delete();
+            $empDel = \App\Models\HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->delete();
+            $rDel = \App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->delete();
+            $evDel = \App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->delete();
+
+            return [$bDel, $eDel, $empDel, $rDel, $evDel];
+        });
 
         \App\Services\StudioHelper::logActivity(
             $owner->id,

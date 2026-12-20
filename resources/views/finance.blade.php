@@ -2625,7 +2625,19 @@
 
         async function resetSampleDataPrompt() {
             const counts = window._lastSampleCounts || { total: 0 };
-            const detailMsg = `Akan menghapus HANYA data bertanda sampel (is_sample = true):\n• Booking sampel: ${counts.bookings || 0}\n• Pengeluaran sampel: ${counts.expenses || 0}\n• Kru sampel: ${counts.employees || 0}\n• Ulasan & Evaluasi sampel: ${(counts.reviews || 0) + (counts.evaluations || 0)}\n\nData transaksi asli tidak akan terhapus.`;
+            if ((counts.total || 0) <= 0) {
+                const btnReset = document.getElementById('btnResetSampleData');
+                if (btnReset) btnReset.style.display = 'none';
+                showToast('Tidak ada data sampel yang perlu dibersihkan.', 'success');
+                return;
+            }
+            const detailMsg = `Akan menghapus HANYA data bertanda sampel (is_sample = true) dan membuat backup otomatis terlebih dahulu:\n`
+                + `• Booking sampel: ${counts.bookings || 0}\n`
+                + `• Pengeluaran sampel: ${counts.expenses || 0}\n`
+                + `• Kru sampel: ${counts.employees || 0}\n`
+                + `• Ulasan klien sampel: ${counts.reviews || 0}\n`
+                + `• Evaluasi kerja sampel: ${counts.evaluations || 0}\n\n`
+                + `Total data sampel: ${counts.total || 0}. Data transaksi asli Anda akan tetap aman.`;
             const confirmed = await window.confirmModal({
                 title: 'Bersihkan Data Sampel',
                 message: detailMsg,

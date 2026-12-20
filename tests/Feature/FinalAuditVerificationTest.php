@@ -1808,6 +1808,20 @@ class FinalAuditVerificationTest extends TestCase
             'package_price' => 10000000,
             'is_sample' => false,
         ]);
+        $realExpense = \App\Models\FinancialExpense::create([
+            'user_id' => $owner->id,
+            'name' => 'Expense Asli Produksi',
+            'category' => 'Operasional',
+            'amount' => 250000,
+            'date' => '2026-12-14',
+            'is_sample' => false,
+        ]);
+        $realEmployee = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'EMP-REAL-01',
+            'name' => 'Kru Asli Studio',
+            'is_sample' => false,
+        ]);
         $sampleBooking = Booking::create([
             'user_id' => $owner->id,
             'client_name' => 'Sample Booking Uji',
@@ -1824,6 +1838,24 @@ class FinalAuditVerificationTest extends TestCase
             'date' => '2026-12-15',
             'is_sample' => true,
         ]);
+        $sampleEmployee = \App\Models\HrisEmployee::create([
+            'user_id' => $owner->id,
+            'employee_code' => 'EMP-SMP-01',
+            'name' => 'Kru Sampel',
+            'is_sample' => true,
+        ]);
+        $sampleReview = \App\Models\ClientReview::create([
+            'user_id' => $owner->id,
+            'booking_id' => $sampleBooking->id,
+            'client_name' => 'Review Sampel',
+            'is_sample' => true,
+        ]);
+        $sampleEval = \App\Models\OfficeWorkEvaluation::create([
+            'user_id' => $owner->id,
+            'booking_id' => $sampleBooking->id,
+            'editor_name' => 'Editor Sampel',
+            'is_sample' => true,
+        ]);
 
         // Finance role must NOT access reset-sample-data or see reset button
         $this->actingAs($finance);
@@ -1831,14 +1863,29 @@ class FinalAuditVerificationTest extends TestCase
         $finHtml = $this->get('/finance')->assertOk()->getContent();
         $this->assertStringNotContainsString('id="btnResetSampleData"', $finHtml);
 
-        // Owner sees reset button, fails without exact confirmation, succeeds with HAPUS DATA SAMPEL + backup
+        // Owner sees reset button (initially hidden until sample_counts.total > 0) + per-type counts in modal
         $this->actingAs($owner);
         $ownerFinHtml = $this->get('/finance')->assertOk()->getContent();
         $this->assertStringContainsString('id="btnResetSampleData"', $ownerFinHtml);
+        $this->assertStringContainsString('style="display: none;', $ownerFinHtml);
+        $this->assertStringContainsString('Ulasan klien sampel:', $ownerFinHtml);
+        $this->assertStringContainsString('Evaluasi kerja sampel:', $ownerFinHtml);
 
+        // Analytics exposes accurate per-type sample counts before deletion
+        $preAnalytics = $this->getJson('/api/finance/analytics')->assertOk();
+        $this->assertEquals(1, (int) $preAnalytics->json('data.sample_counts.bookings'));
+        $this->assertEquals(1, (int) $preAnalytics->json('data.sample_counts.expenses'));
+        $this->assertEquals(1, (int) $preAnalytics->json('data.sample_counts.employees'));
+        $this->assertEquals(1, (int) $preAnalytics->json('data.sample_counts.reviews'));
+        $this->assertEquals(1, (int) $preAnalytics->json('data.sample_counts.evaluations'));
+        $this->assertEquals(5, (int) $preAnalytics->json('data.sample_counts.total'));
+
+        // Wrong or lowercase confirmation rejected 422
         $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'SALAH'])->assertStatus(422);
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'hapus data sampel'])->assertStatus(422);
         $this->assertDatabaseHas('bookings', ['id' => $sampleBooking->id]);
 
+        // Exact "HAPUS DATA SAMPEL" backs up first and deletes ONLY is_sample = true rows across all 5 tables
         $res = $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'HAPUS DATA SAMPEL'])->assertOk();
         $backupFile = $res->json('backup_file');
         $this->assertNotEmpty($backupFile);
@@ -1846,10 +1893,20 @@ class FinalAuditVerificationTest extends TestCase
 
         $this->assertDatabaseMissing('bookings', ['id' => $sampleBooking->id]);
         $this->assertDatabaseMissing('financial_expenses', ['id' => $sampleExpense->id]);
+        $this->assertDatabaseMissing('hris_employees', ['id' => $sampleEmployee->id]);
+        $this->assertDatabaseMissing('client_reviews', ['id' => $sampleReview->id]);
+        $this->assertDatabaseMissing('office_work_evaluations', ['id' => $sampleEval->id]);
+
+        // Real production records remain completely intact
         $this->assertDatabaseHas('bookings', ['id' => $realBooking->id]);
+        $this->assertDatabaseHas('financial_expenses', ['id' => $realExpense->id]);
+        $this->assertDatabaseHas('hris_employees', ['id' => $realEmployee->id]);
 
         $analytics = $this->getJson('/api/finance/analytics')->assertOk();
         $this->assertEquals(0, (int) $analytics->json('data.sample_counts.total'));
+
+        // Calling reset again when sample count is 0 is rejected cleanly (422) without creating empty backups
+        $this->postJson('/api/finance/reset-sample-data', ['confirmation_text' => 'HAPUS DATA SAMPEL'])->assertStatus(422);
 
         File::delete(storage_path('app/backups/' . $backupFile));
     }
