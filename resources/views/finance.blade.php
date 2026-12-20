@@ -1011,7 +1011,7 @@
                                 <th>Total Nilai</th>
                                 <th>Sudah Dibayar</th>
                                 <th>Sisa Piutang</th>
-                                <th>Jatuh Tempo Pelunasan</th>
+                                <th title="Dihitung dari tanggal acara dikurangi batas H pelunasan di Aturan Bisnis Settings">Jatuh Tempo Pelunasan</th>
                                 <th style="text-align: center;">Tindakan</th>
                             </tr>
                         </thead>
@@ -3281,23 +3281,29 @@
                             tbodyUnpaid.innerHTML = `<tr><td colspan="9" class="empty-row" style="text-align: center; color: var(--text-muted); padding: 24px;"><i class="fa-solid fa-circle-check" style="font-size: 24px; color: #10b981; margin-bottom: 6px; display: block;"></i>Tidak ada sisa tagihan klien yang tertunda. Seluruh pembayaran acara telah lunas (100%).</td></tr>`;
                         } else {
                             tbodyUnpaid.innerHTML = ops.unpaid_clients.map(u => {
-                                let badgeDueColor = '#f59e0b';
-                                let badgeDueBg = '#fffbeb';
+                                let badgeDueColor = '#334155';
+                                let badgeDueBg = '#f1f5f9';
+                                let badgeDueBorder = '#e2e8f0';
+                                let dueIconHtml = '';
                                 if (u.is_overdue) {
                                     badgeDueColor = '#dc2626';
                                     badgeDueBg = '#fef2f2';
-                                } else if (u.days_diff <= 2) {
+                                    badgeDueBorder = '#fecaca';
+                                    dueIconHtml = '<i class="fa-solid fa-triangle-exclamation" style="margin-right: 4px;"></i>';
+                                } else if (u.days_diff <= 3) {
                                     badgeDueColor = '#d97706';
                                     badgeDueBg = '#fef3c7';
+                                    badgeDueBorder = '#fde68a';
                                 }
 
                                 const safeClientAttr = window.escapeHtml(u.client_name || 'Klien');
                                 const safeSourceAttr = window.escapeHtml(u.lead_source || 'Belum diisi');
                                 const phoneNum = (u.client_phone || '').replace(/[^0-9]/g, '');
-                                const waMsg = `Halo Kak ${encodeURIComponent(u.client_name || '')}, kami dari {{ $sharedBusinessName ?? 'PENAPICT' }} menginfokan sisa tagihan untuk acara tanggal ${encodeURIComponent(u.event_date)} sebesar Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}. Mohon konfirmasi pelunasan sebelum acara dimulai. Terima kasih!`;
+                                const dueNote = (u.pelunasan_due_date && u.pelunasan_due_date !== '-') ? ` (batas pelunasan: ${encodeURIComponent(u.pelunasan_due_date)})` : '';
+                                const waMsg = `Halo Kak ${encodeURIComponent(u.client_name || '')}, kami dari {{ $sharedBusinessName ?? 'PENAPICT' }} menginfokan sisa tagihan untuk acara tanggal ${encodeURIComponent(u.event_date)} sebesar Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}${dueNote}. Mohon konfirmasi pelunasan sebelum batas waktu tersebut. Terima kasih!`;
 
                                 return `
-                                    <tr>
+                                    <tr${u.is_overdue ? ' style="background: #fffafa;"' : ''}>
                                         <td><strong>${window.escapeHtml(u.client_name || 'Klien')}</strong></td>
                                         <td>${window.escapeHtml(u.event_date)}</td>
                                         <td><span class="badge" style="background:#f1f5f9; color:#334155; font-size:11px;">${window.escapeHtml(u.package_name)}</span></td>
@@ -3313,8 +3319,8 @@
                                         </td>
                                         <td style="color: #ef4444; font-weight: 700;">Rp ${new Intl.NumberFormat('id-ID').format(u.remaining)}</td>
                                         <td>
-                                            <span class="badge" style="background:${badgeDueBg}; color:${badgeDueColor}; font-weight:700; font-size:11px;">
-                                                ${window.escapeHtml(u.due_status)}
+                                            <span class="badge" style="background:${badgeDueBg}; color:${badgeDueColor}; border:1px solid ${badgeDueBorder}; font-weight:700; font-size:11px;">
+                                                ${dueIconHtml}${window.escapeHtml(u.due_status)}
                                             </span>
                                         </td>
                                         <td style="text-align: center; white-space: nowrap;">

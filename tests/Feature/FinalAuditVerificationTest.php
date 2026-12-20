@@ -2142,14 +2142,45 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertEquals(13, (int) $upcomingRow['days_diff']);
         $this->assertStringContainsString('Jatuh tempo H-13', $upcomingRow['due_status']);
 
+        // Overdue booking sorts first before upcoming booking
+        $this->assertEquals($overdueBooking->id, $unpaid->first()['id']);
+
+        // Changing Settings pelunasan_days (e.g. 10) recalculates due dates: event in 7 days becomes overdue 3 days (even before event date)
+        $dueTodayBooking = Booking::create([
+            'user_id' => $owner->id,
+            'client_name' => 'Klien Batas H-10',
+            'event_date' => $today->copy()->addDays(10)->format('Y-m-d'),
+            'package_name' => 'Paket Gold',
+            'package_price' => 10000000,
+            'paid_amount' => 2000000,
+            'payment_status' => 'DP 1',
+            'lead_source' => 'Instagram',
+        ]);
+        $owner->update(['pelunasan_days' => 10]);
+
+        $analytics10 = $this->getJson('/api/finance/analytics')->assertOk();
+        $unpaid10 = collect($analytics10->json('data.operations.unpaid_clients'));
+        $dueTodayRow = $unpaid10->firstWhere('id', $dueTodayBooking->id);
+        $this->assertNotNull($dueTodayRow);
+        $this->assertTrue((bool) $dueTodayRow['is_overdue']);
+        $this->assertEquals(0, (int) $dueTodayRow['days_diff']);
+        $this->assertStringContainsString('Jatuh tempo HARI INI', $dueTodayRow['due_status']);
+
+        $overdueAt10 = $unpaid10->firstWhere('id', $overdueBooking->id);
+        $this->assertEquals(-7, (int) $overdueAt10['days_diff']);
+        $this->assertStringContainsString('Lewat Jatuh Tempo 7 Hari', $overdueAt10['due_status']);
+
+        // Restore 7 days and check CSV + Finance UI column header & red overdue warning
+        $owner->update(['pelunasan_days' => 7]);
         $csvRes = $this->get('/api/finance/export/csv')->assertOk();
         $csv = $csvRes->streamedContent();
         $this->assertStringContainsString('Jatuh Tempo Pelunasan', $csv);
         $this->assertStringContainsString('Lewat Jatuh Tempo 4 Hari', $csv);
 
         $financeHtml = $this->get('/finance')->assertOk()->getContent();
-        $this->assertStringContainsString('<th>Jatuh Tempo Pelunasan</th>', $financeHtml);
+        $this->assertStringContainsString('Jatuh Tempo Pelunasan</th>', $financeHtml);
         $this->assertStringContainsString('#dc2626', $financeHtml);
+        $this->assertStringContainsString('fa-triangle-exclamation', $financeHtml);
     }
 
     public function test_amb05_lead_status_has_only_pipeline_stages_and_no_temperature_values(): void

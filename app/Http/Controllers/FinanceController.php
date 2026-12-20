@@ -157,6 +157,55 @@ class FinanceController extends Controller
         ];
     }
 
+    /**
+     * AMB-04: Compute "Jatuh tempo pelunasan" = event_date - pelunasan_days (Settings) uniformly for API, UI, & CSV.
+     */
+    private function formatPelunasanDueState($eventDate, int $pelunasanDays): array
+    {
+        if (empty($eventDate)) {
+            return [
+                'due_date' => '-',
+                'days_diff' => 999,
+                'is_overdue' => false,
+                'due_status' => 'Belum Ditentukan',
+            ];
+        }
+
+        try {
+            $today = \Carbon\Carbon::today('Asia/Jakarta');
+            $evDate = $eventDate instanceof \Carbon\Carbon ? $eventDate->copy() : \Carbon\Carbon::parse($eventDate, 'Asia/Jakarta');
+            $pelunasanDue = $evDate->copy()->subDays(max(0, $pelunasanDays))->startOfDay();
+            $diff = (int) $today->diffInDays($pelunasanDue, false);
+            $formattedDue = $pelunasanDue->locale('id')->translatedFormat('d M Y');
+
+            if ($diff > 0) {
+                $status = "Jatuh tempo H-{$diff} ({$formattedDue})";
+                $isOverdue = false;
+            } elseif ($diff === 0) {
+                $status = "Jatuh tempo HARI INI ({$formattedDue})";
+                $isOverdue = true;
+            } else {
+                $absDiff = abs($diff);
+                $status = "Lewat Jatuh Tempo {$absDiff} Hari ({$formattedDue})";
+                $isOverdue = true;
+            }
+
+            return [
+                'due_date' => $pelunasanDue->format('Y-m-d'),
+                'days_diff' => $diff,
+                'is_overdue' => $isOverdue,
+                'due_status' => $status,
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'due_date' => '-',
+                'days_diff' => 999,
+                'is_overdue' => false,
+                'due_status' => 'Belum Ditentukan',
+            ];
+        }
+    }
+
     public function exportCsv(Request $request)
     {
         $owner = $this->getEffectiveOwnerUser();
@@ -562,31 +611,38 @@ class FinanceController extends Controller
 
             fputcsv($out, ['DAFTAR KLIEN BELUM LUNAS (PIUTANG AKTIF)']);
             fputcsv($out, ['No', 'Nama Klien', 'No WhatsApp', 'Tanggal Acara', 'Paket Foto', 'Total Tagihan', 'Sudah Dibayar', 'Sisa Tagihan (Piutang)', 'Jatuh Tempo Pelunasan', 'Asal Kedatangan']);
-            $unpaid = $bookings->where('payment_status', '!=', 'Lunas');
-            $noUnp = 1;
-            foreach ($unpaid as $u) {
-                $pPrice = (float) ($u->package_price ?: 0) * (int) ($u->package_qty ?: 1);
-                $pPaid = (float) ($u->paid_amount ?: 0);
+            $unpaid = $bookings->filter(function ($u) use ($paymentsByBooking) {
+                $pPrice = \App\Services\StudioHelper::getBookingContractTotal($u);
+                $pPaid = isset($paymentsByBooking[$u->id]) ? (float) $paymentsByBooking[$u->id] : (float) ($u->paid_amount ?: 0);
+                return ($pPrice > 0 && $pPaid < $pPrice) || $u->payment_status !== 'Lunas';
+            })->map(function ($u) use ($pelunasanDaysCsv, $paymentsByBooking) {
+                $pPrice = \App\Services\StudioHelper::getBookingContractTotal($u);
+                $pPaid = isset($paymentsByBooking[$u->id]) ? (float) $paymentsByBooking[$u->id] : (float) ($u->paid_amount ?: 0);
                 $pRem = max(0, $pPrice - $pPaid);
-                $due = 'Belum Ditentukan';
-                if ($u->event_date) {
-                    $evDate = $u->event_date instanceof \Carbon\Carbon ? $u->event_date->copy() : \Carbon\Carbon::parse($u->event_date);
-                    $pelunasanDue = $evDate->copy()->subDays($pelunasanDaysCsv)->startOfDay();
-                    $diff = (int) \Carbon\Carbon::today('Asia/Jakarta')->diffInDays($pelunasanDue, false);
-                    if ($diff > 0) $due = "Jatuh tempo H-{$diff} (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                    elseif ($diff === 0) $due = "Jatuh tempo HARI INI (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                    else $due = "Lewat Jatuh Tempo " . abs($diff) . " Hari (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                }
+                $dueMeta = $this->formatPelunasanDueState($u->event_date, $pelunasanDaysCsv);
+                return [
+                    'booking' => $u,
+                    'price' => $pPrice,
+                    'paid' => $pPaid,
+                    'remaining' => $pRem,
+                    'due' => $dueMeta['due_status'],
+                    'days_diff' => $dueMeta['days_diff'],
+                ];
+            })->sortBy('days_diff')->values();
+
+            $noUnp = 1;
+            foreach ($unpaid as $row) {
+                $u = $row['booking'];
                 fputcsv($out, [
                     $noUnp++,
                     $u->client_name ?: 'Klien',
                     $u->client_wa_number ?: $u->client_phone ?: '-',
                     $u->event_date ? $u->event_date->format('Y-m-d') : '-',
                     $u->package_name ?: 'Studio',
-                    $pPrice,
-                    $pPaid,
-                    $pRem,
-                    $due,
+                    $row['price'],
+                    $row['paid'],
+                    $row['remaining'],
+                    $row['due'],
                     $u->lead_source ?: $u->source ?: 'Chat WhatsApp'
                 ]);
             }
@@ -1801,37 +1857,16 @@ class FinanceController extends Controller
 
         $pelunasanDays = (int) ($owner->pelunasan_days ?? 7);
 
-        // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days)
+        // Piutang Klien (AMB-04: Jatuh tempo pelunasan = event_date - pelunasan_days from Settings)
         $unpaidClients = $bookings->filter(function($b) use ($paymentsByBooking) {
             $contractTotal = \App\Services\StudioHelper::getBookingContractTotal($b);
-            $paid = (float) ($paymentsByBooking[$b->id] ?? 0);
+            $paid = isset($paymentsByBooking[$b->id]) ? (float) $paymentsByBooking[$b->id] : (float) ($b->paid_amount ?: 0);
             return ($contractTotal > 0 && $paid < $contractTotal) || $b->payment_status !== 'Lunas';
         })->map(function($b) use ($pelunasanDays, $paymentsByBooking) {
             $pkgPrice = \App\Services\StudioHelper::getBookingContractTotal($b);
-            $paid = (float) ($paymentsByBooking[$b->id] ?? 0);
+            $paid = isset($paymentsByBooking[$b->id]) ? (float) $paymentsByBooking[$b->id] : (float) ($b->paid_amount ?: 0);
             $rem = max(0, $pkgPrice - $paid);
-
-            $dueStatus = 'Belum Ditentukan';
-            $dueDateStr = '-';
-            $isOverdue = false;
-            $diff = 999;
-            if ($b->event_date) {
-                $today = \Carbon\Carbon::today('Asia/Jakarta');
-                $evDate = $b->event_date instanceof \Carbon\Carbon ? $b->event_date->copy() : \Carbon\Carbon::parse($b->event_date);
-                $pelunasanDue = $evDate->copy()->subDays($pelunasanDays)->startOfDay();
-                $dueDateStr = $pelunasanDue->format('Y-m-d');
-                $diff = (int) $today->diffInDays($pelunasanDue, false);
-                if ($diff > 0) {
-                    $dueStatus = "Jatuh tempo H-{$diff} (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                } elseif ($diff === 0) {
-                    $dueStatus = "Jatuh tempo HARI INI (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                    $isOverdue = true;
-                } else {
-                    $absDiff = abs($diff);
-                    $dueStatus = "Lewat Jatuh Tempo {$absDiff} Hari (" . $pelunasanDue->locale('id')->translatedFormat('d M Y') . ")";
-                    $isOverdue = true;
-                }
-            }
+            $dueMeta = $this->formatPelunasanDueState($b->event_date, $pelunasanDays);
 
             return [
                 'id' => $b->id,
@@ -1839,9 +1874,9 @@ class FinanceController extends Controller
                 'client_name' => $b->client_name ?: 'Klien',
                 'client_phone' => $b->client_wa_number ?: $b->client_phone ?: '-',
                 'event_date' => $b->event_date ? (\Carbon\Carbon::parse($b->event_date)->format('Y-m-d')) : '-',
-                'pelunasan_due_date' => $dueDateStr,
-                'days_diff' => $diff,
-                'is_overdue' => $isOverdue,
+                'pelunasan_due_date' => $dueMeta['due_date'],
+                'days_diff' => $dueMeta['days_diff'],
+                'is_overdue' => $dueMeta['is_overdue'],
                 'package_name' => $b->package_name ?: 'Paket Studio',
                 'package_price' => $pkgPrice,
                 'paid_amount' => $paid,
@@ -1851,10 +1886,10 @@ class FinanceController extends Controller
                 'verified_at' => $b->verified_at ? \Carbon\Carbon::parse($b->verified_at)->timezone('Asia/Jakarta')->format('d M Y H:i') : null,
                 'payment_status' => $b->payment_status ?: 'Menunggu DP',
                 'remaining' => $rem,
-                'due_status' => $dueStatus,
+                'due_status' => $dueMeta['due_status'],
                 'lead_source' => $b->lead_source ?: $b->source ?: 'Chat WhatsApp',
             ];
-        })->values();
+        })->sortBy('days_diff')->values();
 
         // Asal Kedatangan Klien (Lead Sources)
         $leadSources = $bookings->groupBy(fn($b) => trim($b->lead_source ?: $b->source ?: 'Chat WhatsApp'));
