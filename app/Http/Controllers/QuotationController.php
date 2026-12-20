@@ -90,8 +90,8 @@ class QuotationController extends Controller
             if ($existing) {
                 $this->authorize('update', $existing);
             }
-            // BUG-05: Lock quotation read-only once approved by client
-            if ($existing && $existing->status === 'Disetujui') {
+            // BUG-05 & RT-10: Lock quotation read-only once approved by client (even if archived later)
+            if ($existing && (strtolower((string) $existing->status) === 'disetujui' || !empty($existing->approved_at))) {
                 return response()->json([
                     'success' => false,
                     'error' => 'Penawaran yang sudah disetujui klien bersifat terkunci (read-only) dan tidak dapat diubah.',

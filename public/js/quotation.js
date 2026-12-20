@@ -214,10 +214,12 @@ function extractQuotationDateYmd(val) {
 function openQuotationModal(id = null) {
     editingQuotationId = id;
     
+    let editingQuoteObj = null;
     if (id) {
         // Load existing
         let quotes = globalQuotations || [];
         let q = quotes.find(x => String(x.id) === String(id) || x.id == id);
+        editingQuoteObj = q || null;
         if(q) {
             document.getElementById('q_no').value = q.q_no || '';
             document.getElementById('q_status').value = q.status || 'Draft';
@@ -268,8 +270,13 @@ function openQuotationModal(id = null) {
     
     renderQuotationItems(); // Will also call calculate totals & termins
     
-    // BUG-05: Lock editor inputs read-only when already Disetujui
-    const isLocked = (editingQuotationId && document.getElementById('q_status').value === 'Disetujui');
+    // BUG-05 & RT-10: Lock editor inputs read-only when already Disetujui or has client approval proof
+    const isLocked = Boolean(
+        editingQuotationId && (
+            String(document.getElementById('q_status').value || '').toLowerCase() === 'disetujui'
+            || editingQuoteObj?.approved_at
+        )
+    );
     document.querySelectorAll('#quotation-modal input, #quotation-modal select, #quotation-modal textarea').forEach(el => {
         if (el.id !== 'q_no') el.disabled = !!isLocked;
     });
@@ -556,7 +563,7 @@ async function deleteQuotation(id) {
         .then(async res => {
             const json = await res.json().catch(() => ({}));
             if (!res.ok || !json.success) {
-                if (window.showToast) window.showToast(json.error || 'Gagal menghapus penawaran', 'error');
+                if (window.showToast) window.showToast(json.error || 'Gagal menghapus penawaran', 'fa-triangle-exclamation');
                 return;
             }
             if (window.showToast) window.showToast('Penawaran berhasil dihapus!');
@@ -587,7 +594,7 @@ async function archiveQuotation(id) {
         .then(async res => {
             const json = await res.json().catch(() => ({}));
             if (!res.ok || !json.success) {
-                if (window.showToast) window.showToast(json.error || 'Gagal mengarsipkan penawaran', 'error');
+                if (window.showToast) window.showToast(json.error || 'Gagal mengarsipkan penawaran', 'fa-triangle-exclamation');
                 return;
             }
             if (window.showToast) window.showToast('Penawaran berhasil diarsipkan!');
@@ -644,6 +651,7 @@ function renderQuotationsList() {
         const safePhone = q.phone ? ' · ' + window.escapeHtml(q.phone) : '';
         const publicTok = encodeURIComponent(q.public_token || q.id);
         const isApproved = String(q.status || '').toLowerCase() === 'disetujui';
+        const isLockedFromEdit = isApproved || Boolean(q.approved_at);
         const convertBtnHtml = q.booking_id
             ? `<a href="/booking" class="btn btn-outline btn-small" style="text-decoration:none; color:#059669; border-color:#a7f3d0; background:#ecfdf5;"><i class="fa-solid fa-check"></i> Lihat Booking</a>`
             : (isApproved
@@ -676,7 +684,7 @@ function renderQuotationsList() {
                 <div class="action-btns" style="display: flex; gap: 8px; flex-wrap: wrap;">
                     ${copyBtnHtml}
                     <button class="btn btn-outline btn-small" onclick="openPreviewModal('${q.id}')"><i class="fa-solid fa-download"></i> Preview & PDF</button>
-                    <button class="btn btn-outline btn-small" onclick="openQuotationModal('${q.id}')"><i class="fa-solid fa-pen"></i> ${q.status === 'Disetujui' ? 'Lihat' : 'Edit'}</button>
+                    <button class="btn btn-outline btn-small" onclick="openQuotationModal('${q.id}')"><i class="fa-solid fa-pen"></i> ${isLockedFromEdit ? 'Lihat' : 'Edit'}</button>
                     ${convertBtnHtml}
                     ${removeOrArchiveBtnHtml}
                 </div>

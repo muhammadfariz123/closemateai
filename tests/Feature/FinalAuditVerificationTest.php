@@ -1200,15 +1200,32 @@ class FinalAuditVerificationTest extends TestCase
             'approved_by_name' => 'Budi Penyetuju',
         ])->assertOk();
 
-        // Approved quotation cannot be deleted (422)
+        // Approved quotation cannot be deleted (422 on both JSON and plain DELETE) or edited back to Draft
         $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->delete("/api/quotations/{$qId}")->assertStatus(422);
+        $this->postJson('/api/quotations', [
+            'id' => $qId,
+            'client' => 'Client Draft RT10',
+            'status' => 'Draft',
+            'grandTotal' => 5000000,
+            'items' => [['name' => 'Paket Prewed', 'qty' => 1, 'harga' => 5000000]],
+        ])->assertStatus(422);
 
-        // Even after archiving, approved quotation preserves approval proof and still cannot be deleted (422)
+        // Even after archiving, approved quotation preserves approval proof and still cannot be edited or deleted (422)
         $this->postJson("/api/quotations/{$qId}/archive")->assertOk();
         $this->deleteJson("/api/quotations/{$qId}")->assertStatus(422);
+        $this->delete("/api/quotations/{$qId}")->assertStatus(422);
+        $this->postJson('/api/quotations', [
+            'id' => $qId,
+            'client' => 'Client Draft RT10',
+            'status' => 'Draft',
+            'grandTotal' => 5000000,
+            'items' => [['name' => 'Paket Prewed', 'qty' => 1, 'harga' => 5000000]],
+        ])->assertStatus(422);
         $this->assertDatabaseHas('quotations', [
             'id' => $qId,
             'approved_by_name' => 'Budi Penyetuju',
+            'status' => 'Arsip',
         ]);
     }
 
