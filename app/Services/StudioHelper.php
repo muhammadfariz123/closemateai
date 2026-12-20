@@ -770,4 +770,82 @@ class StudioHelper
 
         return (string) ($request->ip() ?: $request->server('REMOTE_ADDR') ?: 'unknown');
     }
+
+    /**
+     * AMB-03: Build authoritative default T&C text directly from Settings business rules.
+     */
+    public static function buildDefaultTermsText($owner): string
+    {
+        $dpPct = (int) ($owner->dp_percentage ?? 20);
+        $pelDays = (int) ($owner->pelunasan_days ?? 7);
+        $resMax = (int) ($owner->reschedule_max ?? 1);
+        $resDays = (int) ($owner->reschedule_days ?? 60);
+        $transport = trim((string) ($owner->transport_rule ?? ''))
+            ?: 'Biaya transport & akomodasi tim di luar area studio ditanggung klien sesuai kesepakatan.';
+
+        return "1. Booking tanggal dianggap sah setelah DP {$dpPct}% diterima.\n"
+            . "2. Pelunasan dilakukan maksimal H-{$pelDays} sebelum acara.\n"
+            . "3. DP tidak dapat dikembalikan, namun dapat dipindah {$resMax}x reschedule (maks. H-{$resDays}).\n"
+            . "4. {$transport}\n"
+            . "5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
+    }
+
+    /**
+     * AMB-03: Synchronize Knowledge Base T&C and default rule FAQs whenever Settings business rules change.
+     */
+    public static function syncBusinessRulesToKnowledge($owner): void
+    {
+        if (!$owner) {
+            return;
+        }
+        $dpPct = (int) ($owner->dp_percentage ?? 20);
+        $pelDays = (int) ($owner->pelunasan_days ?? 7);
+        $resMax = (int) ($owner->reschedule_max ?? 1);
+        $resDays = (int) ($owner->reschedule_days ?? 60);
+        $transport = trim((string) ($owner->transport_rule ?? ''))
+            ?: 'Biaya transport & akomodasi tim di luar area studio ditanggung klien sesuai kesepakatan.';
+
+        try {
+            $owner->default_terms = self::buildDefaultTermsText($owner);
+            $owner->save();
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            if (class_exists(\App\Models\Faq::class) && Schema::hasTable('faqs')) {
+                $dpFaq = \App\Models\Faq::where('user_id', $owner->id)
+                    ->where('question', 'Berapa DP untuk booking tanggal?')
+                    ->first();
+                if ($dpFaq) {
+                    $dpFaq->answer = "DP sebesar {$dpPct}% dari total paket untuk mengunci tanggal acara.";
+                    $dpFaq->save();
+                }
+
+                $resFaq = \App\Models\Faq::where('user_id', $owner->id)
+                    ->where('question', 'Apakah bisa reschedule?')
+                    ->first();
+                if ($resFaq) {
+                    $resFaq->answer = "Bisa {$resMax}x reschedule maksimal H-{$resDays} sebelum acara tanpa biaya tambahan.";
+                    $resFaq->save();
+                }
+
+                $transFaq = \App\Models\Faq::where('user_id', $owner->id)
+                    ->where('question', 'Apakah melayani luar kota?')
+                    ->first();
+                if ($transFaq) {
+                    $transFaq->answer = $transport;
+                    $transFaq->save();
+                }
+
+                $pelFaq = \App\Models\Faq::where('user_id', $owner->id)
+                    ->where('question', 'Kapan batas pelunasan pembayaran?')
+                    ->first();
+                if ($pelFaq) {
+                    $pelFaq->answer = "Pelunasan dilakukan maksimal H-{$pelDays} sebelum acara.";
+                    $pelFaq->save();
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+    }
 }

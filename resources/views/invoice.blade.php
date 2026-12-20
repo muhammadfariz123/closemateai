@@ -1153,7 +1153,7 @@
                         <div id="paketTambahanContainer"></div>
 
                         <button class="btn btn-secondary" style="border: 1px solid var(--border-color); font-weight: 500; padding: 10px 16px; margin-bottom: 8px; display: inline-flex; align-items: center; gap: 8px;" id="btnSimpanBiaya" onclick="simpanBiaya()"><i class="fa-regular fa-floppy-disk" id="iconBiaya"></i> <span id="textBiaya">Simpan Paket & Harga</span></button>
-                        <div class="info-text" style="margin-bottom: 16px;" id="infoSimpanBiaya">Tersimpan di perangkat ini, bisa dipilih lagi lewat tombol panah di kolom nama paket.</div>
+                        <div class="info-text" style="margin-bottom: 16px;" id="infoSimpanBiaya">Tersimpan di database studio, bisa dipilih lagi lewat tombol panah di kolom nama paket.</div>
                         
                         <button type="button" class="btn btn-outline-primary form-group" onclick="addPaketTambahan()"><i class="fa-solid fa-plus"></i> <span id="textTambahPaket">Tambah Paket</span></button>
                         
@@ -1288,7 +1288,7 @@
                         <i class="fa-solid fa-chevron-up"></i>
                     </div>
                     <div class="acc-body">
-                        <div class="info-text form-group" style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;" id="infoTerms">Atur poin-poin S&K yang muncul di invoice. Perubahan tersimpan otomatis di perangkat ini.</div>
+                        <div class="info-text form-group" style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;" id="infoTerms">S&amp;K default diambil otomatis dari <strong>Aturan Bisnis</strong> di Settings dan tersimpan ke database bersama invoice.</div>
                         
                         @php
                             $invOwner = auth()->user()?->getEffectiveOwner();
@@ -1903,7 +1903,7 @@
                 label_jumlah_paket: 'Jumlah Paket',
                 label_diskon: 'Diskon / Potongan',
                 btn_simpan_biaya: 'Simpan Paket & Harga',
-                note_simpan_biaya: 'Tersimpan di perangkat ini, bisa dipilih lagi lewat tombol panah di kolom nama paket.',
+                note_simpan_biaya: 'Tersimpan di database studio, bisa dipilih lagi lewat tombol panah di kolom nama paket.',
                 btn_tambah_paket: 'Tambah Paket',
                 label_subtotal_paket: 'Subtotal Paket',
                 label_total_addon: 'Total Add-on',
@@ -1931,7 +1931,7 @@
                 btn_simpan_bank: 'Simpan Data Bank',
                 // Panel 6
                 panel_terms: 'Syarat & Ketentuan (Kustom)',
-                note_terms: 'Atur poin-poin S&K yang muncul di invoice. Perubahan tersimpan otomatis di perangkat ini.',
+                note_terms: 'S&K default diambil otomatis dari Aturan Bisnis di Settings dan tersimpan di database bersama invoice.',
                 btn_tambah_poin: 'Tambah Poin',
                 btn_reset_terms: 'Reset ke Default',
                 // Desain
@@ -2026,7 +2026,7 @@
                 label_jumlah_paket: 'Package Qty',
                 label_diskon: 'Discount',
                 btn_simpan_biaya: 'Simpan Paket & Harga',
-                note_simpan_biaya: 'Tersimpan di perangkat ini, bisa dipilih lagi lewat tombol panah di kolom nama paket.',
+                note_simpan_biaya: 'Tersimpan di database studio, bisa dipilih lagi lewat tombol panah di kolom nama paket.',
                 btn_tambah_paket: 'Add Package',
                 label_subtotal_paket: 'Package Subtotal',
                 label_total_addon: 'Total Add-ons',
@@ -2054,7 +2054,7 @@
                 btn_simpan_bank: 'Save Bank Details',
                 // Panel 6
                 panel_terms: 'Terms & Conditions (Custom)',
-                note_terms: 'Customize the T&C clauses that appear on the invoice. Changes are saved on this device.',
+                note_terms: 'Default T&Cs are synced automatically from Business Rules in Settings and saved to database with the invoice.',
                 btn_tambah_poin: 'Add Clause',
                 btn_reset_terms: 'Reset to Default',
                 // Desain

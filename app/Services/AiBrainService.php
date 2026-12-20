@@ -587,22 +587,28 @@ PROMPT;
                 . "Belum ada jadwal terisi yang tercatat di database booking mendatang. Jika klien menanyakan tanggal tertentu, sampaikan bahwa berdasarkan pengecekan jadwal sistem saat ini masih tersedia dan sarankan konfirmasi dengan admin.\n";
         }
 
-        // 7. FAQs (harmonize legacy seeded DP % with authoritative Settings dp_percentage)
+        // 7. FAQs (harmonize all business rule numbers with authoritative Settings values)
         $faqsSection = '';
         $faqs = $owner->faqs()->get();
         if ($faqs->isNotEmpty()) {
             $faqsSection = "\n\n-- TANYA JAWAB RESMI / FAQ --\n";
             foreach ($faqs as $faq) {
                 $ans = preg_replace('/\bDP\s*(?:sebesar\s*)?\d{1,3}\s*%/i', "DP {$dpPct}%", (string) $faq->answer);
+                $ans = preg_replace('/(pelunasan[^\n]*?)\bH-\d+\b/i', '${1}H-' . $pelunasanDays, $ans);
+                $ans = preg_replace('/\b\d+\s*x\s*reschedule/i', "{$rescheduleMax}x reschedule", $ans);
+                $ans = preg_replace('/(reschedule[^\n]*?)\bH-\d+\b/i', '${1}H-' . $rescheduleDays, $ans);
                 $faqsSection .= "[Kategori: {$faq->category}]\nQ: {$faq->question}\nA: {$ans}\n\n";
             }
         }
 
-        // 8. Terms & Conditions (harmonize conflicting DP percentage with Settings single source of truth)
+        // 8. Terms & Conditions (harmonize conflicting business rules with Settings single source of truth)
         $termsSection = '';
         $termsText = is_array($owner->default_terms) ? implode("\n", $owner->default_terms) : (string) $owner->default_terms;
         if (!empty(trim($termsText))) {
-            $termsText = preg_replace('/\bDP\s*\d{1,3}\s*%/i', "DP {$dpPct}%", $termsText);
+            $termsText = preg_replace('/\bDP\s*(?:sebesar\s*)?\d{1,3}\s*%/i', "DP {$dpPct}%", $termsText);
+            $termsText = preg_replace('/(pelunasan[^\n]*?)\bH-\d+\b/i', '${1}H-' . $pelunasanDays, $termsText);
+            $termsText = preg_replace('/\b\d+\s*x\s*reschedule/i', "{$rescheduleMax}x reschedule", $termsText);
+            $termsText = preg_replace('/(reschedule[^\n]*?)\bH-\d+\b/i', '${1}H-' . $rescheduleDays, $termsText);
             $termsSection = "\n\n-- SYARAT & KETENTUAN TAMBAHAN --\n" . trim($termsText) . "\n";
         }
 

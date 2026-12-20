@@ -2026,15 +2026,26 @@ class FinalAuditVerificationTest extends TestCase
     public function test_amb03_central_business_rules_from_settings_propagate_to_booking_invoice_quotation_kb_and_ai(): void
     {
         $owner = User::ensurePenapictOwner();
-        $owner->update([
+        $this->actingAs($owner);
+
+        // First open Knowledge Base under initial rules (20%, H-7, 1x, H-60) so DB seeds old defaults
+        $this->get('/knowledge')->assertOk();
+        $this->assertDatabaseHas('faqs', [
+            'user_id' => $owner->id,
+            'question' => 'Berapa DP untuk booking tanggal?',
+        ]);
+
+        // Owner updates all rules via Settings endpoint (/settings/business-profile)
+        $this->postJson('/settings/business-profile', [
             'dp_percentage' => 25,
             'pelunasan_days' => 10,
             'reschedule_max' => 2,
             'reschedule_days' => 45,
             'transport_rule' => 'Gratis area Purwokerto & Kebumen; luar area Rp 300.000',
-        ]);
+        ])->assertOk();
+        $owner->refresh();
 
-        // 1. Public Booking Form
+        // 1. Public Booking Form reads DB Settings rules
         $publicHtml = $this->get('/book/' . $owner->getPublicBookingToken())->assertOk()->getContent();
         $this->assertStringContainsString('DP 25%', $publicHtml);
         $this->assertStringContainsString('Maksimal H-10', $publicHtml);
@@ -2044,34 +2055,44 @@ class FinalAuditVerificationTest extends TestCase
 
         $this->actingAs($owner);
 
-        // 2. Invoice Generator
+        // 2. Invoice Generator reads DB Settings rules (no localStorage stale copy)
         $invoiceHtml = $this->get('/invoices')->assertOk()->getContent();
         $this->assertStringContainsString('DP minimal 25%', $invoiceHtml);
         $this->assertStringContainsString('H-10', $invoiceHtml);
         $this->assertStringContainsString('maksimal 2x', $invoiceHtml);
         $this->assertStringContainsString('H-45', $invoiceHtml);
+        $this->assertStringNotContainsString('tersimpan otomatis di perangkat ini', $invoiceHtml);
 
-        // 3. Quotation Generator
+        // 3. Quotation Generator reads DB Settings rules cleanly (no stale H-7/H-14 or broken textarea)
         $quotationHtml = $this->get('/quotations')->assertOk()->getContent();
         $this->assertStringContainsString('DP 25%', $quotationHtml);
         $this->assertStringContainsString('H-10', $quotationHtml);
         $this->assertStringContainsString('Reschedule maksimal 2x', $quotationHtml);
         $this->assertStringContainsString('H-45', $quotationHtml);
+        $this->assertStringNotContainsString('maksimal H-14 sebelum acara.</textarea>', $quotationHtml);
         $this->assertStringContainsString('window.STUDIO_BUSINESS_RULES', $quotationHtml);
 
-        // 4. Knowledge Base
+        // 4. Knowledge Base (T&C + FAQs + synced header) reflects updated Settings values, NOT old 20% / H-7
         $kbHtml = $this->get('/knowledge')->assertOk()->getContent();
-        $this->assertStringContainsString('25%', $kbHtml);
+        $this->assertStringContainsString('DP 25%', $kbHtml);
         $this->assertStringContainsString('H-10', $kbHtml);
+        $this->assertStringContainsString('2x reschedule', $kbHtml);
         $this->assertStringContainsString('H-45', $kbHtml);
+        $this->assertStringNotContainsString('DP 20%', $kbHtml);
 
-        // 5. AI System Prompt
+        // 5. AI System Prompt uses single source of truth from Settings with zero conflicting 20%/H-7 numbers
         $aiPrompt = \App\Services\AiBrainService::buildSystemPrompt($owner);
         $this->assertStringContainsString('Minimal 25%', $aiPrompt);
         $this->assertStringContainsString('H-10', $aiPrompt);
         $this->assertStringContainsString('Maksimal 2x', $aiPrompt);
         $this->assertStringContainsString('H-45', $aiPrompt);
         $this->assertStringContainsString('Gratis area Purwokerto & Kebumen; luar area Rp 300.000', $aiPrompt);
+        $this->assertStringNotContainsString('DP 20%', $aiPrompt);
+
+        // 6. Settings page displays centralized Aturan Bisnis section
+        $settingsHtml = $this->get('/settings')->assertOk()->getContent();
+        $this->assertStringContainsString('id="aturan-bisnis"', $settingsHtml);
+        $this->assertStringContainsString('Aturan Bisnis Terpusat', $settingsHtml);
     }
 
     public function test_amb04_receivables_due_date_uses_pelunasan_days_and_flags_overdue(): void

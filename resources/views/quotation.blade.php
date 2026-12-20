@@ -563,11 +563,8 @@
                 <div class="form-group">
                     <label class="form-label">Syarat & Ketentuan (T&C / SOP Vendor)</label>
                     <textarea class="form-control" id="q_tnc" style="min-height: 140px;">1. Penawaran ini berlaku sesuai tanggal masa berlaku di atas.
-2. Tanggal acara dianggap ter-booking setelah DP 1 diterima.
 2. Tanggal acara dianggap ter-booking setelah DP {{ $qDpPct }}% diterima (pelunasan {{ max(0, 100 - $qDpPct) }}% sebelum hari H).
 3. DP yang sudah dibayarkan tidak dapat dikembalikan (non-refundable).
-4. Pelunasan dilakukan paling lambat H-7 sebelum hari acara.
-5. Perubahan susunan item/paket wajib dikonfirmasi maksimal H-14 sebelum acara.</textarea>
 4. Pelunasan dilakukan paling lambat H-{{ $qPelunasanDays }} sebelum hari acara.
 5. Reschedule maksimal {{ $qRescheduleMax }}x dengan konfirmasi paling lambat H-{{ $qRescheduleDays }} sebelum acara.
 6. Biaya transport: {{ $qTransportRule }}</textarea>

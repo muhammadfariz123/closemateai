@@ -709,9 +709,16 @@
                     $kbResMax = (int) ($user->reschedule_max ?? 1);
                     $kbResDays = (int) ($user->reschedule_days ?? 60);
                     $kbTransport = trim((string) ($user->transport_rule ?? '')) ?: 'Biaya transport & akomodasi tim di luar area studio ditanggung klien.';
-                    $kbDefaultTermsFallback = "1. Booking tanggal dianggap sah setelah DP {$kbDpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$kbPelDays} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$kbResMax}x reschedule (maks. H-{$kbResDays}).\n4. {$kbTransport}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
+                    $kbDefaultTermsFallback = \App\Services\StudioHelper::buildDefaultTermsText($user);
                 @endphp
-                <textarea id="default_terms_input" class="form-control" style="background: white; border: 1px solid #e1e1e4; margin-bottom: 16px; min-height: 180px;">{{ is_array($user->default_terms) ? implode("\n", $user->default_terms) : ($user->default_terms ?? $kbDefaultTermsFallback) }}</textarea>
+                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; color: #1e40af; line-height: 1.55;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+                        <strong><i class="fa-solid fa-sliders"></i> Tersinkronisasi dengan Aturan Bisnis Resmi (Settings):</strong>
+                        <a href="/settings#aturan-bisnis" style="font-weight: 700; color: #1d4ed8; text-decoration: underline;">Ubah di Settings</a>
+                    </div>
+                    <div>DP Minimal: <strong>{{ $kbDpPct }}%</strong> &bull; Pelunasan: <strong>H-{{ $kbPelDays }}</strong> &bull; Reschedule: <strong>{{ $kbResMax }}x (H-{{ $kbResDays }})</strong> &bull; Transport: <strong>{{ $kbTransport }}</strong></div>
+                </div>
+                <textarea id="default_terms_input" class="form-control" style="background: white; border: 1px solid #e1e1e4; margin-bottom: 16px; min-height: 180px;">{{ is_array($user->default_terms) ? implode("\n", $user->default_terms) : ($user->default_terms ?: $kbDefaultTermsFallback) }}</textarea>
 
                 <button type="button" class="btn btn-primary" onclick="saveTerms()"><i class="fa-regular fa-floppy-disk"></i> Save Changes</button>
             </div>

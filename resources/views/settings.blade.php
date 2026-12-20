@@ -484,10 +484,13 @@
                         </div>
 
                         <!-- Pengaturan Aturan Bisnis Terpadu (DP, Pelunasan, Reschedule, Transport & AI Persona) -->
-                        <div style="border-top: 1px dashed var(--border-color); padding-top: 16px; margin-top: 14px;">
-                            <div style="font-size: 12px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
-                                <i class="fa-solid fa-sliders"></i> Aturan Bisnis Resmi (AI, Booking &amp; Invoice)
+                        <div id="aturan-bisnis" style="border-top: 1px dashed var(--border-color); padding-top: 18px; margin-top: 16px;">
+                            <div style="font-size: 13px; font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 6px; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-sliders"></i> Aturan Bisnis Terpusat (Form Publik, Invoice, Quotation, Knowledge Base &amp; AI)
                             </div>
+                            <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px; line-height: 1.5;">
+                                Satu sumber kebenaran resmi: perubahan di sini otomatis disinkronkan ke Form Booking Publik, S&amp;K Invoice, Quotation Generator, Knowledge Base (T&amp;C &amp; FAQ), dan prompt AI.
+                            </p>
                             <div class="form-grid">
                                 <div class="form-group">
                                     <label class="form-label">Persentase DP Minimal (%)</label>
@@ -499,7 +502,7 @@
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Batas Pelunasan Sebelum Acara (Hari)</label>
-                                    <input type="number" id="pelunasan_days" class="form-control" value="{{ $user->pelunasan_days ?? 7 }}" min="0" max="90" step="1">
+                                    <input type="number" id="pelunasan_days" class="form-control" value="{{ $user->pelunasan_days ?? 7 }}" min="0" max="365" step="1">
                                     <div class="form-text">H-{{ $user->pelunasan_days ?? 7 }} sebelum tanggal acara.</div>
                                 </div>
                                 <div class="form-group">
@@ -508,7 +511,8 @@
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Pemberitahuan Reschedule Minimal (Hari)</label>
-                                    <input type="number" id="reschedule_days" class="form-control" value="{{ $user->reschedule_days ?? 14 }}" min="0" max="180" step="1">
+                                    <input type="number" id="reschedule_days" class="form-control" value="{{ $user->reschedule_days ?? 60 }}" min="0" max="365" step="1">
+                                    <div class="form-text">Konfirmasi paling lambat H-{{ $user->reschedule_days ?? 60 }} sebelum acara.</div>
                                 </div>
                                 <div class="form-group">
                                     <label class="form-label">Nama Persona Asisten Virtual (AI)</label>
@@ -1149,9 +1153,12 @@
                 formData.append('bank_account_number_2', $('#bank_account_number_2').val());
                 formData.append('bank_account_name_2', $('#bank_account_name_2').val());
                 formData.append('dp_percentage', dpNum);
-                formData.append('pelunasan_days', $('#pelunasan_days').val() || 7);
-                formData.append('reschedule_max', $('#reschedule_max').val() || 1);
-                formData.append('reschedule_days', $('#reschedule_days').val() || 14);
+                const pelVal = $('#pelunasan_days').val();
+                const resMaxVal = $('#reschedule_max').val();
+                const resDaysVal = $('#reschedule_days').val();
+                formData.append('pelunasan_days', pelVal === '' ? '7' : pelVal);
+                formData.append('reschedule_max', resMaxVal === '' ? '1' : resMaxVal);
+                formData.append('reschedule_days', resDaysVal === '' ? '60' : resDaysVal);
                 formData.append('ai_persona_name', $('#ai_persona_name').val() || 'Asisten PENAPICT');
                 formData.append('transport_rule', $('#transport_rule').val() || '');
                 if (confirmPwd) {

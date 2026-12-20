@@ -330,6 +330,11 @@ class SettingsController extends Controller
             $owner->save();
         }
 
+        // AMB-03: Sync updated business rules into Knowledge Base default_terms & rule FAQs
+        if ($request->hasAny(['dp_percentage', 'pelunasan_days', 'reschedule_max', 'reschedule_days', 'transport_rule'])) {
+            \App\Services\StudioHelper::syncBusinessRulesToKnowledge($owner);
+        }
+
         if ($bankChanged) {
             \App\Services\StudioHelper::logActivity(
                 $owner->id,

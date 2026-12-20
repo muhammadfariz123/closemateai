@@ -70,7 +70,7 @@ class KnowledgeFileController extends Controller
         $faqs = $user->faqs()->get();
 
         if (empty($user->default_terms)) {
-            $defaultTerms = "1. Booking tanggal dianggap sah setelah DP {$dpPct}% diterima.\n2. Pelunasan dilakukan maksimal H-{$pelunasanDays} sebelum acara.\n3. DP tidak dapat dikembalikan, namun dapat dipindah {$rescheduleMax}x reschedule (maks. H-{$rescheduleDays}).\n4. {$transportRule}\n5. File mentah (RAW) tidak diberikan kecuali ada kesepakatan tertulis.";
+            $defaultTerms = \App\Services\StudioHelper::buildDefaultTermsText($user);
             try {
                 $user->default_terms = $defaultTerms;
                 $user->save();
