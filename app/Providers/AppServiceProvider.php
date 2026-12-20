@@ -62,7 +62,14 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\RateLimiter::for('public-form', function (\Illuminate\Http\Request $request) {
             $ip = \App\Services\StudioHelper::getRealClientIp($request);
             return \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 5)
-                ->by('pub:' . sha1($ip));
+                ->by('pub:' . sha1($ip))
+                ->response(function (\Illuminate\Http\Request $req, array $headers) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Terlalu banyak percobaan pengiriman formulir. Maksimal 5 kiriman per 10 menit. Silakan tunggu beberapa menit lalu coba lagi.',
+                        'error' => 'Terlalu banyak percobaan pengiriman formulir.',
+                    ], 429, $headers);
+                });
         });
 
         if (str_starts_with((string) config('app.url'), 'https://') || app()->environment('production')) {

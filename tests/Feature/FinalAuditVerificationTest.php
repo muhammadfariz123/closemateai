@@ -890,9 +890,12 @@ class FinalAuditVerificationTest extends TestCase
             'status' => 'aktif',
         ]);
 
-        // 1. Missing/wrong captcha returns 422 (never creates booking)
+        // 1. Missing/wrong captcha returns 422 JSON (even on plain POST without Accept: application/json) and rotates question
         $this->get('/book/' . $owner->public_booking_token)->assertOk();
-        $this->postJson('/book/' . $owner->public_booking_token, [
+        $firstAnswer = session('public_booking_captcha');
+        $this->assertNotNull($firstAnswer);
+
+        $wrongRes = $this->post('/book/' . $owner->public_booking_token, [
             'groom_name' => 'Andi',
             'bride_name' => 'Maya',
             'parents_name' => 'Bpk Agus',
@@ -903,8 +906,48 @@ class FinalAuditVerificationTest extends TestCase
             'lead_source' => 'Instagram',
             'captcha_answer' => 999999,
         ])->assertStatus(422);
+        $this->assertNotEmpty($wrongRes->json('captcha_question'));
 
-        // 2. 6 consecutive POST submissions from same real IP within 10 mins -> 6th returns 429
+        // 2. Honeypot filled -> rejected 422 even with valid captcha
+        $rotatedAnswer = session('public_booking_captcha');
+        $this->post('/book/' . $owner->public_booking_token, [
+            'groom_name' => 'Bot',
+            'bride_name' => 'Spam',
+            'parents_name' => 'Bpk Bot',
+            'whatsapp' => '081234560098',
+            'email' => 'bot@example.com',
+            'event_date' => '2026-12-30',
+            'paket' => 'Paket Gold',
+            'lead_source' => 'Instagram',
+            'captcha_answer' => $rotatedAnswer,
+            'website_url' => 'https://spam.example.com',
+        ])->assertStatus(422);
+
+        // 3. Valid captcha works once, then replaying same captcha answer returns 422 (single-use)
+        $validPayload = [
+            'groom_name' => 'Rafi',
+            'bride_name' => 'Nadia',
+            'parents_name' => 'Bpk Hendra',
+            'whatsapp' => '081234560077',
+            'email' => 'nadia@example.com',
+            'event_date' => '2026-12-31',
+            'paket' => 'Paket Gold',
+            'lead_source' => 'Instagram',
+            'captcha_answer' => $rotatedAnswer,
+        ];
+        $this->withServerVariables(['REMOTE_ADDR' => '10.10.1.2'])
+            ->withHeaders(['CF-Connecting-IP' => '203.0.113.77'])
+            ->post('/book/' . $owner->public_booking_token, $validPayload)
+            ->assertOk();
+        $this->assertNull(session('public_booking_captcha'));
+
+        // Replay with exact same captcha answer -> rejected 422
+        $this->withServerVariables(['REMOTE_ADDR' => '10.10.1.2'])
+            ->withHeaders(['CF-Connecting-IP' => '203.0.113.77'])
+            ->post('/book/' . $owner->public_booking_token, $validPayload)
+            ->assertStatus(422);
+
+        // 4. 6 consecutive POST submissions from same real IP within 10 mins -> 6th returns 429
         $headers = ['CF-Connecting-IP' => '203.0.113.88'];
         $server = ['REMOTE_ADDR' => '10.10.1.2'];
         for ($i = 1; $i <= 5; $i++) {
@@ -914,10 +957,18 @@ class FinalAuditVerificationTest extends TestCase
                 ->assertStatus(422);
         }
 
-        $this->withServerVariables($server)
+        $res429 = $this->withServerVariables($server)
             ->withHeaders($headers)
-            ->postJson('/book/' . $owner->public_booking_token, [])
+            ->post('/book/' . $owner->public_booking_token, [])
             ->assertStatus(429);
+        $this->assertFalse((bool) $res429->json('success'));
+        $this->assertNotEmpty($res429->json('message'));
+
+        // Different real IP is not locked out
+        $this->withServerVariables($server)
+            ->withHeaders(['CF-Connecting-IP' => '203.0.113.99'])
+            ->postJson('/book/' . $owner->public_booking_token, [])
+            ->assertStatus(422);
     }
 
     public function test_bug18_activity_logs_record_team_actor_single_booking_log_and_tracks_and_quotation_events(): void

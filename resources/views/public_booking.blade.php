@@ -842,8 +842,12 @@
                 <label for="inputWebsiteUrl">Website</label>
                 <input type="text" id="inputWebsiteUrl" name="website_url" tabindex="-1" autocomplete="off">
             </div>
-            @php $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'); @endphp
-            @if(!empty($turnstileSiteKey))
+            @php
+                $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY');
+                $turnstileSecret = config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY');
+                $showTurnstile = isset($useTurnstile) ? $useTurnstile : (!empty($turnstileSiteKey) && !empty($turnstileSecret));
+            @endphp
+            @if($showTurnstile)
                 <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; margin-bottom: 16px; display: flex; justify-content: center;">
                     <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
                 </div>
@@ -852,7 +856,7 @@
                 <div class="form-section" style="margin-bottom: 16px;">
                     <div class="form-group" style="margin-bottom: 0;">
                         <label class="form-label">
-                            <span>Verifikasi Keamanan: {{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</span>
+                            <span>Verifikasi Keamanan: <strong id="captchaQuestionLabel">{{ $captchaQuestion ?? 'Berapa 2 + 3?' }}</strong></span>
                             <span class="req-badge">* Wajib</span>
                         </label>
                         <input type="number" class="form-control" id="inputCaptchaAnswer" placeholder="Masukkan angka jawaban" required>
@@ -1063,7 +1067,13 @@
                 body: formData
             });
 
-            const json = await res.json();
+            const rawText = await res.text();
+            let json = {};
+            try {
+                json = rawText ? JSON.parse(rawText) : {};
+            } catch (_) {
+                json = {};
+            }
             if (res.ok && json.success) {
                 document.getElementById('bookingFormContainer').style.display = 'none';
                 document.getElementById('bookingSuccessBox').style.display = 'block';
@@ -1098,11 +1108,22 @@
                     missingNotice.style.display = 'block';
                 }
             } else {
-                let errMsg = json.message || 'Mohon lengkapi semua field yang wajib diisi.';
-                if (json.errors) {
-                    errMsg = Object.values(json.errors).flat().join('\n');
+                if (json.captcha_question) {
+                    const qLabel = document.getElementById('captchaQuestionLabel');
+                    if (qLabel) qLabel.textContent = json.captcha_question;
+                    const capInput = document.getElementById('inputCaptchaAnswer');
+                    if (capInput) capInput.value = '';
                 }
-                showPublicNoticeModal(errMsg, 'Periksa Formulir');
+                let errMsg = json.message || 'Mohon lengkapi semua field yang wajib diisi.';
+                if (res.status === 429) {
+                    errMsg = json.message || 'Terlalu banyak percobaan pengiriman formulir (maksimal 5 kiriman per 10 menit). Silakan tunggu beberapa menit lalu coba lagi.';
+                    showPublicNoticeModal(errMsg, 'Terlalu Banyak Permintaan');
+                } else {
+                    if (json.errors) {
+                        errMsg = Object.values(json.errors).flat().join('\n');
+                    }
+                    showPublicNoticeModal(errMsg, 'Periksa Formulir');
+                }
                 btn.disabled = false;
                 btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> <span>Kirim Formulir Booking</span>';
             }

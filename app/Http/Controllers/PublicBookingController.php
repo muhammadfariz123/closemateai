@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class PublicBookingController extends Controller
@@ -106,6 +107,8 @@ class PublicBookingController extends Controller
         $b = random_int(1, 9);
         session(['public_booking_captcha' => $a + $b]);
         $captchaQuestion = "Berapa hasil {$a} + {$b}?";
+        $useTurnstile = !empty(config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY'))
+            && !empty(config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY'));
 
         return view('public_booking', compact(
             'owner',
@@ -118,7 +121,8 @@ class PublicBookingController extends Controller
             'rescheduleDays',
             'transportRule',
             'studioWaPhone',
-            'captchaQuestion'
+            'captchaQuestion',
+            'useTurnstile'
         ));
     }
 
@@ -135,8 +139,33 @@ class PublicBookingController extends Controller
         }
         $ownerId = $owner->id;
 
-        // AMB-06 & UI-09: WhatsApp wajib, Instagram opsional, Sumber klien wajib dipilih
-        $validated = $request->validate([
+        // BUG-37: Verify Cloudflare Turnstile (when both keys configured) or server math captcha BEFORE mutating any state
+        $turnstileSiteKey = config('services.turnstile.site_key') ?: env('TURNSTILE_SITE_KEY');
+        $turnstileSecret = config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY');
+        if (!empty($turnstileSiteKey) && !empty($turnstileSecret)) {
+            if ($resp = StudioHelper::verifyTurnstile($request)) {
+                return $resp;
+            }
+        } else {
+            $expected = session('public_booking_captcha');
+            if ($expected === null || !$request->filled('captcha_answer') || (int) $request->input('captcha_answer') !== (int) $expected) {
+                $newA = random_int(2, 9);
+                $newB = random_int(1, 9);
+                session(['public_booking_captcha' => $newA + $newB]);
+                $newQuestion = "Berapa hasil {$newA} + {$newB}?";
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Jawaban verifikasi anti-bot tidak valid atau sesi kedaluwarsa. Silakan jawab tantangan baru.',
+                    'captcha_question' => $newQuestion,
+                    'errors' => [
+                        'captcha_answer' => ['Jawaban verifikasi anti-bot tidak valid atau sesi kedaluwarsa.'],
+                    ],
+                ], 422);
+            }
+        }
+
+        // AMB-06 & UI-09: WhatsApp wajib, Instagram opsional, Sumber klien wajib dipilih (always return 422 JSON even on non-Accept requests)
+        $validator = Validator::make($request->all(), [
             'paket' => 'required|string|max:255',
             'groom_name' => 'required|string|max:255',
             'bride_name' => 'required|string|max:255',
@@ -162,21 +191,15 @@ class PublicBookingController extends Controller
             'transfer_proof.max' => 'Ukuran file bukti transfer maksimal 5MB.',
         ]);
 
-        // BUG-37: Verify Cloudflare Turnstile if configured, otherwise strictly require session math captcha
-        $turnstileSecret = config('services.turnstile.secret') ?: env('TURNSTILE_SECRET_KEY');
-        if (!empty($turnstileSecret)) {
-            if ($resp = StudioHelper::verifyTurnstile($request)) {
-                return $resp;
-            }
-        } else {
-            $expected = session('public_booking_captcha');
-            if ($expected === null || !$request->filled('captcha_answer') || (int) $request->input('captcha_answer') !== (int) $expected) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Jawaban verifikasi anti-bot tidak valid atau sesi kedaluwarsa. Silakan muat ulang halaman.',
-                ], 422);
-            }
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
         }
+
+        $validated = $validator->validated();
 
         $groomName = strip_tags(trim($validated['groom_name']));
         $brideName = strip_tags(trim($validated['bride_name']));
@@ -395,6 +418,9 @@ class PublicBookingController extends Controller
                 Log::warning('Fonnte auto-notify public booking failed: ' . $e->getMessage());
             }
         }
+
+        // BUG-37: Consume used captcha so one challenge cannot be replayed for multiple submissions
+        session()->forget('public_booking_captcha');
 
         return response()->json([
             'success' => true,
