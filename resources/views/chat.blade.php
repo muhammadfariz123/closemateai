@@ -411,6 +411,15 @@
                     </div>
                     
                     <div class="form-group">
+                        <label class="form-label">Lead Temperature</label>
+                        <select class="form-select" id="leadScoreSelect" onchange="updateLeadScore(this.value)">
+                            <option value="Hot">Hot</option>
+                            <option value="Warm">Warm</option>
+                            <option value="Cold">Cold</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
                         <label class="form-label">Lead Status</label>
                         <select class="form-select" id="leadStatusSelect" onchange="updateLeadStatus(this.value)">
                             <option value="New Inquiry">New Inquiry</option>
@@ -703,7 +712,9 @@
                     }
                 }
 
-                // Update Status UI
+                // Update Status & Temperature UI
+                let scoreSelect = document.getElementById('leadScoreSelect');
+                if (scoreSelect && !silent) scoreSelect.value = data.chat.lead_score || 'Warm';
                 let statusSelect = document.getElementById('leadStatusSelect');
                 let statusBadge = document.getElementById('leadStatusBadge');
                 if (statusSelect && !silent) statusSelect.value = data.chat.status || 'New Inquiry';
@@ -883,7 +894,7 @@
             const urlParams = new URLSearchParams(window.location.search);
             const chatIdParam = urlParams.get('id');
             if(chatIdParam) {
-                openChat(parseInt(chatIdParam));
+                openChat(chatIdParam);
                 // Optionally remove it from URL so refreshing doesn't keep it forever
                 window.history.replaceState({}, document.title, window.location.pathname);
             }
@@ -1103,6 +1114,19 @@
             if (details) {
                 details.classList.toggle('open');
             }
+        }
+
+        async function updateLeadScore(score) {
+            if(!activeChatId) return;
+            try {
+                let res = await fetch(`/api/chats/${activeChatId}/edit`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                    body: JSON.stringify({ lead_score: score })
+                });
+                showToast('Temperature disimpan', 'fa-check-circle');
+                fetchChats();
+            } catch(e) {}
         }
 
         async function updateLeadStatus(status) {

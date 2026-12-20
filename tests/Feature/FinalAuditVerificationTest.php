@@ -2190,11 +2190,13 @@ class FinalAuditVerificationTest extends TestCase
 
         $leadsHtml = $this->get('/leads')->assertOk()->getContent();
         $this->assertStringContainsString('<option value="Negosiasi">Negosiasi</option>', $leadsHtml);
+        $this->assertStringContainsString('id="tempFilterSelect"', $leadsHtml);
         $this->assertStringNotContainsString('<option value="Hot Lead">', $leadsHtml);
         $this->assertStringNotContainsString('<option value="Warm Lead">', $leadsHtml);
 
         $chatHtml = $this->get('/chat')->assertOk()->getContent();
         $this->assertStringContainsString('<option value="Negosiasi">Negosiasi</option>', $chatHtml);
+        $this->assertStringContainsString('id="leadScoreSelect"', $chatHtml);
         $this->assertStringNotContainsString('<option value="Hot Lead">', $chatHtml);
         $this->assertStringNotContainsString('<option value="Warm Lead">', $chatHtml);
 
@@ -2206,18 +2208,41 @@ class FinalAuditVerificationTest extends TestCase
             'lead_score' => 'Hot',
         ]);
 
-        // API normalizes legacy temperature status cleanly while keeping Temperature intact
+        // API normalizes legacy temperature status cleanly across /api/chats, /api/chats/{id}, & /api/leads/search while keeping Temperature intact
         $chatsRes = $this->getJson('/api/chats')->assertOk();
         $fetched = collect($chatsRes->json())->firstWhere('id', $legacyChat->id);
         $this->assertEquals('New Inquiry', $fetched['status']);
         $this->assertEquals('Hot', $fetched['lead_score']);
 
-        // Editing to valid stage persists in DB; sending Hot Lead is normalized
+        $singleRes = $this->getJson('/api/chats/' . $legacyChat->uuid)->assertOk();
+        $this->assertEquals('New Inquiry', $singleRes->json('chat.status'));
+        $this->assertEquals('Hot', $singleRes->json('chat.lead_score'));
+
+        $searchRes = $this->getJson('/api/leads/search?q=Legacy')->assertOk();
+        $searched = collect($searchRes->json())->firstWhere('id', $legacyChat->id);
+        $this->assertEquals('New Inquiry', $searched['status']);
+        $this->assertEquals('Hot', $searched['lead_score']);
+
+        // Editing to valid stage persists in DB; sending Hot Lead/Warm into status or stage into lead_score is normalized
         $this->postJson('/api/chats/' . $legacyChat->id . '/edit', ['status' => 'Negosiasi'])->assertOk();
         $this->assertEquals('Negosiasi', $legacyChat->fresh()->status);
 
         $this->postJson('/api/chats/' . $legacyChat->id . '/edit', ['status' => 'Hot Lead'])->assertOk();
         $this->assertEquals('New Inquiry', $legacyChat->fresh()->status);
+
+        // Creating lead with mixed temperature in status or stage in lead_score normalizes both cleanly
+        $addRes = $this->postJson('/api/chats', [
+            'client_name' => 'Lead Baru Campur',
+            'client_wa_number' => '081234500222',
+            'status' => 'Warm Lead',
+            'lead_score' => 'Booked',
+        ])->assertOk();
+        $createdLeadId = $addRes->json('chat.id');
+        $this->assertDatabaseHas('chats', [
+            'id' => $createdLeadId,
+            'status' => 'New Inquiry',
+            'lead_score' => 'Warm',
+        ]);
     }
 
     public function test_amb08_ai_prompt_hydrates_placeholders_and_includes_official_packages(): void

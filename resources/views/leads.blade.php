@@ -305,7 +305,13 @@
                     <input type="text" id="dateFilter" class="form-control" placeholder="Pilih Rentang Tanggal..." readonly style="width: 200px;">
                 </div>
                 
-                <select id="statusSelect" class="form-control status-select">
+                <select id="tempFilterSelect" class="form-control status-select" title="Filter berdasarkan suhu lead (Temperature)">
+                    <option value="All Temperature">All Temperature</option>
+                    <option value="Hot">Hot</option>
+                    <option value="Warm">Warm</option>
+                    <option value="Cold">Cold</option>
+                </select>
+                <select id="statusSelect" class="form-control status-select" title="Filter berdasarkan tahap pipeline (Status)">
                     <option value="All Status">All Status</option>
                     <option value="New Inquiry">New Inquiry</option>
                     <option value="Proposal Sent">Proposal Sent</option>
@@ -392,7 +398,7 @@
                     <input type="text" id="editLeadPackage" class="form-control" style="width: 100%;" placeholder="Contoh: Gold Package">
                 </div>
                 <div class="form-group">
-                    <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Lead Score</label>
+                    <label style="font-size: 12px; font-weight: 600; margin-bottom: 6px; display: block;">Temperature</label>
                     <select id="editLeadScore" class="form-control" style="width: 100%;">
                         <option value="Hot">Hot</option>
                         <option value="Warm">Warm</option>
@@ -537,6 +543,12 @@
                 );
             }
             
+            // Temperature filter
+            const tempVal = document.getElementById('tempFilterSelect') ? document.getElementById('tempFilterSelect').value : 'All Temperature';
+            if(tempVal !== 'All Temperature') {
+                currentFilteredLeads = currentFilteredLeads.filter(l => (l.lead_score || 'Warm') === tempVal);
+            }
+
             // Status filter
             const st = document.getElementById('statusSelect') ? document.getElementById('statusSelect').value : 'All Status';
             if(st !== 'All Status') {
@@ -683,8 +695,8 @@
             // Check if any specific rows are selected
             const selectedCheckboxes = document.querySelectorAll('.lead-checkbox:checked');
             if (selectedCheckboxes.length > 0) {
-                const selectedIds = Array.from(selectedCheckboxes).map(cb => parseInt(cb.value));
-                dataToExport = currentFilteredLeads.filter(l => selectedIds.includes(l.id));
+                const selectedIds = Array.from(selectedCheckboxes).map(cb => String(cb.value));
+                dataToExport = currentFilteredLeads.filter(l => selectedIds.includes(String(l.uuid || l.id)));
             }
             
             if(dataToExport.length === 0) {
@@ -693,7 +705,7 @@
             }
             
             let csvContent = "data:text/csv;charset=utf-8,";
-            csvContent += "Client Name,WhatsApp Number,Event Date,Location,Package,Lead Score,Status,Last Contacted\n";
+            csvContent += "Client Name,WhatsApp Number,Event Date,Location,Package,Temperature,Status,Last Contacted\n";
             
             const safeCsv = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
             dataToExport.forEach(function(rowArray) {
@@ -914,6 +926,10 @@
             const searchInput = document.getElementById('searchInput');
             if(searchInput) {
                 searchInput.addEventListener('input', renderLeads);
+            }
+            const tempFilterSelect = document.getElementById('tempFilterSelect');
+            if(tempFilterSelect) {
+                tempFilterSelect.addEventListener('change', renderLeads);
             }
             const statusSelect = document.getElementById('statusSelect');
             if(statusSelect) {

@@ -23,10 +23,35 @@ class ChatController extends Controller
     protected function normalizeLeadStageStatus(?string $status): string
     {
         $clean = trim(strip_tags((string) $status));
-        if ($clean === '' || in_array(strtolower($clean), ['hot lead', 'warm lead', 'cold lead'], true)) {
+        $lower = strtolower($clean);
+        if (
+            $clean === '' ||
+            in_array($lower, ['hot lead', 'warm lead', 'cold lead', 'hot', 'warm', 'cold'], true)
+        ) {
             return 'New Inquiry';
         }
+        if ($lower === 'new') {
+            return 'New Inquiry';
+        }
+        if ($lower === 'follow-up' || $lower === 'follow up') {
+            return 'Follow Up';
+        }
         return $clean;
+    }
+
+    /**
+     * AMB-05: Keep Lead Temperature strictly Hot / Warm / Cold.
+     */
+    protected function normalizeLeadScore(?string $score): string
+    {
+        $lower = strtolower(trim(strip_tags((string) $score)));
+        if (str_contains($lower, 'hot')) {
+            return 'Hot';
+        }
+        if (str_contains($lower, 'cold')) {
+            return 'Cold';
+        }
+        return 'Warm';
     }
 
     public function getChats()
@@ -45,6 +70,7 @@ class ChatController extends Controller
           ->get()
           ->map(function ($c) {
               $c->status = $this->normalizeLeadStageStatus($c->status);
+              $c->lead_score = $this->normalizeLeadScore($c->lead_score);
               return $c;
           });
 
@@ -88,6 +114,8 @@ class ChatController extends Controller
                 if ($norm !== '') {
                     $lead->client_wa_number = $norm;
                 }
+                $lead->status = $this->normalizeLeadStageStatus($lead->status);
+                $lead->lead_score = $this->normalizeLeadScore($lead->lead_score);
                 return $lead;
             });
 
@@ -106,6 +134,8 @@ class ChatController extends Controller
             abort(404);
         }
         $this->authorize('view', $chat);
+        $chat->status = $this->normalizeLeadStageStatus($chat->status);
+        $chat->lead_score = $this->normalizeLeadScore($chat->lead_score);
         $messages = Message::where('chat_id', $chat->id)->orderBy('created_at', 'asc')->get();
 
         return response()->json([
@@ -302,6 +332,8 @@ class ChatController extends Controller
                     }
                 } elseif ($field === 'status') {
                     $val = $this->normalizeLeadStageStatus((string) $val);
+                } elseif ($field === 'lead_score') {
+                    $val = $this->normalizeLeadScore((string) $val);
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }
@@ -403,6 +435,8 @@ class ChatController extends Controller
                     }
                 } elseif ($field === 'status') {
                     $val = $this->normalizeLeadStageStatus((string) $val);
+                } elseif ($field === 'lead_score') {
+                    $val = $this->normalizeLeadScore((string) $val);
                 } elseif (is_string($val)) {
                     $val = strip_tags(trim($val));
                 }
@@ -410,9 +444,8 @@ class ChatController extends Controller
             }
         }
         $chat->client_wa_number = StudioHelper::normalizePhone($rawWa);
-        if (!$chat->status || in_array($chat->status, ['Hot Lead', 'Warm Lead'], true)) {
-            $chat->status = 'New Inquiry';
-        }
+        $chat->status = $this->normalizeLeadStageStatus($chat->status);
+        $chat->lead_score = $this->normalizeLeadScore($chat->lead_score);
 
         $chat->save();
 
