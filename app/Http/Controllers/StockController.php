@@ -11,11 +11,27 @@ use App\Models\SystemActivity;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
 class StockController extends Controller
 {
+    private function validatePayload(Request $request, array $rules)
+    {
+        $validator = Validator::make($request->all(), $rules);
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => $validator->errors()->first(),
+                'error' => $validator->errors()->first(),
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        return null;
+    }
     private function getEffectiveOwnerUser()
     {
         $user = Auth::user();
@@ -131,7 +147,7 @@ class StockController extends Controller
         $user = Auth::user();
         $ownerId = $user->getEffectiveOwnerId();
 
-        $request->validate([
+        if ($errResp = $this->validatePayload($request, [
             'name' => 'required|string|max:255',
             'category' => 'nullable|string|max:100',
             'unit' => 'nullable|string|max:50',
@@ -139,7 +155,9 @@ class StockController extends Controller
             'min_stock' => 'nullable|integer|min:0',
             'stock_system' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
-        ]);
+        ])) {
+            return $errResp;
+        }
 
         $item = null;
         if ($id) {
@@ -249,13 +267,15 @@ class StockController extends Controller
         $user = Auth::user();
         $ownerId = $user->getEffectiveOwnerId();
 
-        $request->validate([
-            'stock_item_id' => 'required|integer',
+        if ($errResp = $this->validatePayload($request, [
+            'stock_item_id' => 'required',
             'physical_stock' => 'required|integer|min:0',
             'notes' => 'nullable|string',
-        ]);
+        ])) {
+            return $errResp;
+        }
 
-        $item = StockItem::where('user_id', $ownerId)->where('id', $request->stock_item_id)->first();
+        $item = StockItem::findForOwner($ownerId, $request->input('stock_item_id'));
         if (!$item) {
             return response()->json(['success' => false, 'error' => 'Barang tidak ditemukan di inventaris.'], 404);
         }
@@ -426,22 +446,27 @@ class StockController extends Controller
         $user = Auth::user();
         $ownerId = $user->getEffectiveOwnerId();
 
-        $request->validate([
-            'stock_item_id' => 'nullable|integer',
+        if ($errResp = $this->validatePayload($request, [
+            'stock_item_id' => 'nullable',
             'item_name' => 'nullable|string|max:255',
             'qty' => 'required|integer|min:1',
             'unit_price' => 'required|numeric|min:0',
             'notes' => 'nullable|string',
             'receipt' => 'nullable|file|mimes:jpg,jpeg,png,webp,pdf|max:10240',
-        ]);
+        ])) {
+            return $errResp;
+        }
 
         $itemId = $request->input('stock_item_id');
         $itemName = trim((string)$request->input('item_name'));
 
         $item = null;
         if ($itemId) {
-            $item = StockItem::where('user_id', $ownerId)->where('id', $itemId)->first();
-            if ($item && empty($itemName)) {
+            $item = StockItem::findForOwner($ownerId, $itemId);
+            if (!$item) {
+                return response()->json(['success' => false, 'error' => 'Barang tidak ditemukan di inventaris.'], 404);
+            }
+            if (empty($itemName)) {
                 $itemName = $item->name;
             }
         }
@@ -453,6 +478,17 @@ class StockController extends Controller
         $qty = (int)$request->input('qty');
         $unitPrice = (float)$request->input('unit_price');
         $totalPrice = $qty * $unitPrice;
+
+        $isOwner = $user->hasOwnerAccess();
+        $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
+
+        // BUG-33: Reject purchase if production balance is insufficient before uploading receipt or mutating state
+        if ((float) $bal->balance < $totalPrice) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Saldo tidak mencukupi (Saldo operasional saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
+            ], 422);
+        }
 
         // Handle receipt image upload
         $receiptPath = null;
@@ -468,55 +504,62 @@ class StockController extends Controller
             $receiptPath = '/uploads/receipts/' . $filename;
         }
 
-        $isOwner = $user->hasOwnerAccess();
-        $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
+        $status = $isOwner ? 'approved' : 'pending';
 
-        // BUG-33: Reject purchase if production balance is insufficient
-        if ((float) $bal->balance < $totalPrice) {
+        [$trx, $bal] = DB::transaction(function () use ($ownerId, $item, $itemName, $qty, $unitPrice, $totalPrice, $receiptPath, $request, $status, $user, $isOwner) {
+            $lockedBal = ProductionBalance::where('user_id', $ownerId)->lockForUpdate()->first();
+            if (!$lockedBal) {
+                $lockedBal = ProductionBalance::create(['user_id' => $ownerId, 'balance' => 0]);
+            }
+
+            if ((float) $lockedBal->balance < $totalPrice) {
+                return [null, $lockedBal];
+            }
+
+            $createdTrx = StockTransaction::create([
+                'user_id' => $ownerId,
+                'stock_item_id' => $item ? $item->id : null,
+                'item_name' => $itemName,
+                'type' => 'purchase',
+                'qty' => $qty,
+                'unit_price' => $unitPrice,
+                'total_price' => $totalPrice,
+                'receipt_file' => $receiptPath,
+                'notes' => $request->input('notes'),
+                'status' => $status,
+                'created_by' => $user->id,
+                'verified_by' => $isOwner ? $user->id : null,
+                'verified_at' => $isOwner ? now() : null,
+            ]);
+
+            if ($isOwner) {
+                if ($item) {
+                    $item->stock_system += $qty;
+                    $item->save();
+                }
+
+                $lockedBal->balance -= $totalPrice;
+                $lockedBal->save();
+
+                ProductionBalanceLog::create([
+                    'user_id' => $ownerId,
+                    'type' => 'purchase',
+                    'amount' => -$totalPrice,
+                    'balance_after' => $lockedBal->balance,
+                    'notes' => "Pembelian langsung oleh Owner: {$itemName} ({$qty} unit)",
+                    'created_by' => $user->id,
+                    'reference_id' => $createdTrx->id,
+                ]);
+            }
+
+            return [$createdTrx, $lockedBal];
+        });
+
+        if (!$trx) {
             return response()->json([
                 'success' => false,
                 'error' => 'Saldo tidak mencukupi (Saldo operasional saat ini: Rp ' . number_format($bal->balance, 0, ',', '.') . ', Total pembelian: Rp ' . number_format($totalPrice, 0, ',', '.') . ').',
             ], 422);
-        }
-
-        $status = $isOwner ? 'approved' : 'pending';
-
-        $trx = StockTransaction::create([
-            'user_id' => $ownerId,
-            'stock_item_id' => $item ? $item->id : null,
-            'item_name' => $itemName,
-            'type' => 'purchase',
-            'qty' => $qty,
-            'unit_price' => $unitPrice,
-            'total_price' => $totalPrice,
-            'receipt_file' => $receiptPath,
-            'notes' => $request->input('notes'),
-            'status' => $status,
-            'created_by' => $user->id,
-            'verified_by' => $isOwner ? $user->id : null,
-            'verified_at' => $isOwner ? now() : null,
-        ]);
-
-        // If owner submitted directly, automatically apply stock & balance deduction
-        if ($isOwner) {
-            if ($item) {
-                $item->stock_system += $qty;
-                $item->save();
-            }
-
-            $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
-            $bal->balance -= $totalPrice;
-            $bal->save();
-
-            ProductionBalanceLog::create([
-                'user_id' => $ownerId,
-                'type' => 'purchase',
-                'amount' => -$totalPrice,
-                'balance_after' => $bal->balance,
-                'notes' => "Pembelian langsung oleh Owner: {$itemName} ({$qty} unit)",
-                'created_by' => $user->id,
-                'reference_id' => $trx->id,
-            ]);
         }
 
         if (class_exists(SystemActivity::class)) {
@@ -660,10 +703,12 @@ class StockController extends Controller
 
         $ownerId = $user->getEffectiveOwnerId();
 
-        $request->validate([
+        if ($errResp = $this->validatePayload($request, [
             'amount' => 'required|numeric|min:1000',
             'notes' => 'nullable|string',
-        ]);
+        ])) {
+            return $errResp;
+        }
 
         $amount = (float)$request->input('amount');
         $notes = trim((string)$request->input('notes', 'Top up saldo operasional divisi produksi'));

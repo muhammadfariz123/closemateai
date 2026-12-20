@@ -1311,18 +1311,49 @@
         function saveItemForm(e) {
             e.preventDefault();
             const editId = document.getElementById('itemEditId').value;
+            const nameVal = document.getElementById('itemName').value.trim();
+            const priceRaw = document.getElementById('itemPrice').value;
+            const minStockRaw = document.getElementById('itemMinStock').value;
+            const stockSysEl = document.getElementById('itemStockSystem');
+            const stockSysRaw = stockSysEl ? stockSysEl.value : '0';
+
+            const priceNum = priceRaw === '' ? 0 : Number(priceRaw);
+            const minStockNum = minStockRaw === '' ? 0 : Number(minStockRaw);
+            const stockSysNum = stockSysRaw === '' ? 0 : Number(stockSysRaw);
+
+            if (!nameVal) {
+                showToast('Nama barang wajib diisi.', true);
+                document.getElementById('itemName')?.focus();
+                return;
+            }
+            if (isNaN(priceNum) || priceNum < 0) {
+                showToast('Harga satuan tidak boleh bernilai negatif.', true);
+                document.getElementById('itemPrice')?.focus();
+                return;
+            }
+            if (isNaN(minStockNum) || !Number.isInteger(minStockNum) || minStockNum < 0) {
+                showToast('Stok minimum harus bilangan bulat minimal 0.', true);
+                document.getElementById('itemMinStock')?.focus();
+                return;
+            }
+            if (stockSysEl && (isNaN(stockSysNum) || !Number.isInteger(stockSysNum) || stockSysNum < 0)) {
+                showToast('Stok sistem harus bilangan bulat minimal 0.', true);
+                stockSysEl.focus();
+                return;
+            }
+
             const payload = {
                 code: document.getElementById('itemCode').value.trim(),
-                name: document.getElementById('itemName').value.trim(),
+                name: nameVal,
                 category: document.getElementById('itemCategory').value,
                 unit: document.getElementById('itemUnit').value.trim() || 'unit',
-                price: parseFloat(document.getElementById('itemPrice').value) || 0,
-                min_stock: parseInt(document.getElementById('itemMinStock').value) || 0,
+                price: priceNum,
+                min_stock: minStockNum,
                 notes: document.getElementById('itemNotes').value.trim(),
             };
 
-            if (document.getElementById('itemStockSystem')) {
-                payload.stock_system = parseInt(document.getElementById('itemStockSystem').value) || 0;
+            if (stockSysEl) {
+                payload.stock_system = stockSysNum;
             }
 
             const btn = document.getElementById('btnSaveItem');
@@ -1349,7 +1380,8 @@
                     closeItemModal();
                     refreshStockPanels();
                 } else {
-                    showToast(data.error || 'Gagal menyimpan barang.', true);
+                    const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+                    showToast(firstErr || data.error || data.message || 'Gagal menyimpan barang.', true);
                 }
             })
             .catch(err => {
@@ -1665,7 +1697,7 @@
             }
 
             const totalCost = qtyNum * unitPriceNum;
-            if (!isProductionUser && totalCost > currentStockBalance) {
+            if (totalCost > currentStockBalance) {
                 showToast(`Saldo persediaan (Rp ${currentStockBalance.toLocaleString('id-ID')}) tidak mencukupi untuk pembelian Rp ${totalCost.toLocaleString('id-ID')}. Lakukan Top Up terlebih dahulu.`, true);
                 return;
             }
@@ -1703,7 +1735,8 @@
                     calculatePurchaseTotal();
                     refreshStockPanels();
                 } else {
-                    showToast(data.error || data.message || 'Gagal menyimpan transaksi pembelian.', true);
+                    const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
+                    showToast(firstErr || data.error || data.message || 'Gagal menyimpan transaksi pembelian.', true);
                 }
             })
             .catch(() => {

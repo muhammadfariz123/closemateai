@@ -772,13 +772,27 @@ class FinalAuditVerificationTest extends TestCase
         $owner = User::ensurePenapictOwner();
         $this->actingAs($owner);
 
-        // Negative stock_system on saveItem rejected 422
+        // Negative stock_system, min_stock, price on saveItem rejected 422 (JSON & plain POST without Accept header)
         $this->postJson('/api/stock/items', [
             'name' => 'Kertas Foto',
             'stock_system' => -5,
             'min_stock' => 2,
             'price' => 50000,
         ])->assertStatus(422)->assertJsonValidationErrors('stock_system');
+
+        $this->post('/api/stock/items', [
+            'name' => 'Kertas Foto Plain',
+            'stock_system' => 1,
+            'min_stock' => -1,
+            'price' => 50000,
+        ])->assertStatus(422)->assertJsonValidationErrors('min_stock');
+
+        $this->post('/api/stock/items', [
+            'name' => 'Kertas Foto Price Neg',
+            'stock_system' => 1,
+            'min_stock' => 1,
+            'price' => -1000,
+        ])->assertStatus(422)->assertJsonValidationErrors('price');
 
         $itemRes = $this->postJson('/api/stock/items', [
             'name' => 'Roll Film',
@@ -787,14 +801,33 @@ class FinalAuditVerificationTest extends TestCase
             'price' => 1000,
         ])->assertOk();
         $itemId = $itemRes->json('data.id');
+        $itemUuid = $itemRes->json('data.uuid');
 
-        // Negative physical_stock on opname rejected 422
+        // Negative physical_stock on opname rejected 422 (JSON & plain POST)
         $this->postJson('/api/stock/opnames', [
             'stock_item_id' => $itemId,
             'physical_stock' => -5,
         ])->assertStatus(422)->assertJsonValidationErrors('physical_stock');
 
-        // Production balance is Rp 0 -> purchase 5 x Rp 1.000 rejected 422 and DB balance remains 0
+        $this->post('/api/stock/opnames', [
+            'stock_item_id' => $itemUuid,
+            'physical_stock' => -5,
+        ])->assertStatus(422)->assertJsonValidationErrors('physical_stock');
+
+        // Invalid qty / unit_price on purchase rejected 422 (plain POST)
+        $this->post('/api/stock/purchases', [
+            'stock_item_id' => $itemId,
+            'qty' => 0,
+            'unit_price' => 1000,
+        ])->assertStatus(422)->assertJsonValidationErrors('qty');
+
+        $this->post('/api/stock/purchases', [
+            'stock_item_id' => $itemId,
+            'qty' => 2,
+            'unit_price' => -500,
+        ])->assertStatus(422)->assertJsonValidationErrors('unit_price');
+
+        // Production balance is Rp 0 -> purchase 5 x Rp 1.000 rejected 422 (JSON & plain POST) and DB balance/stock untouched
         \App\Models\ProductionBalance::updateOrCreate(
             ['user_id' => $owner->id],
             ['balance' => 0]
@@ -807,12 +840,42 @@ class FinalAuditVerificationTest extends TestCase
             'unit_price' => 1000,
         ])->assertStatus(422);
 
+        $this->post('/api/stock/purchases', [
+            'stock_item_id' => $itemUuid,
+            'item_name' => 'Roll Film',
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertStatus(422);
+
         $this->assertEquals(0.0, (float) \App\Models\ProductionBalance::where('user_id', $owner->id)->value('balance'));
+        $this->assertEquals(10, (int) \App\Models\StockItem::find($itemId)->stock_system);
         $this->assertDatabaseMissing('stock_transactions', [
             'user_id' => $owner->id,
             'type' => 'purchase',
             'total_price' => 5000,
         ]);
+
+        // Production crew member also rejected 422 when balance is insufficient
+        $crew = User::factory()->create([
+            'role' => 'production',
+            'owner_id' => $owner->id,
+        ]);
+        $this->actingAs($crew);
+
+        $this->post('/api/stock/purchases', [
+            'stock_item_id' => $itemId,
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertStatus(422);
+
+        $this->assertEquals(0.0, (float) \App\Models\ProductionBalance::where('user_id', $owner->id)->value('balance'));
+        $this->assertEquals(10, (int) \App\Models\StockItem::find($itemId)->stock_system);
+
+        // Invalid topup amount rejected 422
+        $this->actingAs($owner);
+        $this->post('/api/stock/balance/topup', [
+            'amount' => -5000,
+        ])->assertStatus(422)->assertJsonValidationErrors('amount');
     }
 
     public function test_bug37_public_booking_throttle_5_per_10_min_and_captcha_enforcement(): void
