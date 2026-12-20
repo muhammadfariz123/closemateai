@@ -771,18 +771,6 @@
                     const aiLabel = document.getElementById('aiActivityLabel');
                     if(aiLabel) aiLabel.style.display = isTakeover ? 'none' : 'flex';
                     
-                    if(window.logSysActivity) {
-                        let name = "Klien";
-                        let chat = chatsData.find(c => c.id === activeChatId);
-                        if(chat) name = chat.client_name || chat.client_wa_number;
-                        const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
-                        if(isTakeover) {
-                            window.logSysActivity('Takeover', logActor, 'Mengaktifkan Human Takeover', name, 'fa-wrench', 'orange');
-                        } else {
-                            window.logSysActivity('Takeover', logActor, 'Mengaktifkan kembali AI', name, 'fa-robot', 'purple');
-                        }
-                    }
-                    
                     fetchChats(); // refresh list
                 }
             } catch(e) { console.error(e); }
@@ -841,13 +829,6 @@
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
                     body: JSON.stringify({ message: text })
                 });
-                
-                if(window.logSysActivity) {
-                    let chat = chatsData.find(c => c.id === activeChatId);
-                    let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
-                    window.logSysActivity('Balasan Admin', logActor, 'Admin membalas ' + name, text.substring(0, 30) + (text.length > 30 ? '...' : ''), 'fa-user-tie', 'green');
-                }
                 
                 await fetchActiveChatMessages(false);
                 fetchChats();
@@ -1072,13 +1053,6 @@
                 });
                 showToast(`Chat dihandle oleh ${businessName}`, 'fa-check-circle');
                 
-                if(window.logSysActivity) {
-                    let chat = chatsData.find(c => c.id === activeChatId);
-                    let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
-                    window.logSysActivity('Handler', logActor, 'Mengambil handler chat ' + name, 'Handler: ' + businessName, 'fa-user-plus', 'grey');
-                }
-                
                 await fetchActiveChatMessages(true);
                 fetchChats();
             } catch (e) {
@@ -1105,13 +1079,6 @@
                     body: JSON.stringify({ handler: null })
                 });
                 showToast('Chat dilepas', 'fa-check-circle');
-                
-                if(window.logSysActivity) {
-                    let chat = chatsData.find(c => c.id === activeChatId);
-                    let name = chat ? (chat.client_name || chat.client_wa_number) : "Klien";
-                    const logActor = @json(auth()->check() ? auth()->user()->name : ($sharedBusinessName ?? 'PENAPICT'));
-                    window.logSysActivity('Handler', logActor, 'Melepas handler chat ' + name, 'Chat kembali tanpa handler', 'fa-user-minus', 'grey');
-                }
                 
                 await fetchActiveChatMessages(true);
                 fetchChats();

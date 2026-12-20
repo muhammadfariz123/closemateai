@@ -9,6 +9,7 @@ use App\Models\StockOpname;
 use App\Models\StockTransaction;
 use App\Models\SystemActivity;
 use App\Models\User;
+use App\Services\StudioHelper;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -201,13 +202,17 @@ class StockController extends Controller
             $actionMsg = 'Barang baru berhasil ditambahkan.';
         }
 
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $ownerId,
-                'type' => 'stock_item_saved',
-                'description' => "{$user->name} menyimpan barang: {$item->name} (Stok: {$item->stock_system} {$item->unit})",
-            ]);
-        }
+        StudioHelper::logActivity(
+            $ownerId,
+            'stock_item_saved',
+            $request->input('id') || $id ? "Barang Diperbarui: {$item->name}" : "Barang Baru Ditambahkan: {$item->name}",
+            "{$user->name} menyimpan barang: {$item->name} (Stok: {$item->stock_system} {$item->unit})",
+            'fa-solid fa-boxes-stacked',
+            'blue',
+            'StockItem',
+            (string) $item->id,
+            $user->name
+        );
 
         $item->status_label = $item->stock_status;
 
@@ -235,13 +240,18 @@ class StockController extends Controller
         $name = $item->name;
         $item->delete();
 
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $ownerId,
-                'type' => 'stock_item_deleted',
-                'description' => "Owner menghapus barang persediaan: {$name}",
-            ]);
-        }
+        StudioHelper::markActivitySubjectDeleted($ownerId, 'StockItem', (string) $item->id);
+        StudioHelper::logActivity(
+            $ownerId,
+            'stock_item_deleted',
+            "Barang Dihapus: {$name}",
+            "{$user->name} menghapus barang persediaan: {$name}",
+            'fa-regular fa-trash-can',
+            'red',
+            'StockItem',
+            (string) $item->id,
+            $user->name
+        );
 
         return response()->json(['success' => true, 'message' => "Barang {$name} berhasil dihapus."]);
     }
@@ -322,14 +332,18 @@ class StockController extends Controller
             ]);
         }
 
-        if (class_exists(SystemActivity::class)) {
-            $statusText = $isOwner ? 'dan stok disesuaikan' : 'menunggu verifikasi Owner';
-            SystemActivity::create([
-                'user_id' => $ownerId,
-                'type' => 'stock_opname_submitted',
-                'description' => "{$user->name} melakukan Stock Opname pada {$item->name} (Fisik: {$physicalStock}, Selisih: {$difference}) - {$statusText}",
-            ]);
-        }
+        $statusText = $isOwner ? 'dan stok disesuaikan' : 'menunggu verifikasi Owner';
+        StudioHelper::logActivity(
+            $ownerId,
+            'stock_opname_submitted',
+            "Stock Opname: {$item->name}",
+            "{$user->name} melakukan Stock Opname pada {$item->name} (Fisik: {$physicalStock}, Selisih: {$difference}) - {$statusText}",
+            'fa-solid fa-clipboard-check',
+            'purple',
+            'StockOpname',
+            (string) $opname->id,
+            $user->name
+        );
 
         return response()->json([
             'success' => true,
@@ -389,13 +403,17 @@ class StockController extends Controller
                 ]);
             }
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $ownerId,
-                    'type' => 'stock_opname_approved',
-                    'description' => "Owner menyetujui Stock Opname {$opname->item->name} (Stok sistem disesuaikan menjadi {$opname->physical_stock} unit)",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $ownerId,
+                'stock_opname_approved',
+                "Stock Opname Disetujui: {$opname->item->name}",
+                "{$user->name} menyetujui Stock Opname {$opname->item->name} (Stok sistem disesuaikan menjadi {$opname->physical_stock} unit)",
+                'fa-solid fa-circle-check',
+                'green',
+                'StockOpname',
+                (string) $opname->id,
+                $user->name
+            );
 
             return response()->json([
                 'success' => true,
@@ -410,13 +428,17 @@ class StockController extends Controller
             $opname->rejection_reason = $reason;
             $opname->save();
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $ownerId,
-                    'type' => 'stock_opname_rejected',
-                    'description' => "Owner menolak Stock Opname {$opname->item->name} (Alasan: {$reason})",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $ownerId,
+                'stock_opname_rejected',
+                "Stock Opname Ditolak: {$opname->item->name}",
+                "{$user->name} menolak Stock Opname {$opname->item->name} (Alasan: {$reason})",
+                'fa-solid fa-circle-xmark',
+                'red',
+                'StockOpname',
+                (string) $opname->id,
+                $user->name
+            );
 
             return response()->json([
                 'success' => true,
@@ -562,17 +584,21 @@ class StockController extends Controller
             ], 422);
         }
 
-        if (class_exists(SystemActivity::class)) {
-            $msg = $isOwner
-                ? "Owner mencatat pembelian: {$itemName} ({$qty} unit @ Rp " . number_format($unitPrice, 0, ',', '.') . ")"
-                : "{$user->name} mengajukan pembelian produksi: {$itemName} ({$qty} unit, Total Rp " . number_format($totalPrice, 0, ',', '.') . ") - Menunggu Verifikasi";
+        $msg = $isOwner
+            ? "{$user->name} mencatat pembelian: {$itemName} ({$qty} unit @ Rp " . number_format($unitPrice, 0, ',', '.') . ")"
+            : "{$user->name} mengajukan pembelian produksi: {$itemName} ({$qty} unit, Total Rp " . number_format($totalPrice, 0, ',', '.') . ") - Menunggu Verifikasi";
 
-            SystemActivity::create([
-                'user_id' => $ownerId,
-                'type' => 'stock_purchase_submitted',
-                'description' => $msg,
-            ]);
-        }
+        StudioHelper::logActivity(
+            $ownerId,
+            'stock_purchase_submitted',
+            "Pembelian Stok: {$itemName}",
+            $msg,
+            'fa-solid fa-cart-shopping',
+            'blue',
+            'StockTransaction',
+            (string) $trx->id,
+            $user->name
+        );
 
         return response()->json([
             'success' => true,
@@ -641,13 +667,17 @@ class StockController extends Controller
                 'reference_id' => $trx->id,
             ]);
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $ownerId,
-                    'type' => 'stock_purchase_approved',
-                    'description' => "Owner menyetujui pembelian {$trx->item_name} (Total Rp " . number_format($trx->total_price, 0, ',', '.') . "). Saldo operasional terpotong dan stok bertambah.",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $ownerId,
+                'stock_purchase_approved',
+                "Pembelian Stok Disetujui: {$trx->item_name}",
+                "{$user->name} menyetujui pembelian {$trx->item_name} (Total Rp " . number_format($trx->total_price, 0, ',', '.') . "). Saldo operasional terpotong dan stok bertambah.",
+                'fa-solid fa-circle-check',
+                'green',
+                'StockTransaction',
+                (string) $trx->id,
+                $user->name
+            );
 
             return response()->json([
                 'success' => true,
@@ -662,13 +692,17 @@ class StockController extends Controller
             $trx->rejection_reason = $reason;
             $trx->save();
 
-            if (class_exists(SystemActivity::class)) {
-                SystemActivity::create([
-                    'user_id' => $ownerId,
-                    'type' => 'stock_purchase_rejected',
-                    'description' => "Owner menolak pembelian {$trx->item_name} (Alasan: {$reason})",
-                ]);
-            }
+            StudioHelper::logActivity(
+                $ownerId,
+                'stock_purchase_rejected',
+                "Pembelian Stok Ditolak: {$trx->item_name}",
+                "{$user->name} menolak pembelian {$trx->item_name} (Alasan: {$reason})",
+                'fa-solid fa-circle-xmark',
+                'red',
+                'StockTransaction',
+                (string) $trx->id,
+                $user->name
+            );
 
             return response()->json([
                 'success' => true,
@@ -726,13 +760,17 @@ class StockController extends Controller
             'created_by' => $user->id,
         ]);
 
-        if (class_exists(SystemActivity::class)) {
-            SystemActivity::create([
-                'user_id' => $ownerId,
-                'type' => 'production_balance_topup',
-                'description' => "Owner menambahkan saldo operasional produksi sebesar Rp " . number_format($amount, 0, ',', '.') . " (Saldo sekarang: Rp " . number_format($bal->balance, 0, ',', '.') . ")",
-            ]);
-        }
+        StudioHelper::logActivity(
+            $ownerId,
+            'production_balance_topup',
+            'Top Up Saldo Produksi',
+            "{$user->name} menambahkan saldo operasional produksi sebesar Rp " . number_format($amount, 0, ',', '.') . " (Saldo sekarang: Rp " . number_format($bal->balance, 0, ',', '.') . ")",
+            'fa-solid fa-wallet',
+            'green',
+            'ProductionBalance',
+            (string) $bal->id,
+            $user->name
+        );
 
         return response()->json([
             'success' => true,

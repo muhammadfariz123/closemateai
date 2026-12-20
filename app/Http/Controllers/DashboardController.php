@@ -108,12 +108,22 @@ class DashboardController extends Controller
         if ($role === 'admin_cs') {
             $actQuery->where(function ($q) use ($actor) {
                 $q->where('actor', $actor->name)
-                  ->orWhereIn('type', ['chat_in', 'chat_out', 'follow_up', 'booking_created', 'quotation_created', 'lead_created']);
+                  ->orWhereIn('type', [
+                      'chat_in', 'chat_out', 'follow_up', 'Takeover', 'Handler',
+                      'booking_created', 'booking_updated', 'production_updated',
+                      'quotation_created', 'quotation_updated', 'quotation_approved', 'quotation_converted',
+                      'lead_created', 'lead_updated',
+                  ]);
             });
         } elseif ($role === 'production') {
             $actQuery->where(function ($q) use ($actor) {
                 $q->where('actor', $actor->name)
-                  ->orWhereIn('type', ['production_updated', 'stock_opname', 'stock_purchase']);
+                  ->orWhereIn('type', [
+                      'production_updated',
+                      'stock_item_saved',
+                      'stock_opname', 'stock_opname_submitted', 'stock_opname_approved', 'stock_opname_rejected',
+                      'stock_purchase', 'stock_purchase_submitted', 'stock_purchase_approved', 'stock_purchase_rejected',
+                  ]);
             });
         }
 

@@ -115,6 +115,9 @@ class BookingController extends Controller
             }
 
             $isExisting = false;
+            $oldPaymentStatus = null;
+            $oldProductionStatus = null;
+            $oldProductionDeadline = null;
             if ($request->has('id') && $request->input('id')) {
                 $booking = Booking::findForOwner($user->id, $request->input('id'));
                 if (!$booking) {
@@ -122,6 +125,9 @@ class BookingController extends Controller
                 }
                 $this->authorize('update', $booking);
                 $isExisting = true;
+                $oldPaymentStatus = $booking->payment_status;
+                $oldProductionStatus = $booking->production_status;
+                $oldProductionDeadline = $booking->production_deadline;
             } elseif ($request->has('quotation_id') && $request->input('quotation_id')) {
                 $booking = Booking::where('user_id', $user->id)
                     ->where('quotation_id', $request->input('quotation_id'))
@@ -131,6 +137,9 @@ class BookingController extends Controller
                     $booking->user_id = $user->id;
                 } else {
                     $isExisting = true;
+                    $oldPaymentStatus = $booking->payment_status;
+                    $oldProductionStatus = $booking->production_status;
+                    $oldProductionDeadline = $booking->production_deadline;
                 }
             } else {
                 $booking = new Booking();
@@ -369,17 +378,29 @@ class BookingController extends Controller
                 StudioHelper::syncLinkedInvoicesFromBooking($user->id, $booking);
             }
 
-            $activityType = $isExisting ? 'booking_updated' : 'booking_created';
-            if ($request->has('production_tracks') && $isExisting) {
-                $activityType = 'production_updated';
+            $isProductionUpdate = $isExisting && (
+                $request->has('production_tracks')
+                || ($request->has('production_status') && $booking->production_status !== $oldProductionStatus)
+                || ($request->has('production_deadline') && (string) $booking->production_deadline !== (string) $oldProductionDeadline)
+            );
+            $activityType = $isProductionUpdate ? 'production_updated' : ($isExisting ? 'booking_updated' : 'booking_created');
+            $activityTitle = $isProductionUpdate
+                ? "Progres Produksi Diperbarui: {$booking->client_name}"
+                : ($isExisting ? "Booking Diperbarui: {$booking->client_name}" : "Booking Baru: {$booking->client_name}");
+            $activityDesc = $isProductionUpdate
+                ? "Memperbarui progres/track produksi {$booking->client_name} (Status: {$booking->production_status})"
+                : (($isExisting ? 'Memperbarui' : 'Menambahkan') . " booking {$booking->client_name} ({$booking->package_name})");
+            if ($isExisting && $oldPaymentStatus && $booking->payment_status !== $oldPaymentStatus) {
+                $activityDesc .= " | Status pembayaran: {$oldPaymentStatus} → {$booking->payment_status}";
             }
+
             StudioHelper::logActivity(
                 $user->id,
                 $activityType,
-                $isExisting ? "Booking Diperbarui: {$booking->client_name}" : "Booking Baru: {$booking->client_name}",
-                ($isExisting ? 'Memperbarui' : 'Menambahkan') . " booking {$booking->client_name} ({$booking->package_name})",
-                'fa-regular fa-calendar-check',
-                $isExisting ? 'blue' : 'purple',
+                $activityTitle,
+                $activityDesc,
+                $isProductionUpdate ? 'fa-solid fa-clapperboard' : 'fa-regular fa-calendar-check',
+                $isProductionUpdate ? 'orange' : ($isExisting ? 'blue' : 'purple'),
                 'Booking',
                 (string) $booking->id,
                 $actor->name
@@ -481,20 +502,21 @@ class BookingController extends Controller
             }
             $this->authorize('delete', $booking);
 
+            $bookingId = (string) $booking->id;
             $clientName = $booking->client_name ?: '-';
             Payment::where('user_id', $user->id)->where('booking_id', $booking->id)->delete();
             $booking->delete();
 
-            StudioHelper::markActivitySubjectDeleted($user->id, 'Booking', (string) $id);
+            StudioHelper::markActivitySubjectDeleted($user->id, 'Booking', $bookingId);
             StudioHelper::logActivity(
                 $user->id,
                 'booking_deleted',
                 "Booking Dihapus: {$clientName}",
-                "Menghapus booking #{$id} ({$clientName})",
+                "Menghapus booking #{$bookingId} ({$clientName})",
                 'fa-regular fa-trash-can',
                 'red',
                 'Booking',
-                (string) $id,
+                $bookingId,
                 auth()->user()?->name
             );
 

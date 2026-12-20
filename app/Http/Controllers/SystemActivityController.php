@@ -31,12 +31,22 @@ class SystemActivityController extends Controller
         if ($role === 'admin_cs') {
             $query->where(function ($q) use ($actorUser) {
                 $q->where('actor', $actorUser->name)
-                  ->orWhereIn('type', ['chat_in', 'chat_out', 'follow_up', 'booking_created', 'booking_updated', 'quotation_created', 'quotation_updated', 'lead_created', 'lead_updated']);
+                  ->orWhereIn('type', [
+                      'chat_in', 'chat_out', 'follow_up', 'Takeover', 'Handler',
+                      'booking_created', 'booking_updated', 'production_updated',
+                      'quotation_created', 'quotation_updated', 'quotation_approved', 'quotation_converted',
+                      'lead_created', 'lead_updated',
+                  ]);
             });
         } elseif ($role === 'production') {
             $query->where(function ($q) use ($actorUser) {
                 $q->where('actor', $actorUser->name)
-                  ->orWhereIn('type', ['production_updated', 'stock_opname', 'stock_purchase']);
+                  ->orWhereIn('type', [
+                      'production_updated',
+                      'stock_item_saved',
+                      'stock_opname', 'stock_opname_submitted', 'stock_opname_approved', 'stock_opname_rejected',
+                      'stock_purchase', 'stock_purchase_submitted', 'stock_purchase_approved', 'stock_purchase_rejected',
+                  ]);
             });
         }
 

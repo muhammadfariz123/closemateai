@@ -696,9 +696,6 @@
                 });
                 
                 showToast("Deadline project diperbarui.");
-                if(window.logSysActivity) {
-                    window.logSysActivity('Handler', '{{ auth()->check() ? auth()->user()->business_name : "Sistem" }}', 'Memperbarui deadline project', 'Klien: ' + b.client_name, 'fa-clock', 'orange');
-                }
             } catch(e) {
                 console.error(e);
                 window.appAlert("Gagal menyimpan deadline", "Gagal");

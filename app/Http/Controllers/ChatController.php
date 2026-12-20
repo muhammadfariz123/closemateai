@@ -188,6 +188,18 @@ class ChatController extends Controller
 
         $chat->save();
 
+        StudioHelper::logActivity(
+            $user->id,
+            'Takeover',
+            $chat->is_human_takeover ? 'Mengaktifkan Human Takeover' : 'Mengaktifkan Kembali AI',
+            "Klien: " . ($chat->client_name ?: $chat->client_wa_number),
+            $chat->is_human_takeover ? 'fa-solid fa-wrench' : 'fa-solid fa-robot',
+            $chat->is_human_takeover ? 'orange' : 'purple',
+            'Chat',
+            (string) $chat->id,
+            auth()->user()?->name
+        );
+
         return response()->json(['success' => true, 'chat' => $chat]);
     }
 
@@ -226,6 +238,20 @@ class ChatController extends Controller
         $this->authorize('update', $chat);
         $chat->handled_by = strip_tags((string) $request->input('handler', ''));
         $chat->save();
+
+        $actorUser = auth()->user();
+        $handlerName = $chat->handled_by ?: ($actorUser?->name ?: 'Admin');
+        StudioHelper::logActivity(
+            $user->id,
+            'Handler',
+            !empty($chat->handled_by) ? "Mengambil Handler Chat: " . ($chat->client_name ?: $chat->client_wa_number) : "Melepas Handler Chat: " . ($chat->client_name ?: $chat->client_wa_number),
+            !empty($chat->handled_by) ? "Ditangani oleh {$handlerName}" : 'Chat kembali tanpa handler',
+            !empty($chat->handled_by) ? 'fa-solid fa-user-plus' : 'fa-solid fa-user-minus',
+            'grey',
+            'Chat',
+            (string) $chat->id,
+            $actorUser?->name
+        );
 
         return response()->json(['success' => true, 'chat' => $chat]);
     }

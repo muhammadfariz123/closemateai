@@ -1053,7 +1053,78 @@ class FinalAuditVerificationTest extends TestCase
             'user_id' => $owner->id,
             'type' => 'quotation_converted',
             'actor' => 'CS Rina Wijaya',
+            'actor_role' => 'Admin CS',
         ]);
+
+        // 5. Divisi Produksi crew updates deadline & submits stock opname -> logs exact actor name & role (not PENAPICT)
+        $prod = User::create([
+            'name' => 'Kru Dito Produksi',
+            'email' => 'dito.prod@penapict.com',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'production',
+            'owner_id' => $owner->id,
+        ]);
+        $this->actingAs($prod);
+
+        $beforeProdCount = \App\Models\SystemActivity::where('user_id', $owner->id)->count();
+        $this->postJson('/api/bookings', [
+            'id' => $bookingId,
+            'production_deadline' => '2027-01-05',
+            'production_status' => 'Editing',
+        ])->assertOk();
+        $this->assertEquals($beforeProdCount + 1, \App\Models\SystemActivity::where('user_id', $owner->id)->count());
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'production_updated',
+            'actor' => 'Kru Dito Produksi',
+            'actor_role' => 'Divisi Produksi',
+        ]);
+
+        $stockItem = \App\Models\StockItem::create([
+            'user_id' => $owner->id,
+            'name' => 'SD Card 128GB',
+            'category' => 'Perlengkapan',
+            'stock_system' => 5,
+            'min_stock' => 2,
+            'price' => 250000,
+            'unit' => 'pcs',
+        ]);
+        $this->postJson('/api/stock/opnames', [
+            'stock_item_id' => $stockItem->id,
+            'physical_stock' => 4,
+            'notes' => 'Cek fisik rutin',
+        ])->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'stock_opname_submitted',
+            'actor' => 'Kru Dito Produksi',
+            'actor_role' => 'Divisi Produksi',
+        ]);
+
+        // 6. Finance settles payment -> records Finance actor & role, and /api/activities returns team actor names
+        $finance = User::create([
+            'name' => 'Finance Dewi',
+            'email' => 'dewi.fin@penapict.com',
+            'password' => bcrypt('Secret123!'),
+            'role' => 'finance',
+            'owner_id' => $owner->id,
+        ]);
+        $this->actingAs($finance);
+        $this->postJson("/api/finance/operations/settle-payment/{$bookingId}")->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $owner->id,
+            'type' => 'payment_verified',
+            'actor' => 'Finance Dewi',
+            'actor_role' => 'Finance & Accounting',
+        ]);
+
+        // Verify /api/activities returns CS Rina Wijaya (not PENAPICT) and no duplicate browser logSysActivity in chat/production
+        $actList = $this->actingAs($cs)->getJson('/api/activities')->assertOk()->json();
+        $bookingUpdatedActors = collect($actList)->where('type', 'booking_updated')->pluck('actor')->all();
+        $this->assertContains('CS Rina Wijaya', $bookingUpdatedActors);
+
+        $this->assertStringNotContainsString('window.logSysActivity', file_get_contents(resource_path('views/production.blade.php')));
+        $this->assertStringNotContainsString('window.logSysActivity', file_get_contents(resource_path('views/chat.blade.php')));
     }
 
     public function test_bug24_all_save_endpoints_return_422_on_empty_payloads(): void
