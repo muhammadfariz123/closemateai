@@ -855,8 +855,17 @@ class InvoiceController extends Controller
 
             $linkBooking = $request->boolean('link_booking', false);
             $linkedBookingId = null;
-            if ($linkBooking && $source->booking_id && Booking::where('user_id', $user->id)->where('id', $source->booking_id)->exists()) {
-                $linkedBookingId = $source->booking_id;
+            if ($linkBooking) {
+                $requestedBookingRef = $request->input('booking_id');
+                if (!empty($requestedBookingRef)) {
+                    $targetBooking = Booking::findForOwner($user->id, $requestedBookingRef);
+                    if (!$targetBooking) {
+                        return response()->json(['success' => false, 'error' => 'Booking yang dipilih tidak ditemukan.'], 422);
+                    }
+                    $linkedBookingId = $targetBooking->id;
+                } elseif ($source->booking_id && Booking::where('user_id', $user->id)->where('id', $source->booking_id)->exists()) {
+                    $linkedBookingId = $source->booking_id;
+                }
             }
 
             $today = Carbon::now('Asia/Jakarta')->toDateString();

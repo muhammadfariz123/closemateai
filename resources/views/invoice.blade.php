@@ -1710,6 +1710,45 @@
         </div>
     </div>
 
+    <!-- RT-02: Modal Pilihan Hubungkan ke Booking Saat Menyimpan Salinan / Duplikat -->
+    <div id="copyLinkBookingModal" style="display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.55); z-index: 100001; align-items: center; justify-content: center; padding: 16px;">
+        <div style="background: white; width: 100%; max-width: 500px; border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.22); position: relative;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: #181c32;">Hubungkan Salinan ke Booking?</h3>
+                <button type="button" onclick="closeCopyLinkBookingModal()" style="background: none; border: none; cursor: pointer; color: #94a3b8; font-size: 16px; padding: 4px;"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p style="font-size: 13px; color: #475569; line-height: 1.5; margin: 0 0 16px 0;">
+                Tentukan apakah salinan invoice ini dibuat untuk tagihan termin berikutnya pada booking yang sama atau untuk klien lain yang terpisah.
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; cursor: pointer; background: #f8fafc;">
+                    <input type="radio" name="copyLinkMode" id="copyModeLinked" value="linked" onchange="toggleCopyBookingSelect()" style="margin-top: 3px;">
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600; font-size: 13px; color: #0f172a;">Hubungkan ke booking (booking yang sama)</div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Pembayaran yang dicatat pada salinan otomatis masuk ke booking dan Laporan Keuangan.</div>
+                    </div>
+                </label>
+                <div id="copyBookingSelectWrapper" style="padding: 0 4px 4px 26px; display: none;">
+                    <label for="copyBookingSelect" style="display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 6px;">Pilih Booking:</label>
+                    <select id="copyBookingSelect" class="form-control" style="width: 100%; height: 38px; font-size: 13px; border-radius: 8px;">
+                        <option value="">-- Memuat daftar booking... --</option>
+                    </select>
+                </div>
+                <label style="display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; cursor: pointer; background: #ffffff;">
+                    <input type="radio" name="copyLinkMode" id="copyModeUnlinked" value="unlinked" onchange="toggleCopyBookingSelect()" style="margin-top: 3px;">
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600; font-size: 13px; color: #0f172a;">Untuk klien lain (Tidak terhubung ke booking)</div>
+                        <div style="font-size: 12px; color: #64748b; margin-top: 2px;">Salinan tersimpan terpisah tanpa mengubah status pembayaran booking lama.</div>
+                    </div>
+                </label>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" class="btn btn-secondary" onclick="closeCopyLinkBookingModal()" style="padding: 8px 16px; border-radius: 8px;">Batal</button>
+                <button type="button" class="btn btn-primary" id="btnConfirmSaveCopyModal" onclick="confirmCopyLinkBookingModal()" style="padding: 8px 18px; border-radius: 8px;">Simpan Salinan</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Confirm Lunas Modal -->
     <div id="confirmLunasModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 100000; align-items: center; justify-content: center;">
         <div style="background: white; width: 90%; max-width: 480px; border-radius: 16px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); position: relative; display: flex; flex-direction: column;">
@@ -3550,20 +3589,94 @@ Terima kasih banyak! 🤍`;
             container.innerHTML = html;
         }
 
-        // --- Duplikat Invoice ---
-        async function duplikatInvoice(id) {
-            const inv = getSavedInvoiceById(id);
-            let linkBooking = false;
-            if (inv && inv.booking_id) {
-                linkBooking = await window.confirmModal({
-                    title: 'Hubungkan Salinan ke Booking?',
-                    message: 'Apakah salinan invoice ini untuk booking yang sama (mis. tagihan termin berikutnya)?\n\nPilih "Hubungkan ke Booking" agar pembayaran pada salinan ikut memperbarui status booking, atau "Buat Terpisah" untuk klien lain.',
-                    confirmText: 'Hubungkan ke Booking',
-                    cancelText: 'Buat Terpisah',
-                    danger: false
+        // --- Duplikat Invoice & Simpan Sebagai Salinan (RT-02) ---
+        let copyModalResolver = null;
+
+        async function populateCopyBookingOptions(preselectBookingId = null) {
+            const sel = document.getElementById('copyBookingSelect');
+            if (!sel) return;
+            if (!Array.isArray(allBookingsList) || allBookingsList.length === 0) {
+                try {
+                    const res = await fetch('/api/bookings', { headers: { 'Accept': 'application/json' } });
+                    const list = await res.json();
+                    allBookingsList = Array.isArray(list) ? list : [];
+                } catch (_) {
+                    allBookingsList = [];
+                }
+            }
+            sel.innerHTML = '<option value="">-- Pilih Booking --</option>';
+            allBookingsList.forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = String(b.id);
+                const bDateClean = cleanDateOnly(b.event_date) || '-';
+                opt.textContent = `${b.client_name || 'Klien'} (${b.package_name || b.booking_code || 'Paket'}) · ${bDateClean}`;
+                if (preselectBookingId && String(b.id) === String(preselectBookingId)) {
+                    opt.selected = true;
+                }
+                sel.appendChild(opt);
+            });
+        }
+
+        function toggleCopyBookingSelect() {
+            const isLinked = Boolean(document.getElementById('copyModeLinked')?.checked);
+            const wrap = document.getElementById('copyBookingSelectWrapper');
+            if (wrap) wrap.style.display = isLinked ? 'block' : 'none';
+        }
+
+        function openCopyLinkBookingModal(preselectBookingId = null) {
+            return new Promise(async (resolve) => {
+                copyModalResolver = resolve;
+                const modal = document.getElementById('copyLinkBookingModal');
+                const linkedRadio = document.getElementById('copyModeLinked');
+                const unlinkedRadio = document.getElementById('copyModeUnlinked');
+                if (preselectBookingId && linkedRadio) {
+                    linkedRadio.checked = true;
+                } else if (unlinkedRadio) {
+                    unlinkedRadio.checked = true;
+                }
+                toggleCopyBookingSelect();
+                if (modal) modal.style.display = 'flex';
+                await populateCopyBookingOptions(preselectBookingId);
+            });
+        }
+
+        function closeCopyLinkBookingModal() {
+            const modal = document.getElementById('copyLinkBookingModal');
+            if (modal) modal.style.display = 'none';
+            if (copyModalResolver) {
+                const resFn = copyModalResolver;
+                copyModalResolver = null;
+                resFn({ cancelled: true });
+            }
+        }
+
+        function confirmCopyLinkBookingModal() {
+            const isLinked = Boolean(document.getElementById('copyModeLinked')?.checked);
+            const chosenBookingId = document.getElementById('copyBookingSelect')?.value || '';
+            if (isLinked && !chosenBookingId) {
+                showToastNotification('Pilih booking yang ingin dihubungkan terlebih dahulu.');
+                document.getElementById('copyBookingSelect')?.focus();
+                return;
+            }
+            const modal = document.getElementById('copyLinkBookingModal');
+            if (modal) modal.style.display = 'none';
+            if (copyModalResolver) {
+                const resFn = copyModalResolver;
+                copyModalResolver = null;
+                resFn({
+                    cancelled: false,
+                    linkBooking: isLinked,
+                    bookingId: isLinked ? chosenBookingId : null
                 });
             }
+        }
 
+        async function duplikatInvoice(id) {
+            const inv = getSavedInvoiceById(id);
+            const choice = await openCopyLinkBookingModal(inv?.booking_id || null);
+            if (!choice || choice.cancelled) return;
+
+            const linkBooking = Boolean(choice.linkBooking);
             fetch(`/api/invoices/${id}/duplicate`, {
                 method: 'POST',
                 headers: {
@@ -3571,7 +3684,10 @@ Terima kasih banyak! 🤍`;
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': csrfToken
                 },
-                body: JSON.stringify({ link_booking: linkBooking })
+                body: JSON.stringify({
+                    link_booking: linkBooking,
+                    booking_id: choice.bookingId || null
+                })
             })
             .then(res => res.json())
             .then(data => {
@@ -4264,24 +4380,17 @@ Terima kasih banyak! 🤍`;
         let editingInvoiceId = null;
 
         async function simpanSebagaiSalinan() {
-            let keepBookingLink = false;
-            if (selectedBookingId) {
-                keepBookingLink = await window.confirmModal({
-                    title: 'Hubungkan Salinan ke Booking?',
-                    message: 'Apakah salinan invoice ini untuk booking yang sama (mis. tagihan termin berikutnya)?\n\nPilih "Hubungkan ke Booking" agar pembayaran pada salinan ikut memperbarui status booking, atau "Buat Terpisah" untuk klien lain.',
-                    confirmText: 'Hubungkan ke Booking',
-                    cancelText: 'Buat Terpisah',
-                    danger: false
-                });
-            }
+            const choice = await openCopyLinkBookingModal(selectedBookingId || null);
+            if (!choice || choice.cancelled) return;
+
             editingInvoiceId = null;
             if (document.getElementById('inputNoInvoice')) {
                 document.getElementById('inputNoInvoice').value = '';
             }
-            simpanInvoiceKeDatabase(true, keepBookingLink);
+            simpanInvoiceKeDatabase(true, Boolean(choice.linkBooking), choice.bookingId || null);
         }
 
-        function simpanInvoiceKeDatabase(asCopy = false, keepBookingLink = false) {
+        function simpanInvoiceKeDatabase(asCopy = false, keepBookingLink = false, overrideBookingId = null) {
             const clientNameVal = (document.getElementById('inputNamaKlien')?.value || '').trim();
             const grandTotalPreCheck = parseCurrency(document.getElementById('calcGrandTotal')?.innerText);
             if (!clientNameVal) {
@@ -4337,9 +4446,23 @@ Terima kasih banyak! 🤍`;
                 }
             }
 
+            let effBookingIdForSave = (asCopy && !keepBookingLink)
+                ? null
+                : (asCopy && keepBookingLink ? (overrideBookingId || selectedBookingId || null) : (selectedBookingId || null));
+
+            let effDp1 = dp1Val;
+            let effDp2 = dp2Val;
+            if (asCopy && !keepBookingLink) {
+                // Standalone copy for another client starts fresh with Belum Dibayar (0 DP)
+                effDp1 = 0;
+                effDp2 = 0;
+                effTotalDp = 0;
+                effRemaining = grandTotalVal;
+            }
+
             const payload = {
                 id: (!asCopy && editingInvoiceId) ? editingInvoiceId : undefined,
-                booking_id: (asCopy && !keepBookingLink) ? null : (selectedBookingId || null),
+                booking_id: effBookingIdForSave,
                 invoice_number: document.getElementById('inputNoInvoice')?.value?.trim() || '',
                 invoice_date: document.getElementById('inputTglInvoice')?.value || window.formatLocalDateYmd(new Date()),
                 vendor_name: document.getElementById('inputNamaVendor')?.value || '',
@@ -4356,8 +4479,8 @@ Terima kasih banyak! 🤍`;
                 extra_packages: extraPkgs,
                 addons: addonsList,
                 grand_total: grandTotalVal,
-                dp1_amount: dp1Val,
-                dp2_amount: dp2Val,
+                dp1_amount: effDp1,
+                dp2_amount: effDp2,
                 total_dp: effTotalDp,
                 remaining_balance: effRemaining,
                 bank_name: document.getElementById('inputNamaBank')?.value || '',
@@ -4385,6 +4508,26 @@ Terima kasih banyak! 🤍`;
             .then(data => {
                 if (data.success) {
                     editingInvoiceId = data.id || (data.invoice ? data.invoice.id : editingInvoiceId);
+                    if (asCopy) {
+                        selectedBookingId = data.invoice ? (data.invoice.booking_id || null) : effBookingIdForSave;
+                        const box = document.getElementById('bookingConnectedBox');
+                        const txt = document.getElementById('bookingConnectedText');
+                        if (box) {
+                            if (selectedBookingId) {
+                                box.style.display = 'block';
+                                const linkedObj = allBookingsList.find(b => String(b.id) === String(selectedBookingId));
+                                if (txt) txt.textContent = `Terhubung ke Booking: ${linkedObj?.client_name || clientNameVal || '-'} — ${cleanDateOnly(linkedObj?.event_date) || '-'}`;
+                            } else {
+                                box.style.display = 'none';
+                            }
+                        }
+                        if (!selectedBookingId) {
+                            if (document.getElementById('inputDP1')) document.getElementById('inputDP1').value = 'Rp 0';
+                            if (document.getElementById('inputDP2')) document.getElementById('inputDP2').value = 'Rp 0';
+                            if (document.getElementById('inputManualTotalDP')) document.getElementById('inputManualTotalDP').value = 'Rp 0';
+                            calculateTotals();
+                        }
+                    }
                     if (data.invoice_number && document.getElementById('inputNoInvoice')) {
                         document.getElementById('inputNoInvoice').value = data.invoice_number;
                         syncPreview('inputNoInvoice', 'previewNoInvoice');

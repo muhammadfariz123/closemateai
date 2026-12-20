@@ -1739,9 +1739,17 @@ class FinalAuditVerificationTest extends TestCase
             'status' => 'saved',
         ]);
 
-        // Unlinked duplicate
+        // Unlinked duplicate -> booking_id is null, and payment on it does NOT change original booking
         $unlinkedRes = $this->postJson('/api/invoices/' . $inv->id . '/duplicate', ['link_booking' => false])->assertOk();
+        $unlinkedId = $unlinkedRes->json('invoice.id');
         $this->assertNull($unlinkedRes->json('invoice.booking_id'));
+
+        // Explicit booking link from unlinked source (via "Hubungkan ke booking" dropdown option)
+        $relinkedCopyRes = $this->postJson('/api/invoices/' . $unlinkedId . '/duplicate', [
+            'link_booking' => true,
+            'booking_id' => $booking->id,
+        ])->assertOk();
+        $this->assertEquals($booking->id, $relinkedCopyRes->json('invoice.booking_id'));
 
         // Linked duplicate (same booking, next payment term)
         $linkedRes = $this->postJson('/api/invoices/' . $inv->id . '/duplicate', ['link_booking' => true])->assertOk();
@@ -1752,22 +1760,30 @@ class FinalAuditVerificationTest extends TestCase
             'booking_id' => $booking->id,
         ]);
 
-        // Recording payment on the linked copy updates the booking status & Finance paid_amount
+        // Recording DP + final settlement on the linked copy updates the booking status (DP 1 -> Lunas) & Finance Uang Masuk
         $this->postJson('/api/invoices/' . $linkedId . '/record-payment', [
             'amount' => 2000000,
             'method' => 'Transfer Bank',
-            'note' => 'Termin via Salinan Terhubung',
+            'note' => 'Termin DP via Salinan Terhubung',
         ])->assertOk();
 
         $booking->refresh();
         $this->assertEquals(2000000.0, (float) $booking->paid_amount);
         $this->assertEquals('DP 1', $booking->payment_status);
 
-        // UI renders badges and booking-link confirmation prompt for duplicate
+        $this->postJson('/api/invoices/' . $linkedId . '/mark-paid')->assertOk();
+        $booking->refresh();
+        $this->assertEquals(10000000.0, (float) $booking->paid_amount);
+        $this->assertEquals('Lunas', $booking->payment_status);
+
+        // Saving an unlinked copy keeps booking unchanged and displays both badges + Hubungkan ke booking modal in UI
         $invoiceHtml = $this->get('/invoices')->assertOk()->getContent();
         $this->assertStringContainsString('Tidak terhubung ke booking', $invoiceHtml);
         $this->assertStringContainsString('Terhubung ke Booking', $invoiceHtml);
         $this->assertStringContainsString('Hubungkan Salinan ke Booking?', $invoiceHtml);
+        $this->assertStringContainsString('id="copyLinkBookingModal"', $invoiceHtml);
+        $this->assertStringContainsString('id="copyBookingSelect"', $invoiceHtml);
+        $this->assertStringContainsString('Hubungkan ke booking', $invoiceHtml);
         $this->assertStringContainsString('link_booking: linkBooking', $invoiceHtml);
     }
 
