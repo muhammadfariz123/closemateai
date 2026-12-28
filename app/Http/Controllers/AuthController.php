@@ -263,6 +263,11 @@ class AuthController extends Controller
         if (!$user || !session('pending_2fa_user_id')) {
             return redirect('/login');
         }
+        if (!\App\Http\Middleware\EnsureTwoFactorVerified::isTwoFactorActiveFor($user)) {
+            $source = session('pending_2fa_source', 'web');
+            session()->forget(['pending_2fa_user_id', 'pending_2fa_source', 'two_factor_pending_user_id']);
+            return redirect(($source === 'hris' || $user->role === 'karyawan') ? '/hris' : ($user->isProduction() ? '/stock' : '/dashboard'));
+        }
         return view('auth.two_factor', [
             'email' => $user->email,
         ]);

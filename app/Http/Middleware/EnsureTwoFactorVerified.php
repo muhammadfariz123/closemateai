@@ -34,6 +34,12 @@ class EnsureTwoFactorVerified
             return null;
         }
 
+        // If 2FA is currently disabled for the account/workspace, clear any stale pending state and allow access
+        if (!self::isTwoFactorActiveFor($user)) {
+            session()->forget(['pending_2fa_user_id', 'pending_2fa_source', 'two_factor_pending_user_id']);
+            return null;
+        }
+
         $pending2faUserId = session('pending_2fa_user_id') ?: session('two_factor_pending_user_id');
         $isPendingExplicit = $pending2faUserId && (int) $pending2faUserId === (int) $user->id;
 

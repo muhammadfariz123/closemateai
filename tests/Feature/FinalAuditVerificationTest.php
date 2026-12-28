@@ -3269,4 +3269,59 @@ class FinalAuditVerificationTest extends TestCase
             ->firstOrFail();
         $this->assertStringContainsString('Klien Uji Hapus Total', $delLeadAct->title);
     }
+
+    public function test_temporary_2fa_disable_allows_direct_login_while_keeping_guest_auth_locked_and_settings_reenable_works(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $cs = User::create([
+            'name' => 'CS No2FA',
+            'email' => 'cs.no2fa@penapict.my.id',
+            'password' => bcrypt('SecretCS123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'two_factor_enabled' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        // Run temporary disable migration
+        $disableMig = require database_path('migrations/2026_12_28_000002_temporarily_disable_2fa_for_audit.php');
+        $disableMig->up();
+
+        $this->assertFalse((bool) $owner->fresh()->two_factor_enabled);
+        $this->assertFalse((bool) $cs->fresh()->two_factor_enabled);
+
+        // Guest still cannot access /dashboard or /hris without login
+        auth()->logout();
+        $this->get('/dashboard')->assertRedirect('/');
+        $this->get('/hris')->assertRedirect('/');
+
+        // Owner logs in directly with password -> lands straight on /dashboard (no /2fa/verify)
+        $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+        $this->get('/hris')->assertOk();
+        $this->get('/logout')->assertRedirect('/');
+
+        // Team member also logs in directly without /2fa/verify
+        $this->post('/login', [
+            'email' => 'cs.no2fa@penapict.my.id',
+            'password' => 'SecretCS123!',
+        ])->assertRedirect('/dashboard');
+        $this->get('/logout')->assertRedirect('/');
+
+        // Re-enabling 2FA via Settings immediately restores OTP enforcement for Owner & Team
+        $this->actingAs($owner->fresh())->postJson('/settings/business-profile', [
+            'two_factor_enabled' => 1,
+        ])->assertOk();
+        $this->assertTrue((bool) $owner->fresh()->two_factor_enabled);
+        $this->assertTrue((bool) $cs->fresh()->two_factor_enabled);
+
+        auth()->logout();
+        $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ])->assertRedirect('/2fa/verify');
+    }
 }
