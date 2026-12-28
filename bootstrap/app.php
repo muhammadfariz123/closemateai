@@ -54,6 +54,23 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \App\Http\Middleware\RoleMiddleware::class,
             'two_factor_verified' => \App\Http\Middleware\EnsureTwoFactorVerified::class,
         ]);
+        // RT-29: Guarantee 2FA & session checks always run strictly after session/auth on first request
+        $middleware->appendToPriorityList(
+            \Illuminate\Auth\Middleware\Authenticate::class,
+            \App\Http\Middleware\EnsureTwoFactorVerified::class
+        );
+        $middleware->appendToPriorityList(
+            \App\Http\Middleware\EnsureTwoFactorVerified::class,
+            \App\Http\Middleware\WebConsoleAccess::class
+        );
+        $middleware->appendToPriorityList(
+            \App\Http\Middleware\WebConsoleAccess::class,
+            \App\Http\Middleware\RoleMiddleware::class
+        );
+        $middleware->appendToPriorityList(
+            \App\Http\Middleware\RoleMiddleware::class,
+            \App\Http\Middleware\OwnerOnly::class
+        );
         $middleware->validateCsrfTokens(except: [
             'api/public/wa/*',
             'api/simulator/chat',

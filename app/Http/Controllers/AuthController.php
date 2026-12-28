@@ -133,12 +133,17 @@ class AuthController extends Controller
 
     protected function completeLogin(Request $request, User $user, string $method = 'password', string $source = 'web')
     {
-        auth()->login($user, true);
+        $owner = $user->getEffectiveOwner();
+        $twoFactorActive = (bool) ($user->two_factor_enabled || ($owner && $owner->two_factor_enabled));
+
+        // RT-29: Do not issue remember-me cookie before 2FA OTP is verified
+        auth()->login($user, !$twoFactorActive);
         $request->session()->regenerate();
         session([
             'hris_user_id' => $user->id,
             'last_activity_at' => time(),
         ]);
+        session()->forget(['two_factor_verified_user_id', 'two_factor_verified_at']);
 
         $emp = \App\Models\HrisEmployee::where('auth_user_id', $user->id)
             ->orWhereRaw('LOWER(email) = ?', [strtolower($user->email)])
@@ -287,7 +292,15 @@ class AuthController extends Controller
         $user->save();
 
         $source = session('pending_2fa_source', 'web');
-        session()->forget(['pending_2fa_user_id', 'pending_2fa_source']);
+        auth()->login($user, true);
+        $request->session()->regenerate();
+        session([
+            'two_factor_verified_user_id' => $user->id,
+            'two_factor_verified_at' => time(),
+            'hris_user_id' => $user->id,
+            'last_activity_at' => time(),
+        ]);
+        session()->forget(['pending_2fa_user_id', 'pending_2fa_source', 'two_factor_pending_user_id']);
 
         if ($source === 'hris' || $user->role === 'karyawan') {
             return redirect('/hris');

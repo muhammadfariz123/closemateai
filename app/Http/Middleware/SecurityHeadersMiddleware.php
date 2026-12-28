@@ -22,6 +22,28 @@ class SecurityHeadersMiddleware
         }
         $response->headers->remove('X-Powered-By');
 
+        // RT-29: Never let browser HTTP cache / bfcache serve authenticated HTML shells after logout/expiry
+        $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
+        $existingCc = strtolower(trim((string) $response->headers->get('Cache-Control', '')));
+        $isDefaultCc = $existingCc === '' || $existingCc === 'no-cache, private' || $existingCc === 'private, no-cache';
+        if (
+            $request->isMethod('GET')
+            && \Illuminate\Support\Facades\Auth::check()
+            && !$response->isRedirection()
+            && !$response instanceof \Illuminate\Http\JsonResponse
+            && !$response instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse
+            && !$response instanceof \Symfony\Component\HttpFoundation\StreamedResponse
+            && $isDefaultCc
+            && !$response->headers->has('Content-Disposition')
+            && !str_contains($contentType, 'text/csv')
+            && !str_contains($contentType, 'text/calendar')
+            && !str_contains($contentType, 'xml')
+        ) {
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+            $response->headers->set('Pragma', 'no-cache');
+            $response->headers->set('Expires', '0');
+        }
+
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');

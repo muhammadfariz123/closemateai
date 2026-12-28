@@ -3053,4 +3053,75 @@ class FinalAuditVerificationTest extends TestCase
         $this->actingAs($owner);
         $this->get('/activity')->assertOk()->assertSee('Master Paket');
     }
+
+    public function test_rt29_remember_me_and_first_request_require_2fa_before_quotations(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->update(['two_factor_enabled' => true]);
+        \Illuminate\Support\Facades\Mail::fake();
+
+        $recallerName = \Illuminate\Support\Facades\Auth::guard('web')->getRecallerName();
+
+        // 1. Password login before 2FA OTP MUST NOT issue remember-me cookie or allow /quotations
+        $loginRes = $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ]);
+        $loginRes->assertRedirect('/2fa/verify');
+        $loginRes->assertCookieMissing($recallerName);
+
+        $this->get('/quotations')->assertRedirect('/2fa/verify');
+        $this->getJson('/api/quotations')->assertStatus(401);
+
+        // 2. Verify OTP -> issues remember-me cookie and unlocks /quotations with no-store cache headers
+        $owner->refresh();
+        $owner->two_factor_code = \Illuminate\Support\Facades\Hash::make('246810');
+        $owner->two_factor_expires_at = now()->addMinutes(10);
+        $owner->save();
+        app('auth')->forgetGuards();
+
+        $verifyRes = $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '246810']);
+        $verifyRes->assertRedirect('/dashboard');
+        $verifyRes->assertCookie($recallerName);
+        $encryptedRecaller = $verifyRes->getCookie($recallerName, false)?->getValue();
+        $this->assertNotEmpty($encryptedRecaller);
+
+        $quotOk = $this->get('/quotations')->assertOk();
+        $this->assertStringContainsString('no-store', strtolower((string) $quotOk->headers->get('Cache-Control')));
+
+        // 3. RT-29 exact scenario: delete session (logout guard state & invalidate session cookie) leaving ONLY remember-me cookie
+        app('auth')->forgetGuards();
+        session()->flush();
+        session()->invalidate();
+        cache()->forget('2fa-remember-otp:' . $owner->id);
+
+        // First request to /quotations with remember-me cookie MUST redirect immediately to /2fa/verify (never 200 OK)
+        $firstReq = $this->withUnencryptedCookie($recallerName, (string) $encryptedRecaller)->get('/quotations');
+        $firstReq->assertRedirect('/2fa/verify');
+
+        // Second request to /quotations and /api/quotations BEFORE OTP MUST still remain blocked
+        $this->get('/quotations')->assertRedirect('/2fa/verify');
+        $this->getJson('/api/quotations')->assertStatus(401)->assertJson(['two_factor_required' => true]);
+        $this->get('/2fa/verify')->assertOk();
+
+        // New OTP was generated & persisted to DB for that remember-me session
+        $owner->refresh();
+        $this->assertNotNull($owner->two_factor_code);
+        $owner->two_factor_code = \Illuminate\Support\Facades\Hash::make('112233');
+        $owner->two_factor_expires_at = now()->addMinutes(10);
+        $owner->save();
+        app('auth')->forgetGuards();
+
+        $this->from('/2fa/verify')->post('/2fa/verify', ['code' => '112233'])->assertRedirect('/dashboard');
+        $this->get('/quotations')->assertOk();
+
+        // 4. Verify remember-me on /hris also redirects immediately to /2fa/verify on first request
+        app('auth')->forgetGuards();
+        session()->flush();
+        session()->invalidate();
+        cache()->forget('2fa-remember-otp:' . $owner->id);
+
+        $hrisFirstReq = $this->withUnencryptedCookie($recallerName, (string) $encryptedRecaller)->get('/hris');
+        $hrisFirstReq->assertRedirect('/2fa/verify');
+    }
 }

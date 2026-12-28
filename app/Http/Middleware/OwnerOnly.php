@@ -15,6 +15,10 @@ class OwnerOnly
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($blocked = EnsureTwoFactorVerified::enforce($request)) {
+            return $blocked;
+        }
+
         $user = auth()->user();
 
         if (!$user || !$user->hasOwnerAccess()) {

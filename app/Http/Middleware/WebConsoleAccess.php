@@ -39,6 +39,11 @@ class WebConsoleAccess
             }
             return redirect('/')->withErrors(['email' => 'Sesi Anda berakhir karena tidak aktif selama 8 jam. Silakan login kembali.']);
         }
+        // Enforce 2FA (including remember-me session restoration) before touching session activity or rendering views
+        if ($blocked = EnsureTwoFactorVerified::enforce($request)) {
+            return $blocked;
+        }
+
         session(['last_activity_at' => time()]);
 
         // Immediate revocation if team member or employee was deactivated by Owner
@@ -67,18 +72,6 @@ class WebConsoleAccess
                 }
                 return redirect('/')->withErrors(['email' => 'Akun Anda telah dinonaktifkan oleh Owner.']);
             }
-        }
-
-        // Require 2FA verification if pending (check both session keys)
-        $pending2faUserId = session('pending_2fa_user_id') ?: session('two_factor_pending_user_id');
-        if ($pending2faUserId && (int) $pending2faUserId === (int) $user->id && !$request->is('2fa*') && !$request->is('logout')) {
-            if ($request->expectsJson() || $request->is('api/*')) {
-                return response()->json([
-                    'success' => false,
-                    'error' => 'Verifikasi 2FA diperlukan sebelum mengakses fitur ini.'
-                ], 401);
-            }
-            return redirect('/2fa/verify');
         }
 
         $allowed = $user->isOwner() || $user->isAdminCs() || $user->isProduction() || $user->isFinance();
