@@ -1079,11 +1079,36 @@ class FinanceController extends Controller
                 return response()->json(['success' => false, 'message' => 'Paket tidak ditemukan'], 404);
             }
             $this->authorize('update', $pkg);
+            $oldName = (string) $pkg->name;
+            $oldPrice = (float) $pkg->price;
             $pkg->update($data);
+            \App\Services\StudioHelper::logPackageActivity(
+                $ownerId,
+                'updated',
+                (string) $pkg->name,
+                (float) $pkg->price,
+                $oldPrice,
+                'StudioPackage',
+                (string) $pkg->id,
+                $pkg->category,
+                (float) $pkg->hpp_total,
+                $oldName
+            );
             return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP berhasil diperbarui', 'data' => $pkg]);
         }
 
         $pkg = \App\Models\StudioPackage::create($data);
+        \App\Services\StudioHelper::logPackageActivity(
+            $ownerId,
+            'created',
+            (string) $pkg->name,
+            (float) $pkg->price,
+            null,
+            'StudioPackage',
+            (string) $pkg->id,
+            $pkg->category,
+            (float) $pkg->hpp_total
+        );
         return response()->json(['success' => true, 'message' => 'Paket foto & rincian HPP baru berhasil disimpan ke database', 'data' => $pkg]);
     }
 
@@ -1097,7 +1122,19 @@ class FinanceController extends Controller
         $pkg = \App\Models\StudioPackage::findForOwner($owner->id, $id);
         if ($pkg) {
             $this->authorize('delete', $pkg);
+            $pkgId = (string) $pkg->id;
+            $pkgName = (string) $pkg->name;
+            $pkgPrice = (float) $pkg->price;
             $pkg->delete();
+            \App\Services\StudioHelper::logPackageActivity(
+                $owner->id,
+                'deleted',
+                $pkgName,
+                $pkgPrice,
+                null,
+                'StudioPackage',
+                $pkgId
+            );
             return response()->json(['success' => true, 'message' => 'Paket foto berhasil dihapus']);
         }
         return response()->json(['success' => false, 'message' => 'Paket tidak ditemukan'], 404);
@@ -1141,11 +1178,34 @@ class FinanceController extends Controller
                 return response()->json(['success' => false, 'message' => 'Add-On tidak ditemukan'], 404);
             }
             $this->authorize('update', $addon);
+            $oldPrice = (float) $addon->price;
             $addon->update($data);
+            \App\Services\StudioHelper::logActivity(
+                $ownerId,
+                'addon_updated',
+                "Add-On Diperbarui: {$addon->name}",
+                "Memperbarui add-on {$addon->name}: harga dari Rp " . number_format($oldPrice, 0, ',', '.') . " menjadi Rp " . number_format((float) $addon->price, 0, ',', '.'),
+                'fa-solid fa-layer-group',
+                'orange',
+                'StudioAddon',
+                (string) $addon->id,
+                auth()->user()?->name
+            );
             return response()->json(['success' => true, 'message' => 'Item Add-On berhasil diperbarui', 'data' => $addon]);
         }
 
         $addon = \App\Models\StudioAddon::create($data);
+        \App\Services\StudioHelper::logActivity(
+            $ownerId,
+            'addon_created',
+            "Add-On Baru: {$addon->name}",
+            "Menambahkan add-on {$addon->name} ({$addon->category}) harga Rp " . number_format((float) $addon->price, 0, ',', '.'),
+            'fa-solid fa-layer-group',
+            'purple',
+            'StudioAddon',
+            (string) $addon->id,
+            auth()->user()?->name
+        );
         return response()->json(['success' => true, 'message' => 'Item Add-On baru berhasil disimpan ke database', 'data' => $addon]);
     }
 
@@ -1159,7 +1219,22 @@ class FinanceController extends Controller
         $addon = \App\Models\StudioAddon::findForOwner($owner->id, $id);
         if ($addon) {
             $this->authorize('delete', $addon);
+            $addonId = (string) $addon->id;
+            $addonName = (string) $addon->name;
+            $addonPrice = (float) $addon->price;
             $addon->delete();
+            \App\Services\StudioHelper::markActivitySubjectDeleted($owner->id, 'StudioAddon', $addonId);
+            \App\Services\StudioHelper::logActivity(
+                $owner->id,
+                'addon_deleted',
+                "Add-On Dihapus: {$addonName}",
+                "Menghapus add-on {$addonName} (harga Rp " . number_format($addonPrice, 0, ',', '.') . ")",
+                'fa-regular fa-trash-can',
+                'red',
+                'StudioAddon',
+                $addonId,
+                auth()->user()?->name
+            );
             return response()->json(['success' => true, 'message' => 'Item Add-On berhasil dihapus']);
         }
         return response()->json(['success' => false, 'message' => 'Add-On tidak ditemukan'], 404);
@@ -1594,6 +1669,7 @@ class FinanceController extends Controller
 
             $packageStats[] = [
                 'id' => $pkg->id,
+                'uuid' => $pkg->uuid,
                 'name' => $pkg->name,
                 'category' => $pkg->category ?: 'Studio',
                 'status' => $pkg->status ?: 'aktif',

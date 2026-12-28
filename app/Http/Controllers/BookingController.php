@@ -566,9 +566,23 @@ class BookingController extends Controller
             ->first();
 
         if ($pkg) {
+            $oldName = (string) $pkg->name;
+            $oldPrice = (float) $pkg->price;
             $pkg->price = $price;
             $pkg->name = $name;
             $pkg->save();
+            StudioHelper::logPackageActivity(
+                $user->id,
+                'updated',
+                (string) $pkg->name,
+                (float) $pkg->price,
+                $oldPrice,
+                'StudioPackage',
+                (string) $pkg->id,
+                $pkg->category,
+                (float) ($pkg->hpp_total ?? 0),
+                $oldName
+            );
         } else {
             $pkg = StudioPackage::create([
                 'user_id' => $user->id,
@@ -577,6 +591,17 @@ class BookingController extends Controller
                 'price' => $price,
                 'status' => 'aktif',
             ]);
+            StudioHelper::logPackageActivity(
+                $user->id,
+                'created',
+                (string) $pkg->name,
+                (float) $pkg->price,
+                null,
+                'StudioPackage',
+                (string) $pkg->id,
+                $pkg->category,
+                0.0
+            );
         }
 
         return response()->json(['success' => true, 'data' => $pkg]);
@@ -593,7 +618,19 @@ class BookingController extends Controller
             return response()->json(['success' => false, 'error' => 'Paket tidak ditemukan.'], 404);
         }
         $this->authorize('delete', $pkg);
+        $pkgId = (string) $pkg->id;
+        $pkgName = (string) $pkg->name;
+        $pkgPrice = (float) $pkg->price;
         $pkg->delete();
+        StudioHelper::logPackageActivity(
+            $user->id,
+            'deleted',
+            $pkgName,
+            $pkgPrice,
+            null,
+            'StudioPackage',
+            $pkgId
+        );
         return response()->json(['success' => true]);
     }
 

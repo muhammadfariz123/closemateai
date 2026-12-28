@@ -637,6 +637,90 @@ class StudioHelper
     }
 
     /**
+     * RT-27: Unified helper to log Master Paket creation, price/detail updates, and deletion.
+     */
+    public static function logPackageActivity(
+        int $ownerId,
+        string $action,
+        string $packageName,
+        float $newPrice,
+        ?float $oldPrice = null,
+        string $subjectType = 'StudioPackage',
+        string $subjectId = '',
+        ?string $category = null,
+        ?float $hppTotal = null,
+        ?string $oldName = null
+    ): void {
+        $newPriceFmt = 'Rp ' . number_format($newPrice, 0, ',', '.');
+        $actorName = Auth::user()?->name;
+
+        if ($action === 'created') {
+            $parts = ["Menambahkan paket {$packageName}" . ($category ? " ({$category})" : '') . " dengan harga {$newPriceFmt}"];
+            if ($hppTotal !== null) {
+                $parts[] = 'HPP Rp ' . number_format($hppTotal, 0, ',', '.');
+            }
+            self::logActivity(
+                $ownerId,
+                'package_created',
+                "Paket Baru: {$packageName}",
+                implode(' · ', $parts),
+                'fa-solid fa-box-open',
+                'purple',
+                $subjectType,
+                $subjectId,
+                $actorName
+            );
+            return;
+        }
+
+        if ($action === 'updated') {
+            $changes = [];
+            if ($oldName !== null && $oldName !== $packageName) {
+                $changes[] = "nama diubah dari {$oldName} menjadi {$packageName}";
+            }
+            if ($oldPrice !== null && abs($oldPrice - $newPrice) >= 0.01) {
+                $oldPriceFmt = 'Rp ' . number_format($oldPrice, 0, ',', '.');
+                $changes[] = "harga diubah dari {$oldPriceFmt} menjadi {$newPriceFmt}";
+            } else {
+                $changes[] = "harga {$newPriceFmt}";
+            }
+            if ($hppTotal !== null) {
+                $changes[] = 'HPP Rp ' . number_format($hppTotal, 0, ',', '.');
+            }
+
+            self::logActivity(
+                $ownerId,
+                'package_updated',
+                "Paket Diperbarui: {$packageName}",
+                "Memperbarui paket {$packageName}: " . implode(', ', $changes),
+                'fa-solid fa-pen-to-square',
+                'orange',
+                $subjectType,
+                $subjectId,
+                $actorName
+            );
+            return;
+        }
+
+        if ($action === 'deleted') {
+            if ($subjectId !== '') {
+                self::markActivitySubjectDeleted($ownerId, $subjectType, $subjectId);
+            }
+            self::logActivity(
+                $ownerId,
+                'package_deleted',
+                "Paket Dihapus: {$packageName}",
+                "Menghapus paket {$packageName} (harga {$newPriceFmt})",
+                'fa-regular fa-trash-can',
+                'red',
+                $subjectType,
+                $subjectId,
+                $actorName
+            );
+        }
+    }
+
+    /**
      * Mark previous activities referencing a deleted subject as deleted.
      */
     public static function markActivitySubjectDeleted(int $ownerId, string $subjectType, string $subjectId): void
@@ -664,6 +748,9 @@ class StudioHelper
                 'Quotation' => \App\Models\Quotation::class,
                 'FinancialExpense' => \App\Models\FinancialExpense::class,
                 'Chat' => \App\Models\Chat::class,
+                'StudioPackage' => \App\Models\StudioPackage::class,
+                'StudioAddon' => \App\Models\StudioAddon::class,
+                'InvoicePackage' => \App\Models\InvoicePackage::class,
             ];
 
             $idsByType = [];

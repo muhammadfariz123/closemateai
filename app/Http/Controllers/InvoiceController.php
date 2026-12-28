@@ -1136,10 +1136,38 @@ class InvoiceController extends Controller
             $discount = (float) $this->parseNumber($request->input('discount', 0));
 
             if ($name !== '') {
-                InvoicePackage::updateOrCreate(
-                    ['user_id' => $user->id, 'name' => $name],
-                    ['price' => $price, 'discount' => $discount]
-                );
+                $existing = InvoicePackage::where('user_id', $user->id)->where('name', $name)->first();
+                if ($existing) {
+                    $oldPrice = (float) $existing->price;
+                    $existing->update(['price' => $price, 'discount' => $discount]);
+                    StudioHelper::logPackageActivity(
+                        $user->id,
+                        'updated',
+                        $name,
+                        $price,
+                        $oldPrice,
+                        'InvoicePackage',
+                        (string) $existing->id,
+                        'Invoice'
+                    );
+                } else {
+                    $created = InvoicePackage::create([
+                        'user_id' => $user->id,
+                        'name' => $name,
+                        'price' => $price,
+                        'discount' => $discount,
+                    ]);
+                    StudioHelper::logPackageActivity(
+                        $user->id,
+                        'created',
+                        $name,
+                        $price,
+                        null,
+                        'InvoicePackage',
+                        (string) $created->id,
+                        'Invoice'
+                    );
+                }
             }
 
             $extraPackages = $request->input('extra_packages', []);
@@ -1147,13 +1175,40 @@ class InvoiceController extends Controller
                 foreach ($extraPackages as $extra) {
                     $eName = strip_tags(trim((string) ($extra['name'] ?? '')));
                     if ($eName !== '') {
-                        InvoicePackage::updateOrCreate(
-                            ['user_id' => $user->id, 'name' => $eName],
-                            [
-                                'price' => (float) $this->parseNumber($extra['price'] ?? 0),
-                                'discount' => (float) $this->parseNumber($extra['discount'] ?? 0),
-                            ]
-                        );
+                        $ePrice = (float) $this->parseNumber($extra['price'] ?? 0);
+                        $eDiscount = (float) $this->parseNumber($extra['discount'] ?? 0);
+                        $existingExtra = InvoicePackage::where('user_id', $user->id)->where('name', $eName)->first();
+                        if ($existingExtra) {
+                            $oldExtraPrice = (float) $existingExtra->price;
+                            $existingExtra->update(['price' => $ePrice, 'discount' => $eDiscount]);
+                            StudioHelper::logPackageActivity(
+                                $user->id,
+                                'updated',
+                                $eName,
+                                $ePrice,
+                                $oldExtraPrice,
+                                'InvoicePackage',
+                                (string) $existingExtra->id,
+                                'Invoice'
+                            );
+                        } else {
+                            $createdExtra = InvoicePackage::create([
+                                'user_id' => $user->id,
+                                'name' => $eName,
+                                'price' => $ePrice,
+                                'discount' => $eDiscount,
+                            ]);
+                            StudioHelper::logPackageActivity(
+                                $user->id,
+                                'created',
+                                $eName,
+                                $ePrice,
+                                null,
+                                'InvoicePackage',
+                                (string) $createdExtra->id,
+                                'Invoice'
+                            );
+                        }
                     }
                 }
             }
@@ -1179,7 +1234,20 @@ class InvoiceController extends Controller
                 return response()->json(['success' => false, 'error' => 'Paket tidak ditemukan.'], 404);
             }
             $this->authorize('delete', $pkg);
+            $pkgId = (string) $pkg->id;
+            $pkgName = (string) $pkg->name;
+            $pkgPrice = (float) $pkg->price;
             $pkg->delete();
+            StudioHelper::logPackageActivity(
+                $user->id,
+                'deleted',
+                $pkgName,
+                $pkgPrice,
+                null,
+                'InvoicePackage',
+                $pkgId,
+                'Invoice'
+            );
             return response()->json(['success' => true, 'packages' => $this->getPackages()->original]);
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'error' => $e->getMessage()], 500);

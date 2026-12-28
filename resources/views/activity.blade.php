@@ -97,6 +97,7 @@
         .icon-green { background-color: rgba(80, 205, 137, 0.1); color: var(--success); }
         .icon-blue { background-color: rgba(0, 158, 253, 0.1); color: #009efd; }
         .icon-orange { background-color: rgba(255, 199, 0, 0.1); color: var(--warning); }
+        .icon-red { background-color: rgba(239, 68, 68, 0.12); color: #ef4444; }
         .icon-grey { background-color: rgba(161, 165, 183, 0.1); color: var(--text-muted); }
         
         .activity-details { flex: 1; min-width: 0; }
@@ -284,6 +285,7 @@
                 <div class="badge-tab" onclick="setMainFilter('Handler')">Handler</div>
                 <div class="badge-tab" onclick="setMainFilter('Takeover')">Takeover</div>
                 <div class="badge-tab" onclick="setMainFilter('Lead')">Lead</div>
+                <div class="badge-tab" onclick="setMainFilter('Master Paket')">Master Paket</div>
             </div>
             <div class="filter-row" style="border-top: 1px solid var(--border-color); padding-top: 20px;" id="sub_filters">
                 <div class="badge-tab active-gray" style="border: none;" onclick="setSubFilter('Semua Anggota')">Semua Anggota</div>
@@ -364,6 +366,9 @@
             
             let filtered = sysActivities.filter(a => {
                 let matchMain = (currentMainFilter === 'Semua') || (a.type === currentMainFilter);
+                if (currentMainFilter === 'Master Paket') {
+                    matchMain = ['package_created', 'package_updated', 'package_deleted', 'addon_created', 'addon_updated', 'addon_deleted'].includes(a.type);
+                }
                 
                 let matchSub = true;
                 if (currentSubFilter === 'Owner' || currentSubFilter === 'PENAPICT (Owner)') {

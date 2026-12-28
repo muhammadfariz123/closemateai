@@ -36,6 +36,7 @@ class SystemActivityController extends Controller
                       'booking_created', 'booking_updated', 'production_updated',
                       'quotation_created', 'quotation_updated', 'quotation_approved', 'quotation_converted',
                       'lead_created', 'lead_updated',
+                      'package_created', 'package_updated', 'package_deleted',
                   ]);
             });
         } elseif ($role === 'production') {
@@ -75,6 +76,9 @@ class SystemActivityController extends Controller
                     'Balasan AI' => 'Balasan AI',
                     'invoice_created' => 'Invoice Baru Dibuat',
                     'quotation_created' => 'Quotation Baru Dibuat',
+                    'package_created' => 'Paket Baru',
+                    'package_updated' => 'Paket Diperbarui',
+                    'package_deleted' => 'Paket Dihapus',
                     'follow_up' => 'Follow-Up Otomatis',
                     'Lead' => 'Aktivitas Lead',
                     default => ucwords(str_replace('_', ' ', $item->type ?: 'Aktivitas Sistem')),

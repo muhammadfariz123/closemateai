@@ -2915,4 +2915,142 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertTrue($fakePrice['blocked_unverified_price']);
         $this->assertContains(9000000, $fakePrice['unverified_amounts']);
     }
+
+    public function test_rt27_master_package_crud_logs_activity_with_old_and_new_prices(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $financeUser = User::create([
+            'name' => 'Rani Finance',
+            'email' => 'rani.finance.rt27@penapict.my.id',
+            'password' => bcrypt('Finance123!'),
+            'role' => 'finance',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+
+        // 1. Finance creates a Master Paket -> logs "Paket Baru: Paket Elegant" with real actor name
+        $this->actingAs($financeUser);
+        $createRes = $this->postJson('/api/finance/packages', [
+            'name' => 'Paket Elegant',
+            'category' => 'Wedding',
+            'price' => 2300000,
+            'status' => 'aktif',
+            'cost_cetak' => 200000,
+            'cost_kru' => 300000,
+        ])->assertOk()->assertJson(['success' => true])->json();
+
+        $pkgId = $createRes['data']['id'] ?? null;
+        $pkgUuid = $createRes['data']['uuid'] ?? $pkgId;
+        $this->assertNotNull($pkgId);
+
+        $createdAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'package_created')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame('Rani Finance', $createdAct->actor);
+        $this->assertSame('Finance & Accounting', $createdAct->actor_role);
+        $this->assertSame('Paket Baru: Paket Elegant', $createdAct->title);
+        $this->assertStringContainsString('Rp 2.300.000', $createdAct->desc);
+
+        // 2. Owner edits the package price (2.300.000 -> 1.300.000) -> logs old & new prices with Owner actor
+        $this->actingAs($owner);
+        $this->postJson('/api/finance/packages', [
+            'id' => $pkgUuid,
+            'name' => 'Paket Elegant',
+            'category' => 'Wedding',
+            'price' => 1300000,
+            'status' => 'aktif',
+            'cost_cetak' => 200000,
+            'cost_kru' => 300000,
+        ])->assertOk()->assertJson(['success' => true]);
+
+        $updatedAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'package_updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame($owner->name, $updatedAct->actor);
+        $this->assertSame('Paket Diperbarui: Paket Elegant', $updatedAct->title);
+        $this->assertStringContainsString('Rp 2.300.000', $updatedAct->desc);
+        $this->assertStringContainsString('Rp 1.300.000', $updatedAct->desc);
+
+        // 3. Delete Master Paket -> logs deletion & flags earlier activities as deleted subject
+        $this->deleteJson("/api/finance/packages/{$pkgUuid}")
+            ->assertOk()
+            ->assertJson(['success' => true]);
+
+        $deletedAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'package_deleted')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame('Paket Dihapus: Paket Elegant', $deletedAct->title);
+        $this->assertStringContainsString('Rp 1.300.000', $deletedAct->desc);
+
+        $activities = $this->getJson('/api/activities')->assertOk()->json();
+        $types = collect($activities)->pluck('type')->all();
+        $this->assertContains('package_created', $types);
+        $this->assertContains('package_updated', $types);
+        $this->assertContains('package_deleted', $types);
+
+        $createdInFeed = collect($activities)->firstWhere('id', $createdAct->id);
+        $this->assertTrue((bool) ($createdInFeed['is_deleted_subject'] ?? false));
+
+        // 4. Booking & Invoice package save/update/delete routes also log via StudioHelper::logActivity
+        $cs = User::create([
+            'name' => 'Dina CS',
+            'email' => 'dina.cs.rt27@penapict.my.id',
+            'password' => bcrypt('CsPass123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+        $this->actingAs($cs);
+        $bkPkgCreate = $this->postJson('/api/bookings/packages', [
+            'name' => 'Paket Intimate',
+            'price' => 3500000,
+        ])->assertOk()->json();
+        $this->postJson('/api/bookings/packages', [
+            'name' => 'Paket Intimate',
+            'price' => 3900000,
+        ])->assertOk();
+
+        $bkUpdateAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'package_updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame('Dina CS', $bkUpdateAct->actor);
+        $this->assertStringContainsString('Rp 3.500.000', $bkUpdateAct->desc);
+        $this->assertStringContainsString('Rp 3.900.000', $bkUpdateAct->desc);
+
+        $this->deleteJson('/api/bookings/packages/' . ($bkPkgCreate['data']['uuid'] ?? $bkPkgCreate['data']['id']))
+            ->assertOk();
+
+        $this->actingAs($financeUser);
+        $this->postJson('/api/invoices/save-package', [
+            'name' => 'Paket Prewed Outdoor',
+            'price' => 4500000,
+            'discount' => 0,
+        ])->assertOk();
+        $invPkg = \App\Models\InvoicePackage::where('user_id', $owner->id)
+            ->where('name', 'Paket Prewed Outdoor')
+            ->firstOrFail();
+        $this->postJson('/api/invoices/save-package', [
+            'name' => 'Paket Prewed Outdoor',
+            'price' => 5000000,
+            'discount' => 0,
+        ])->assertOk();
+
+        $invUpdateAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'package_updated')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertStringContainsString('Rp 4.500.000', $invUpdateAct->desc);
+        $this->assertStringContainsString('Rp 5.000.000', $invUpdateAct->desc);
+
+        $this->deleteJson('/api/invoices/packages/' . ($invPkg->uuid ?? $invPkg->id))
+            ->assertOk();
+
+        // /activity view includes Master Paket filter pill
+        $this->actingAs($owner);
+        $this->get('/activity')->assertOk()->assertSee('Master Paket');
+    }
 }
