@@ -1,6 +1,5 @@
-const CACHE_NAME = 'studio-hris-v3';
+const CACHE_NAME = 'studio-hris-v4';
 const ASSETS = [
-  '/hris',
   '/manifest.json',
   '/hris-icon-192.png',
   '/hris-icon-512.png',
@@ -58,12 +57,16 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .catch(async () => {
+        // Never serve cached authenticated /hris HTML; always show clean offline notice with reload
+        if (e.request.mode === 'navigate' && url.pathname.startsWith('/hris')) {
+          return new Response(OFFLINE_HTML, {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          });
+        }
         const cached = await caches.match(e.request);
         if (cached) return cached;
-        if (e.request.mode === 'navigate' && url.pathname.startsWith('/hris')) {
-          const fallback = await caches.match('/hris');
-          if (fallback) return fallback;
-        }
         return new Response(OFFLINE_HTML, {
           status: 503,
           statusText: 'Service Unavailable',

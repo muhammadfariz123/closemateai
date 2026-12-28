@@ -264,10 +264,10 @@ Route::middleware(['auth', 'web_console'])->group(function () {
 });
 
 // ========================================================
-// HRIS Mobile App (Unified Authentication via Main Session)
+// HRIS Mobile App (Unified Authentication & Mandatory 2FA)
 // ========================================================
 Route::get('/hris', [\App\Http\Controllers\HrisController::class, 'index'])
-    ->middleware('two_factor_verified')
+    ->middleware(['auth', 'two_factor_verified'])
     ->name('hris');
 
 Route::middleware(['auth', 'two_factor_verified'])->group(function () {

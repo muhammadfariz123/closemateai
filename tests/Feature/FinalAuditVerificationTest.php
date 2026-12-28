@@ -3123,5 +3123,57 @@ class FinalAuditVerificationTest extends TestCase
 
         $hrisFirstReq = $this->withUnencryptedCookie($recallerName, (string) $encryptedRecaller)->get('/hris');
         $hrisFirstReq->assertRedirect('/2fa/verify');
+
+        // 5. ALL internal pages & HRIS MUST redirect to login (/) when completely unauthenticated (guest)
+        auth()->logout();
+        app('auth')->forgetGuards();
+        session()->flush();
+        session()->invalidate();
+
+        $internalPages = [
+            '/hris',
+            '/dashboard',
+            '/leads',
+            '/chat',
+            '/followup',
+            '/booking',
+            '/production',
+            '/quotations',
+            '/invoice',
+            '/activity',
+            '/stock',
+            '/knowledge',
+            '/finance',
+            '/settings',
+            '/team',
+        ];
+        foreach ($internalPages as $pageUrl) {
+            $this->get($pageUrl)->assertRedirect('/');
+        }
+
+        $internalApis = [
+            '/api/hris/initial-data',
+            '/api/quotations',
+            '/api/bookings',
+            '/api/invoices',
+            '/api/finance/analytics',
+            '/api/activities',
+        ];
+        foreach ($internalApis as $apiUrl) {
+            $this->getJson($apiUrl)->assertStatus(401);
+        }
+
+        // 6. When logged in but OTP NOT verified yet, EVERY internal page MUST redirect to /2fa/verify
+        $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ])->assertRedirect('/2fa/verify');
+
+        foreach ($internalPages as $pageUrl) {
+            $this->get($pageUrl)->assertRedirect('/2fa/verify');
+        }
+        foreach ($internalApis as $apiUrl) {
+            $this->getJson($apiUrl)->assertStatus(401);
+        }
     }
 }

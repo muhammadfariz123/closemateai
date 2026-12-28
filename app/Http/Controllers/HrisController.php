@@ -113,8 +113,7 @@ class HrisController extends Controller
             }
         }
 
-        $owner = User::where('role', 'owner')->first() ?: User::first();
-        return $owner ? $owner->id : 1;
+        abort(401, 'Unauthorized');
     }
 
     /**
@@ -179,6 +178,10 @@ class HrisController extends Controller
      */
     public function index(Request $request)
     {
+        if (!Auth::check() && !session('hris_user_id')) {
+            return redirect('/');
+        }
+
         $ownerId = $this->getOwnerId();
         $this->ensureDefaultData($ownerId);
 

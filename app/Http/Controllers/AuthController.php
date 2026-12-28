@@ -394,7 +394,7 @@ class AuthController extends Controller
         ], 403);
     }
 
-    public function verifyEmail($id, $hash)
+    public function verifyEmail(Request $request, $id, $hash)
     {
         $user = User::findOrFail($id);
 
@@ -406,8 +406,7 @@ class AuthController extends Controller
             $user->markEmailAsVerified();
         }
 
-        auth()->login($user);
-        return redirect('/dashboard');
+        return $this->completeLogin($request, $user, 'email_verify', 'web');
     }
 
     public function logout(Request $request)
