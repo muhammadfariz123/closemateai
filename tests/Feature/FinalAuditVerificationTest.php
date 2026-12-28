@@ -3386,4 +3386,58 @@ class FinalAuditVerificationTest extends TestCase
             $this->getJson($api)->assertStatus(401);
         }
     }
+
+    public function test_staging_setup_command_seeds_isolated_multi_role_accounts_and_blocks_production(): void
+    {
+        // 1. Must refuse to run if APP_URL points to penapict.my.id
+        $origUrl = config('app.url');
+        config(['app.url' => 'https://penapict.my.id']);
+        try {
+            $this->artisan('staging:setup')->assertExitCode(1);
+            $this->artisan('staging:otp')->assertExitCode(1);
+        } finally {
+            config(['app.url' => $origUrl]);
+        }
+
+        // 2. Runs cleanly in staging/testing URL and populates all staging roles, packages & HRIS studio GPS
+        config(['app.url' => 'http://127.0.0.1:8088']);
+        $this->artisan('staging:setup')->assertExitCode(0);
+
+        foreach ([
+            User::OWNER_EMAIL => 'owner',
+            'cs.staging@penapict.my.id' => 'admin_cs',
+            'produksi.staging@penapict.my.id' => 'production',
+            'finance.staging@penapict.my.id' => 'finance',
+            'crew.staging@penapict.my.id' => 'karyawan',
+            'vendorb.staging@penapict.my.id' => 'owner',
+        ] as $email => $role) {
+            $this->assertDatabaseHas('users', [
+                'email' => $email,
+                'role' => $role,
+                'two_factor_enabled' => 1,
+            ]);
+        }
+
+        $owner = User::where('email', User::OWNER_EMAIL)->firstOrFail();
+        $this->assertDatabaseHas('studio_packages', [
+            'user_id' => $owner->id,
+            'name' => 'Wedding Signature',
+            'status' => 'aktif',
+        ]);
+        $this->assertDatabaseHas('studio_packages', [
+            'user_id' => $owner->id,
+            'name' => 'Paket Promo Lama (Nonaktif)',
+            'status' => 'nonaktif',
+        ]);
+
+        // RT-26 check: inactive 80jt package must NOT leak to AI prompt
+        $prompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Calon Klien');
+        $this->assertStringContainsString('Wedding Signature', $prompt);
+        $this->assertStringNotContainsString('Paket Promo Lama', $prompt);
+        $this->assertStringNotContainsString('80.000.000', $prompt);
+
+        // SEC-09 check on seeded Admin CS
+        $cs = User::where('email', 'cs.staging@penapict.my.id')->firstOrFail();
+        $this->actingAs($cs)->getJson('/api/finance/analytics')->assertStatus(403);
+    }
 }

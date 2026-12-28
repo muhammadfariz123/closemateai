@@ -94,11 +94,16 @@ RUN echo '#!/bin/bash\n\
     php artisan migrate --force >> /var/www/html/storage/logs/migrate.log 2>&1 || true\n\
     php artisan storage:link || true\n\
     \n\
-    # Enforce production mode and APP_DEBUG=false (RT-06)\n\
+    # Enforce production/staging security mode and APP_DEBUG=false (RT-06)\n\
     export APP_ENV="${APP_ENV:-production}"\n\
-    if [ "$APP_ENV" = "production" ]; then\n\
+    if [ "$APP_ENV" = "production" ] || [ "$APP_ENV" = "staging" ]; then\n\
     export APP_DEBUG=false\n\
     php artisan config:cache || true\n\
+    fi\n\
+    \n\
+    # Seed isolated staging test accounts ONLY when explicitly enabled in staging env\n\
+    if [ "$APP_ENV" = "staging" ] && [ "${STAGING_AUTO_SETUP:-false}" = "true" ]; then\n\
+    php artisan staging:setup --if-empty || true\n\
     fi\n\
     \n\
     # Ensure today daily persistent backup exists (RT-05)\n\
