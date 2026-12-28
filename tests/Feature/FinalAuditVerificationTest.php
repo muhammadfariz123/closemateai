@@ -3176,4 +3176,97 @@ class FinalAuditVerificationTest extends TestCase
             $this->getJson($apiUrl)->assertStatus(401);
         }
     }
+
+    public function test_rt28_quotation_auto_lead_logged_and_cleanup_choices_on_draft_delete(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $cs = User::create([
+            'name' => 'Maya CS RT28',
+            'email' => 'maya.cs.rt28@penapict.my.id',
+            'password' => bcrypt('SecretCS123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'email_verified_at' => now(),
+        ]);
+
+        $this->actingAs($cs);
+
+        // 1. Save Draft quotation with phone -> auto-creates lead with source_quotation_id and logs "Lead Baru dari Penawaran"
+        $q1Res = $this->postJson('/api/quotations', [
+            'client' => 'Klien Salah Nama RT28',
+            'phone' => '081299988877',
+            'venue' => 'Hotel Santika',
+            'event_date' => '2027-06-15',
+            'status' => 'Draft',
+            'items' => [
+                ['name' => 'Paket Wedding Silver', 'qty' => 1, 'satuan' => 'Paket', 'harga' => 7500000],
+            ],
+            'grandTotal' => 7500000,
+        ])->assertOk()->json();
+
+        $q1Id = $q1Res['id'];
+        $lead1 = \App\Models\Chat::where('user_id', $owner->id)
+            ->where('source_quotation_id', $q1Id)
+            ->firstOrFail();
+        $this->assertSame('Proposal Sent', $lead1->status);
+        $this->assertDatabaseHas('quotations', ['id' => $q1Id, 'lead_id' => $lead1->id]);
+
+        $autoLeadLog = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'lead_created')
+            ->where('subject_id', (string) $lead1->id)
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertStringContainsString('Lead Baru dari Penawaran', $autoLeadLog->title);
+        $this->assertSame('Maya CS RT28', $autoLeadLog->actor);
+
+        // API /api/quotations exposes auto_lead metadata for confirmation modal
+        $list1 = $this->getJson('/api/quotations')->assertOk()->json();
+        $item1 = collect($list1)->firstWhere('id', $q1Id);
+        $this->assertNotNull($item1['auto_lead']);
+        $this->assertSame($lead1->id, $item1['auto_lead']['id']);
+
+        // 2. Deleting Draft quotation with lead_action=mark marks lead status as "Penawaran dihapus" & logs it
+        $this->deleteJson("/api/quotations/{$q1Id}?lead_action=mark")
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'lead_action' => 'marked',
+                'affected_lead_status' => 'Penawaran dihapus',
+            ]);
+        $this->assertSame('Penawaran dihapus', $lead1->fresh()->status);
+        $this->get('/leads')->assertOk()->assertSee('Penawaran dihapus');
+
+        // 3. Second Draft quotation deleted with lead_action=delete removes both quotation and auto-created lead from DB
+        $q2Res = $this->postJson('/api/quotations', [
+            'client' => 'Klien Uji Hapus Total',
+            'phone' => '081277766655',
+            'status' => 'Draft',
+            'items' => [
+                ['name' => 'Paket Dokumentasi', 'qty' => 1, 'satuan' => 'Paket', 'harga' => 4500000],
+            ],
+            'grandTotal' => 4500000,
+        ])->assertOk()->json();
+
+        $q2Id = $q2Res['id'];
+        $lead2 = \App\Models\Chat::where('user_id', $owner->id)
+            ->where('source_quotation_id', $q2Id)
+            ->firstOrFail();
+
+        $this->deleteJson("/api/quotations/{$q2Id}?lead_action=delete")
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'lead_action' => 'deleted',
+            ]);
+
+        $this->assertDatabaseMissing('quotations', ['id' => $q2Id]);
+        $this->assertDatabaseMissing('chats', ['id' => $lead2->id]);
+
+        // Activity log records deletion of both lead and quotation, and /api/activities flags deleted lead log
+        $delLeadAct = \App\Models\SystemActivity::where('user_id', $owner->id)
+            ->where('type', 'lead_deleted')
+            ->where('subject_id', (string) $lead2->id)
+            ->firstOrFail();
+        $this->assertStringContainsString('Klien Uji Hapus Total', $delLeadAct->title);
+    }
 }

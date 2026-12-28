@@ -544,21 +544,87 @@ function handleSearch(query) {
     renderQuotationsList();
 }
 
-async function deleteQuotation(id) {
-    const ok = await window.confirmModal({
-        title: 'Hapus Penawaran',
-        message: 'Yakin ingin menghapus penawaran ini? Penawaran yang sudah disetujui atau dikonversi menjadi booking tidak akan bisa dihapus (gunakan Arsip).',
-        confirmText: 'Hapus',
-        danger: true
+function confirmQuotationDeleteOptions(quote) {
+    const leadName = quote?.auto_lead?.client_name || quote?.client || 'Klien';
+    return new Promise((resolve) => {
+        const prev = document.getElementById('rt28DeleteQuotationModal');
+        if (prev) prev.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'rt28DeleteQuotationModal';
+        overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#fff;border-radius:14px;max-width:480px;width:100%;padding:22px 24px;box-shadow:0 20px 50px rgba(0,0,0,0.2);font-family:inherit;';
+
+        const title = document.createElement('h3');
+        title.style.cssText = 'margin:0 0 8px 0;font-size:16px;font-weight:700;color:#181c32;';
+        title.textContent = 'Hapus Penawaran & Kelola Lead Terkait';
+
+        const desc = document.createElement('p');
+        desc.style.cssText = 'margin:0 0 18px 0;font-size:13px;color:#475569;line-height:1.55;';
+        desc.textContent = `Penawaran ini sebelumnya otomatis membuat lead "${leadName}" di Leads CRM. Pilih tindakan terhadap lead tersebut saat penawaran dihapus:`;
+
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+
+        const makeBtn = (label, bg, color, border, val) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = label;
+            btn.style.cssText = `width:100%;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;background:${bg};color:${color};border:${border};text-align:center;`;
+            btn.onclick = () => {
+                overlay.remove();
+                resolve(val);
+            };
+            return btn;
+        };
+
+        actions.appendChild(makeBtn('Hapus Penawaran & Hapus Lead', '#dc2626', '#ffffff', 'none', 'delete'));
+        actions.appendChild(makeBtn('Hapus Penawaran, Tandai Lead "Penawaran dihapus"', '#f59e0b', '#ffffff', 'none', 'mark'));
+        actions.appendChild(makeBtn('Batal', '#ffffff', '#334155', '1px solid #e2e8f0', null));
+
+        card.appendChild(title);
+        card.appendChild(desc);
+        card.appendChild(actions);
+        overlay.appendChild(card);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) {
+                overlay.remove();
+                resolve(null);
+            }
+        });
+        document.body.appendChild(overlay);
     });
-    if (!ok) return;
+}
+
+async function deleteQuotation(id) {
+    const q = (globalQuotations || []).find(item => String(item.id) === String(id));
+    let leadAction = 'mark';
+
+    if (q && q.auto_lead) {
+        const chosen = await confirmQuotationDeleteOptions(q);
+        if (!chosen) return;
+        leadAction = chosen;
+    } else {
+        const ok = await window.confirmModal({
+            title: 'Hapus Penawaran',
+            message: 'Yakin ingin menghapus penawaran ini? Penawaran yang sudah disetujui atau dikonversi menjadi booking tidak akan bisa dihapus (gunakan Arsip).',
+            confirmText: 'Hapus',
+            danger: true
+        });
+        if (!ok) return;
+    }
+
     const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-    fetch('/api/quotations/' + id, {
+    fetch('/api/quotations/' + id + '?lead_action=' + encodeURIComponent(leadAction), {
         method: 'DELETE',
         headers: {
+            'Content-Type': 'application/json',
             'Accept': 'application/json',
             'X-CSRF-TOKEN': csrfToken
-        }
+        },
+        body: JSON.stringify({ lead_action: leadAction })
     })
         .then(async res => {
             const json = await res.json().catch(() => ({}));
@@ -566,7 +632,14 @@ async function deleteQuotation(id) {
                 if (window.showToast) window.showToast(json.error || 'Gagal menghapus penawaran', 'fa-triangle-exclamation');
                 return;
             }
-            if (window.showToast) window.showToast('Penawaran berhasil dihapus!');
+            if (window.showToast) {
+                const msg = json.lead_action === 'deleted'
+                    ? 'Penawaran dan lead terkait berhasil dihapus!'
+                    : (json.lead_action === 'marked'
+                        ? 'Penawaran dihapus & status lead ditandai "Penawaran dihapus".'
+                        : 'Penawaran berhasil dihapus!');
+                window.showToast(msg);
+            }
             loadQuotations();
         })
         .catch(e => {

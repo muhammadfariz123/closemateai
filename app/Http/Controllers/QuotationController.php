@@ -41,7 +41,41 @@ class QuotationController extends Controller
             });
         }
 
-        return response()->json($query->orderBy('created_at', 'desc')->get());
+        $quotations = $query->orderBy('created_at', 'desc')->get();
+
+        // RT-28: Expose auto-created linked lead metadata so delete flow can offer Lead cleanup choices
+        if (\Illuminate\Support\Facades\Schema::hasTable('chats')) {
+            $hasSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('chats', 'source_quotation_id');
+            $leadsByQuotation = $hasSourceCol
+                ? \App\Models\Chat::where('user_id', $user->id)
+                    ->whereIn('source_quotation_id', $quotations->pluck('id')->all())
+                    ->get()
+                    ->keyBy('source_quotation_id')
+                : collect();
+
+            $leadIds = $quotations->pluck('lead_id')->filter()->unique()->values()->all();
+            $leadsById = !empty($leadIds)
+                ? \App\Models\Chat::where('user_id', $user->id)->whereIn('id', $leadIds)->get()->keyBy('id')
+                : collect();
+
+            $quotations->transform(function ($q) use ($leadsByQuotation, $leadsById) {
+                $linked = $leadsByQuotation->get($q->id) ?: ($q->lead_id ? $leadsById->get($q->lead_id) : null);
+                $isAutoCreated = $linked
+                    && ((string) ($linked->source_quotation_id ?? '') === (string) $q->id)
+                    && strtolower((string) $linked->status) !== 'booked';
+
+                $q->setAttribute('auto_lead', $isAutoCreated ? [
+                    'id' => $linked->id,
+                    'uuid' => $linked->uuid,
+                    'client_name' => $linked->client_name,
+                    'client_wa_number' => $linked->client_wa_number,
+                    'status' => $linked->status,
+                ] : null);
+                return $q;
+            });
+        }
+
+        return response()->json($quotations);
     }
 
     /**
@@ -146,29 +180,99 @@ class QuotationController extends Controller
 
         $quotation = Quotation::updateOrCreate(['id' => $qId], $payload);
 
-        // BUG-09: Ensure quotation with phone also tracks/links a Lead in DB (Proposal Sent unless already Booked/Follow Up)
+        // BUG-09 & RT-28: Ensure quotation with phone also tracks/links a Lead in DB & logs auto-created leads
         $normalizedQuotePhone = StudioHelper::normalizePhone($quotation->phone ?? '');
         if ($normalizedQuotePhone !== '' && \Illuminate\Support\Facades\Schema::hasTable('chats')) {
-            $existingChat = StudioHelper::findMatchingLeadForClient($user->id, $normalizedQuotePhone, $quotation->client);
+            $hasSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('chats', 'source_quotation_id');
+            $hasLeadIdCol = \Illuminate\Support\Facades\Schema::hasColumn('quotations', 'lead_id');
+
+            $existingChat = null;
+            if (!empty($quotation->lead_id)) {
+                $existingChat = \App\Models\Chat::where('user_id', $user->id)->find($quotation->lead_id);
+            }
+            if (!$existingChat && $hasSourceCol) {
+                $existingChat = \App\Models\Chat::where('user_id', $user->id)
+                    ->where('source_quotation_id', $quotation->id)
+                    ->first();
+            }
+            if (!$existingChat) {
+                $existingChat = StudioHelper::findMatchingLeadForClient($user->id, $normalizedQuotePhone, $quotation->client);
+            }
+
             $items = is_array($quotation->items) ? $quotation->items : [];
             $firstPkg = !empty($items[0]['name']) ? strip_tags(trim((string) $items[0]['name'])) : null;
             if (!$existingChat) {
-                \App\Models\Chat::create([
+                $leadStatus = $quotation->booking_id ? 'Booked' : 'Proposal Sent';
+                $leadCreateData = [
                     'user_id' => $user->id,
                     'client_name' => $quotation->client ?: 'Klien Baru',
                     'client_wa_number' => $normalizedQuotePhone,
-                    'status' => $quotation->booking_id ? 'Booked' : 'Proposal Sent',
+                    'status' => $leadStatus,
                     'lead_score' => 'Warm',
                     'package' => $firstPkg,
                     'event_date' => $quotation->event_date ? $quotation->event_date->format('Y-m-d') : null,
                     'location' => $quotation->venue ?: null,
-                ]);
-            } elseif (empty($existingChat->status) || $existingChat->status === 'New Inquiry') {
-                $existingChat->status = $quotation->booking_id ? 'Booked' : 'Proposal Sent';
-                if (empty($existingChat->package) && $firstPkg) $existingChat->package = $firstPkg;
-                if (empty($existingChat->event_date) && $quotation->event_date) $existingChat->event_date = $quotation->event_date->format('Y-m-d');
-                if (empty($existingChat->location) && !empty($quotation->venue)) $existingChat->location = $quotation->venue;
-                $existingChat->save();
+                ];
+                if ($hasSourceCol) {
+                    $leadCreateData['source_quotation_id'] = $quotation->id;
+                }
+                $newLead = \App\Models\Chat::create($leadCreateData);
+
+                if ($hasLeadIdCol) {
+                    $quotation->lead_id = $newLead->id;
+                    $quotation->saveQuietly();
+                }
+
+                // RT-28: Always record automatic lead creation from quotation in Riwayat Aktivitas
+                StudioHelper::logActivity(
+                    $user->id,
+                    'lead_created',
+                    "Lead Baru dari Penawaran: {$newLead->client_name}",
+                    "Lead {$newLead->client_name} ({$normalizedQuotePhone}) otomatis dibuat dari penawaran {$quotation->q_no} (Status: {$leadStatus})",
+                    'fa-solid fa-user-plus',
+                    'purple',
+                    'Chat',
+                    (string) $newLead->id,
+                    $actor?->name
+                );
+            } else {
+                $dirtyLead = false;
+                if ($hasSourceCol && (string) ($existingChat->source_quotation_id ?? '') === (string) $quotation->id && strtolower((string) $existingChat->status) !== 'booked') {
+                    if (!empty($quotation->client)) {
+                        $existingChat->client_name = $quotation->client;
+                        $dirtyLead = true;
+                    }
+                    if ($normalizedQuotePhone !== '') {
+                        $existingChat->client_wa_number = $normalizedQuotePhone;
+                        $dirtyLead = true;
+                    }
+                    if ($firstPkg) {
+                        $existingChat->package = $firstPkg;
+                        $dirtyLead = true;
+                    }
+                    if ($quotation->event_date) {
+                        $existingChat->event_date = $quotation->event_date->format('Y-m-d');
+                        $dirtyLead = true;
+                    }
+                    if (!empty($quotation->venue)) {
+                        $existingChat->location = $quotation->venue;
+                        $dirtyLead = true;
+                    }
+                } elseif (empty($existingChat->status) || $existingChat->status === 'New Inquiry') {
+                    $existingChat->status = $quotation->booking_id ? 'Booked' : 'Proposal Sent';
+                    if (empty($existingChat->package) && $firstPkg) $existingChat->package = $firstPkg;
+                    if (empty($existingChat->event_date) && $quotation->event_date) $existingChat->event_date = $quotation->event_date->format('Y-m-d');
+                    if (empty($existingChat->location) && !empty($quotation->venue)) $existingChat->location = $quotation->venue;
+                    $dirtyLead = true;
+                }
+
+                if ($dirtyLead) {
+                    $existingChat->save();
+                }
+                if ($hasLeadIdCol && (int) ($quotation->lead_id ?? 0) !== (int) $existingChat->id) {
+                    $quotation->lead_id = $existingChat->id;
+                    $quotation->saveQuietly();
+                }
             }
         }
 
@@ -187,7 +291,7 @@ class QuotationController extends Controller
         return response()->json($quotation);
     }
 
-    public function deleteQuotation($id)
+    public function deleteQuotation(Request $request, $id)
     {
         $user = $this->getUser();
         if (!$user) {
@@ -215,6 +319,84 @@ class QuotationController extends Controller
             ], 422);
         }
 
+        // RT-28: Handle auto-created or Proposal Sent lead linked to this deleted quotation
+        $requestedAction = strtolower(trim((string) $request->input('lead_action', $request->query('lead_action', ''))));
+        if ($requestedAction === '' && $request->boolean('delete_lead')) {
+            $requestedAction = 'delete';
+        }
+        if (!in_array($requestedAction, ['delete', 'mark', 'keep'], true)) {
+            $requestedAction = 'mark';
+        }
+
+        $appliedLeadAction = 'none';
+        $affectedLeadId = null;
+        $affectedLeadStatus = null;
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('chats')) {
+            $hasSourceCol = \Illuminate\Support\Facades\Schema::hasColumn('chats', 'source_quotation_id');
+            $linkedLead = null;
+            if ($hasSourceCol) {
+                $linkedLead = \App\Models\Chat::where('user_id', $user->id)
+                    ->where('source_quotation_id', $quotation->id)
+                    ->first();
+            }
+            if (!$linkedLead && !empty($quotation->lead_id)) {
+                $linkedLead = \App\Models\Chat::where('user_id', $user->id)->find($quotation->lead_id);
+            }
+
+            if ($linkedLead) {
+                $hasBookingForLead = Booking::where('user_id', $user->id)
+                    ->where(function ($b) use ($linkedLead) {
+                        $b->where('lead_id', $linkedLead->id)->orWhere('chat_id', $linkedLead->id);
+                    })->exists();
+                $isAutoFromQuotation = $hasSourceCol && (string) ($linkedLead->source_quotation_id ?? '') === (string) $quotation->id;
+                $isBookedLead = strtolower((string) $linkedLead->status) === 'booked' || $hasBookingForLead;
+
+                if (!$isBookedLead && ($isAutoFromQuotation || $linkedLead->status === 'Proposal Sent')) {
+                    if ($requestedAction === 'delete' && $isAutoFromQuotation) {
+                        $leadIdStr = (string) $linkedLead->id;
+                        $leadName = $linkedLead->client_name ?: ($clientName ?: 'Klien');
+                        $leadWa = $linkedLead->client_wa_number ?: '-';
+                        \App\Models\Message::where('chat_id', $linkedLead->id)->delete();
+                        $linkedLead->delete();
+
+                        StudioHelper::markActivitySubjectDeleted($user->id, 'Chat', $leadIdStr);
+                        StudioHelper::logActivity(
+                            $user->id,
+                            'lead_deleted',
+                            "Lead Dihapus dari Penawaran: {$leadName}",
+                            "Lead {$leadName} ({$leadWa}) ikut dihapus saat penawaran {$qNo} dihapus",
+                            'fa-regular fa-trash-can',
+                            'red',
+                            'Chat',
+                            $leadIdStr,
+                            auth()->user()?->name
+                        );
+                        $appliedLeadAction = 'deleted';
+                        $affectedLeadId = $leadIdStr;
+                    } elseif ($requestedAction !== 'keep') {
+                        $linkedLead->status = 'Penawaran dihapus';
+                        $linkedLead->save();
+
+                        StudioHelper::logActivity(
+                            $user->id,
+                            'lead_updated',
+                            "Lead Ditandai Penawaran Dihapus: {$linkedLead->client_name}",
+                            "Penawaran {$qNo} dihapus; status lead {$linkedLead->client_name} diubah menjadi \"Penawaran dihapus\"",
+                            'fa-solid fa-tag',
+                            'orange',
+                            'Chat',
+                            (string) $linkedLead->id,
+                            auth()->user()?->name
+                        );
+                        $appliedLeadAction = 'marked';
+                        $affectedLeadId = (string) $linkedLead->id;
+                        $affectedLeadStatus = 'Penawaran dihapus';
+                    }
+                }
+            }
+        }
+
         // Detach any residual booking reference without ever deleting bookings
         Booking::where('user_id', $user->id)
             ->where('quotation_id', $quotation->id)
@@ -235,7 +417,12 @@ class QuotationController extends Controller
             auth()->user()?->name
         );
 
-        return response()->json(['success' => true]);
+        return response()->json([
+            'success' => true,
+            'lead_action' => $appliedLeadAction,
+            'affected_lead_id' => $affectedLeadId,
+            'affected_lead_status' => $affectedLeadStatus,
+        ]);
     }
 
     /**

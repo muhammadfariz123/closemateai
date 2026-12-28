@@ -430,6 +430,7 @@
                             <option value="Done Follow-up 2">Done Follow-up 2</option>
                             <option value="Booked">Booked</option>
                             <option value="Lost">Lost</option>
+                            <option value="Penawaran dihapus">Penawaran dihapus</option>
                         </select>
                     </div>
                     

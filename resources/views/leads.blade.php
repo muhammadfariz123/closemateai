@@ -321,6 +321,7 @@
                     <option value="Done Follow-up 2">Done Follow-up 2</option>
                     <option value="Booked">Booked</option>
                     <option value="Lost">Lost</option>
+                    <option value="Penawaran dihapus">Penawaran dihapus</option>
                 </select>
                 
                 <button id="btnDeleteSelected" onclick="confirmDeleteSelected()" class="btn" style="background: var(--danger); color: white; border-radius: 8px; display: none;"><i class="fa-solid fa-trash-can"></i> Hapus</button>
@@ -417,6 +418,7 @@
                         <option value="Done Follow-up 2">Done Follow-up 2</option>
                         <option value="Booked">Booked</option>
                         <option value="Lost">Lost</option>
+                        <option value="Penawaran dihapus">Penawaran dihapus</option>
                     </select>
                 </div>
             </div>
@@ -593,6 +595,15 @@
                 let event_date = esc(lead.event_date ? lead.event_date : '-');
                 let package_name = esc(lead.package || '-');
                 let status = esc(lead.status || 'New Inquiry');
+                let statusBg = 'rgba(107, 92, 216, 0.1)';
+                let statusColor = 'var(--primary)';
+                if (lead.status === 'Penawaran dihapus' || lead.status === 'Lost') {
+                    statusBg = '#fef2f2';
+                    statusColor = '#b91c1c';
+                } else if (lead.status === 'Booked') {
+                    statusBg = '#ecfdf5';
+                    statusColor = '#047857';
+                }
                 let leadId = esc(String(lead.uuid || lead.id));
                 
                 html += `
@@ -609,7 +620,7 @@
                         <td>${package_name}</td>
                         <td>${scoreBadge}</td>
                         <td>
-                            <div style="display: inline-flex; align-items: center; padding: 6px 12px; background: rgba(107, 92, 216, 0.1); color: var(--primary); border-radius: 20px; font-size: 12px; font-weight: 600;">
+                            <div style="display: inline-flex; align-items: center; padding: 6px 12px; background: ${statusBg}; color: ${statusColor}; border-radius: 20px; font-size: 12px; font-weight: 600;">
                                 ${status}
                             </div>
                         </td>
