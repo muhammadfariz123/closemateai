@@ -423,7 +423,13 @@
         <!-- Login Form -->
         <form id="login-form" action="/login" method="POST">
             @csrf
-            
+
+            @if (session('status'))
+                <div style="background-color: #ecfdf5; color: #047857; padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; border: 1px solid #a7f3d0;">
+                    <i class="fa-solid fa-circle-check" style="margin-right: 6px;"></i> {{ session('status') }}
+                </div>
+            @endif
+
             @if ($errors->any())
                 <div style="background-color: var(--danger-bg); color: var(--danger); padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 13px; border: 1px solid rgba(241, 65, 108, 0.2);">
                     <i class="fa-solid fa-circle-exclamation" style="margin-right: 6px;"></i> {{ $errors->first() }}

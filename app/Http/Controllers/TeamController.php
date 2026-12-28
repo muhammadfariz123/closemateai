@@ -556,6 +556,7 @@ class TeamController extends Controller
             $resetUser->password = Hash::make($request->input('password'));
             $resetUser->password_reset_token = null;
             $resetUser->password_reset_expires_at = null;
+            $resetUser->remember_token = null;
             $resetUser->save();
 
             StudioHelper::logActivity(
@@ -570,11 +571,10 @@ class TeamController extends Controller
                 $resetUser->name
             );
 
-            auth()->login($resetUser);
-            $request->session()->regenerate();
-            session(['last_activity_at' => time()]);
-            return redirect($resetUser->isProduction() ? '/stock' : ($resetUser->isFinance() ? '/finance' : '/dashboard'))
-                ->with('success', 'Password berhasil diperbarui.');
+            auth()->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            return redirect('/')->with('status', 'Password berhasil diperbarui. Silakan masuk menggunakan password baru dan verifikasi OTP.');
         }
 
         $member = TeamMember::where('token', $token)->first();
@@ -654,7 +654,7 @@ class TeamController extends Controller
             );
         }
 
-        auth()->login($user);
+        auth()->login($user, false);
         $request->session()->regenerate();
         session(['last_activity_at' => time()]);
         if ($user->isProduction()) {

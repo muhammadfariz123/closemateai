@@ -3324,4 +3324,66 @@ class FinalAuditVerificationTest extends TestCase
             'password' => User::DEFAULT_OWNER_PASSWORD,
         ])->assertRedirect('/2fa/verify');
     }
+
+    public function test_reenable_2fa_migration_locks_all_roles_and_routes_with_login_and_otp(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $owner->update(['two_factor_enabled' => false, 'remember_token' => 'stale-token']);
+        $cs = User::create([
+            'name' => 'CS Reenable',
+            'email' => 'cs.reenable@penapict.my.id',
+            'password' => bcrypt('SecretCS123!'),
+            'role' => 'admin_cs',
+            'owner_id' => $owner->id,
+            'two_factor_enabled' => false,
+            'email_verified_at' => now(),
+        ]);
+
+        // Run re-enable migration -> restores 2FA for ALL accounts & clears stale remember tokens
+        $mig = require database_path('migrations/2026_12_28_000003_reenable_2fa_for_all_roles.php');
+        $mig->up();
+
+        $owner->refresh();
+        $cs->refresh();
+        $this->assertTrue((bool) $owner->two_factor_enabled);
+        $this->assertTrue((bool) $cs->two_factor_enabled);
+        $this->assertNull($owner->remember_token);
+
+        // Unauthenticated guest is blocked from every page and API
+        auth()->logout();
+        session()->invalidate();
+        $allPages = [
+            '/hris', '/hris/payslip/1/print', '/hris/recap/print',
+            '/dashboard', '/leads', '/chat', '/followup', '/booking', '/production',
+            '/quotations', '/invoice', '/invoices', '/activity', '/stock', '/knowledge',
+            '/finance', '/settings', '/team', '/teams',
+        ];
+        foreach ($allPages as $url) {
+            $this->get($url)->assertRedirect('/');
+        }
+        foreach ([
+            '/api/dashboard/stats', '/api/leads/search', '/api/chats', '/api/bookings',
+            '/api/quotations', '/api/invoices', '/api/activities', '/api/stock/items',
+            '/api/finance/analytics', '/api/team/members', '/api/hris/initial-data', '/api/debug/users',
+        ] as $api) {
+            $this->getJson($api)->assertStatus(401);
+        }
+
+        // After password login, BEFORE OTP, every single internal page & API redirects to /2fa/verify (401 on JSON)
+        $this->post('/login', [
+            'email' => User::OWNER_EMAIL,
+            'password' => User::DEFAULT_OWNER_PASSWORD,
+        ])->assertRedirect('/2fa/verify');
+
+        foreach ($allPages as $url) {
+            $this->get($url)->assertRedirect('/2fa/verify');
+        }
+        foreach ([
+            '/api/dashboard/stats', '/api/leads/search', '/api/chats', '/api/bookings',
+            '/api/quotations', '/api/invoices', '/api/activities', '/api/stock/items',
+            '/api/finance/analytics', '/api/team/members', '/api/hris/initial-data', '/api/debug/users',
+        ] as $api) {
+            $this->getJson($api)->assertStatus(401);
+        }
+    }
 }
