@@ -3446,6 +3446,39 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringNotContainsString('Paket Promo Lama', $prompt);
         $this->assertStringNotContainsString('80.000.000', $prompt);
 
+        // AI Simulator drawer sits above topbar profile badge (z-index: 9999) and does not leak file paths when APP_DEBUG=false
+        $simBlade = File::get(resource_path('views/components/ai-simulator.blade.php'));
+        $this->assertStringContainsString('z-index: 10050', $simBlade);
+        $this->assertStringContainsString('z-index: 10060', $simBlade);
+
+        $origDebug = config('app.debug');
+        $origGemini = $_ENV['GEMINI_API_KEY'] ?? $_SERVER['GEMINI_API_KEY'] ?? env('GEMINI_API_KEY');
+        $origGroq = $_ENV['GROQ_API_KEY'] ?? $_SERVER['GROQ_API_KEY'] ?? env('GROQ_API_KEY');
+        config(['app.debug' => false]);
+        unset($_ENV['GEMINI_API_KEY'], $_SERVER['GEMINI_API_KEY'], $_ENV['GROQ_API_KEY'], $_SERVER['GROQ_API_KEY']);
+        putenv('GEMINI_API_KEY');
+        putenv('GROQ_API_KEY');
+        try {
+            $simRes = $this->actingAs($owner)->postJson('/api/simulator/chat', [
+                'message' => 'Paket apa saja yang tersedia?',
+            ])->assertOk()->json();
+            $this->assertFalse((bool) ($simRes['success'] ?? true));
+            $this->assertStringNotContainsString('KnowledgeFileController.php', (string) ($simRes['message'] ?? ''));
+            $this->assertStringContainsString('API Key belum diatur', (string) ($simRes['message'] ?? ''));
+        } finally {
+            config(['app.debug' => $origDebug]);
+            if ($origGemini !== null && $origGemini !== '') {
+                $_ENV['GEMINI_API_KEY'] = $origGemini;
+                $_SERVER['GEMINI_API_KEY'] = $origGemini;
+                putenv('GEMINI_API_KEY=' . $origGemini);
+            }
+            if ($origGroq !== null && $origGroq !== '') {
+                $_ENV['GROQ_API_KEY'] = $origGroq;
+                $_SERVER['GROQ_API_KEY'] = $origGroq;
+                putenv('GROQ_API_KEY=' . $origGroq);
+            }
+        }
+
         // SEC-09 check on seeded Admin CS
         $cs = User::where('email', 'cs.staging@penapict.my.id')->firstOrFail();
         $this->actingAs($cs)->getJson('/api/finance/analytics')->assertStatus(403);

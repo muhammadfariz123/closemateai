@@ -726,7 +726,9 @@ class KnowledgeFileController extends Controller
 
         } catch (\Throwable $e) {
             $msg = $e->getMessage();
-            $friendlyMsg = 'Terjadi kesalahan sistem: ' . $msg . ' (' . $e->getFile() . ':' . $e->getLine() . ')';
+            $friendlyMsg = config('app.debug')
+                ? 'Terjadi kesalahan sistem: ' . $msg . ' (' . $e->getFile() . ':' . $e->getLine() . ')'
+                : 'Terjadi kesalahan sistem: ' . $msg;
             
             if (strpos($msg, '503') !== false || strpos($msg, 'high demand') !== false) {
                 $friendlyMsg = "Maaf Kak, server AI kami sedang sangat penuh (High Demand). Coba tunggu beberapa detik lalu kirim ulang ya! 🙏";

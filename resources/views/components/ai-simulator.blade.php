@@ -1,10 +1,10 @@
 <style>
     /* AI Simulator Overlay */
-    .ai-simulator-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1040; display: none; opacity: 0; transition: opacity 0.3s ease; }
+    .ai-simulator-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 10050; display: none; opacity: 0; transition: opacity 0.3s ease; }
     .ai-simulator-backdrop.show { display: block; opacity: 1; }
     
     /* AI Simulator Drawer */
-    .ai-simulator-drawer { position: fixed; top: 0; right: -400px; bottom: 0; width: 400px; background: white; z-index: 1050; box-shadow: -4px 0 24px rgba(0,0,0,0.1); display: flex; flex-direction: column; transition: right 0.3s ease; }
+    .ai-simulator-drawer { position: fixed; top: 0; right: -400px; bottom: 0; width: 400px; background: white; z-index: 10060; box-shadow: -4px 0 24px rgba(0,0,0,0.1); display: flex; flex-direction: column; transition: right 0.3s ease; }
     .ai-simulator-drawer.show { right: 0; }
     
     .ai-drawer-header { padding: 16px 20px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; background: #fff; }
