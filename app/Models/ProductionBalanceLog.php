@@ -9,6 +9,8 @@ class ProductionBalanceLog extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'type', // 'topup', 'purchase', 'adjustment'

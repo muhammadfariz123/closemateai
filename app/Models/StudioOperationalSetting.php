@@ -9,6 +9,8 @@ class StudioOperationalSetting extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['user_id'];
+
     protected $table = 'studio_operational_settings';
 
     protected $fillable = [

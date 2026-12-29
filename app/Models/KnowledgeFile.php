@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class KnowledgeFile extends Model
 {
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'file_name',

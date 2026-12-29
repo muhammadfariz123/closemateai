@@ -306,6 +306,15 @@
             .step-text { text-align: left; }
             .qr-placeholder { width: 100%; max-width: 240px; }
             .alert-box { flex-direction: column; align-items: flex-start; gap: 12px; }
+
+            /* UI-02 Mobile 375px: toast clears topbar & Custom Range calendar never clips viewport */
+            .toast-container { top: 76px !important; left: 16px !important; right: 16px !important; z-index: 99999; }
+            .flatpickr-calendar.open { left: 16px !important; right: 16px !important; width: auto !important; max-width: calc(100vw - 32px) !important; z-index: 10050 !important; box-sizing: border-box !important; }
+            .flatpickr-months { justify-content: center; }
+            .flatpickr-innerContainer, .flatpickr-rContainer, .flatpickr-days { width: 100% !important; max-width: 100% !important; }
+            .dayContainer { width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
+            .flatpickr-day { max-width: none !important; }
+            .flatpickr-footer { flex-wrap: wrap; gap: 8px; }
         }
     </style>
     <link rel="stylesheet" href="/css/responsive.css">
@@ -4388,9 +4397,15 @@
             
             fpInstance = flatpickr("#btn_custom_range_wrapper", {
                 mode: "range",
-                showMonths: 2,
+                showMonths: window.innerWidth <= 768 ? 1 : 2,
                 dateFormat: "Y-m-d",
                 closeOnSelect: false,
+                onOpen: function(selectedDates, dateStr, instance) {
+                    const targetMonths = window.innerWidth <= 768 ? 1 : 2;
+                    if (instance.config.showMonths !== targetMonths) {
+                        instance.set('showMonths', targetMonths);
+                    }
+                },
                 onReady: function(selectedDates, dateStr, instance) {
                     const footer = document.createElement("div");
                     footer.className = "flatpickr-footer";

@@ -859,6 +859,19 @@
             .inv-action-btns .btn-full {
                 flex: 1 1 100% !important;
             }
+            /* UI-02 Mobile 375px: centered responsive popover & safe toast below topbar */
+            #customRangePickerPopover {
+                position: fixed !important;
+                left: 16px !important;
+                right: 16px !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                width: auto !important;
+                max-width: calc(100vw - 32px) !important;
+                max-height: calc(100vh - 96px) !important;
+                overflow-y: auto !important;
+                z-index: 10050 !important;
+            }
         }
 
         /* Date filter buttons & Calendar Popover */

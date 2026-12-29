@@ -9,6 +9,8 @@ class FinancialMonthlyOperation extends Model
 {
     use HasFactory;
 
+    protected $hidden = ['user_id'];
+
     protected $fillable = [
         'user_id',
         'name',

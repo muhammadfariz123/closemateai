@@ -163,6 +163,8 @@
 
         /* Responsive Mobile Layout */
         @media (max-width: 768px) {
+            #toast-container { top: 76px !important; left: 16px !important; right: 16px !important; max-width: calc(100vw - 32px); z-index: 99999; }
+            .toast { width: 100%; box-sizing: border-box; }
             .sidebar {
                 width: 100% !important;
                 height: 64px !important;

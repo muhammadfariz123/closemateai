@@ -22,6 +22,7 @@ class SetupStagingCommand extends Command
         {--fresh : Kosongkan data staging lalu isi ulang dari awal}
         {--if-empty : Hanya jalankan bila akun tim staging belum ada}
         {--with-2fa : Aktifkan 2FA OTP pada seluruh akun staging}
+        {--with-sample : Tambahkan 1 set data sampel (is_sample=true) dan 1 data asli untuk uji AMB-09}
         {--password=StagingPass123! : Password default untuk seluruh akun tim & kru uji}';
 
     protected $description = 'Siapkan database & akun uji multi-role (Owner, Admin CS, Produksi, Finance, Karyawan HRIS, Vendor B) khusus di environment staging/local';
@@ -295,6 +296,75 @@ class SetupStagingCommand extends Command
 
         if (DatabaseBackup::count() === 0) {
             $this->callSilently('db:backup-daily');
+        }
+
+        // 6. Optional sample + real dataset for AMB-09 manual audit verification (--with-sample)
+        if ($this->option('with-sample')) {
+            if (!Booking::where('user_id', $owner->id)->where('client_name', 'Data Asli Studio (Jangan Dihapus)')->exists()) {
+                Booking::create([
+                    'uuid' => (string) Str::uuid(),
+                    'user_id' => $owner->id,
+                    'client_name' => 'Data Asli Studio (Jangan Dihapus)',
+                    'client_wa_number' => '628111222333',
+                    'event_date' => now('Asia/Jakarta')->addDays(21)->toDateString(),
+                    'package_name' => 'Wedding Signature',
+                    'package_price' => 9500000,
+                    'paid_amount' => 2000000,
+                    'dp_required' => 1900000,
+                    'payment_status' => 'DP 1',
+                    'lead_source' => 'Instagram',
+                    'is_sample' => false,
+                ]);
+            }
+
+            if (!Booking::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
+                $smpBooking = Booking::create([
+                    'uuid' => (string) Str::uuid(),
+                    'user_id' => $owner->id,
+                    'client_name' => 'Booking Sampel Uji AMB-09',
+                    'client_wa_number' => '6281999000111',
+                    'event_date' => now('Asia/Jakarta')->addDays(25)->toDateString(),
+                    'package_name' => 'Prewedding Indoor',
+                    'package_price' => 4500000,
+                    'paid_amount' => 0,
+                    'dp_required' => 900000,
+                    'payment_status' => 'Menunggu DP',
+                    'lead_source' => 'Instagram',
+                    'is_sample' => true,
+                ]);
+                \App\Models\FinancialExpense::create([
+                    'user_id' => $owner->id,
+                    'name' => 'Pengeluaran Sampel AMB-09',
+                    'category' => 'Operasional',
+                    'amount' => 150000,
+                    'date' => now('Asia/Jakarta')->toDateString(),
+                    'is_sample' => true,
+                ]);
+                \App\Models\HrisEmployee::create([
+                    'user_id' => $owner->id,
+                    'employee_code' => 'SMP-AMB09',
+                    'name' => 'Karyawan Sampel AMB-09',
+                    'division' => 'Produksi',
+                    'position' => 'Fotografer',
+                    'status' => 'active',
+                    'is_sample' => true,
+                ]);
+                \App\Models\ClientReview::create([
+                    'user_id' => $owner->id,
+                    'booking_id' => $smpBooking->id,
+                    'client_name' => 'Ulasan Sampel AMB-09',
+                    'rating' => 5,
+                    'comment' => 'Contoh ulasan sampel',
+                    'is_sample' => true,
+                ]);
+                \App\Models\OfficeWorkEvaluation::create([
+                    'user_id' => $owner->id,
+                    'booking_id' => $smpBooking->id,
+                    'editor_name' => 'Editor Sampel AMB-09',
+                    'quality_score' => 5,
+                    'is_sample' => true,
+                ]);
+            }
         }
 
         $otpLabel = $enable2fa ? 'Aktif' : 'Nonaktif (sementara)';

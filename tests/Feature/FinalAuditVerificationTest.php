@@ -1409,18 +1409,22 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertStringContainsString('top: 76px;', $knowledgeHtml);
         $this->assertStringContainsString('top: 72px !important;', $knowledgeHtml);
 
-        // 2. Quotation toast container must clear header without duplicate top: 20px rule
+        // 2. Quotation toast container must clear header without duplicate top: 20px rule and stay inside 375px mobile viewport
         $quotationHtml = $this->actingAs($owner)->get('/quotations')->assertOk()->getContent();
         $this->assertStringContainsString('#toast-container { position: fixed; top: 76px;', $quotationHtml);
+        $this->assertStringContainsString('#toast-container { top: 76px !important; left: 16px !important; right: 16px !important;', $quotationHtml);
         $this->assertStringNotContainsString('#toast-container { position: fixed; top: 20px;', $quotationHtml);
 
-        // 3. Custom Range calendar pickers must clamp width cleanly to viewport (max-width: calc(100vw - 32px))
+        // 3. Custom Range calendar pickers must clamp width cleanly to viewport (375px mobile & desktop)
         $financeHtml = $this->actingAs($owner)->get('/finance')->assertOk()->getContent();
         $this->assertStringContainsString('max-width: calc(100vw - 32px) !important;', $financeHtml);
+        $this->assertStringContainsString('showMonths: window.innerWidth <= 768 ? 1 : 2', $financeHtml);
+        $this->assertStringContainsString('.flatpickr-calendar.open { left: 16px !important; right: 16px !important;', $financeHtml);
         $this->assertStringContainsString('overflow-x: auto !important;', $financeHtml);
 
         $invoiceHtml = $this->actingAs($owner)->get('/invoices')->assertOk()->getContent();
         $this->assertStringContainsString('max-width: calc(100vw - 32px);', $invoiceHtml);
+        $this->assertStringContainsString('max-width: calc(100vw - 32px) !important;', $invoiceHtml);
 
         // 4. Settings & Stock toasts clear topbar/user profile
         $settingsHtml = $this->actingAs($owner)->get('/settings')->assertOk()->getContent();
@@ -2735,6 +2739,14 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertNotNull($firstPkg);
         $this->assertArrayNotHasKey('user_id', $firstPkg);
 
+        // SEC-04: /api/activities must NOT leak user_id in JSON response
+        \App\Services\StudioHelper::logActivity($vendorA->id, 'test_audit', 'Audit Log', 'Cek tanpa user_id', 'fa-bolt', 'blue', null, null, $vendorA->name);
+        $activitiesJson = $this->getJson('/api/activities')->assertOk()->json();
+        $this->assertNotEmpty($activitiesJson);
+        foreach ($activitiesJson as $actRow) {
+            $this->assertArrayNotHasKey('user_id', $actRow);
+        }
+
         // 2. Vendor A requesting Vendor B data by BOTH sequential ID and UUID MUST return 403/404 and leave Vendor B untouched
         $this->postJson('/api/bookings/' . $bookingB->id . '/verify-dp', ['amount' => 1000000])->assertStatus(404);
         $this->postJson('/api/bookings/' . $bookingB->uuid . '/verify-dp', ['amount' => 1000000])->assertStatus(404);
@@ -3470,6 +3482,11 @@ class FinalAuditVerificationTest extends TestCase
             'name' => 'Paket Promo Lama (Nonaktif)',
             'status' => 'nonaktif',
         ]);
+
+        // --with-sample seeds sample records + protected real record for AMB-09 verification
+        $this->artisan('staging:setup', ['--with-sample' => true])->assertExitCode(0);
+        $this->assertDatabaseHas('bookings', ['user_id' => $owner->id, 'client_name' => 'Data Asli Studio (Jangan Dihapus)', 'is_sample' => false]);
+        $this->assertDatabaseHas('bookings', ['user_id' => $owner->id, 'client_name' => 'Booking Sampel Uji AMB-09', 'is_sample' => true]);
 
         // RT-26 check: inactive 80jt package must NOT leak to AI prompt
         $prompt = \App\Services\AiBrainService::buildSystemPrompt($owner, 'Calon Klien');
