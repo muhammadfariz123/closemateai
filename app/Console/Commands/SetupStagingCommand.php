@@ -281,8 +281,9 @@ class SetupStagingCommand extends Command
             ]
         );
 
-        if (!Booking::where('user_id', $vendorB->id)->exists()) {
-            Booking::create([
+        $bookingB = Booking::where('user_id', $vendorB->id)->first();
+        if (!$bookingB) {
+            $bookingB = Booking::create([
                 'uuid' => (string) Str::uuid(),
                 'user_id' => $vendorB->id,
                 'client_name' => 'Klien Rahasia Vendor B',
@@ -291,6 +292,29 @@ class SetupStagingCommand extends Command
                 'package_name' => 'Paket Rahasia B',
                 'package_price' => 12000000,
                 'payment_status' => 'Menunggu DP',
+            ]);
+        }
+        if (!\App\Models\Invoice::where('user_id', $vendorB->id)->exists()) {
+            \App\Models\Invoice::create([
+                'id' => (string) Str::uuid(),
+                'user_id' => $vendorB->id,
+                'booking_id' => $bookingB->id,
+                'invoice_number' => 'INV-VB-STG-01',
+                'client_name' => 'Klien Rahasia Vendor B',
+                'grand_total' => 12000000,
+                'total_dp' => 3000000,
+                'remaining_balance' => 9000000,
+                'payment_status' => 'DP 1',
+                'status' => 'saved',
+            ]);
+        }
+        if (!\App\Models\Chat::where('user_id', $vendorB->id)->exists()) {
+            \App\Models\Chat::create([
+                'uuid' => (string) Str::uuid(),
+                'user_id' => $vendorB->id,
+                'client_name' => 'Klien Chat Rahasia Vendor B',
+                'client_wa_number' => '6281999888778',
+                'status' => 'New Inquiry',
             ]);
         }
 
