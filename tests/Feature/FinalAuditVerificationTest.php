@@ -876,6 +876,20 @@ class FinalAuditVerificationTest extends TestCase
         $this->post('/api/stock/balance/topup', [
             'amount' => -5000,
         ])->assertStatus(422)->assertJsonValidationErrors('amount');
+
+        // Double verification of a crew purchase cannot double-deduct balance into negative
+        $this->postJson('/api/stock/balance/topup', ['amount' => 5000])->assertOk();
+        $this->actingAs($crew);
+        $pendingTrx = $this->postJson('/api/stock/purchases', [
+            'stock_item_id' => $itemId,
+            'qty' => 5,
+            'unit_price' => 1000,
+        ])->assertOk()->json('data.id');
+
+        $this->actingAs($owner);
+        $this->postJson("/api/stock/purchases/{$pendingTrx}/verify", ['action' => 'approve'])->assertOk();
+        $this->postJson("/api/stock/purchases/{$pendingTrx}/verify", ['action' => 'approve'])->assertStatus(422);
+        $this->assertEquals(0.0, (float) \App\Models\ProductionBalance::where('user_id', $owner->id)->value('balance'));
     }
 
     public function test_bug37_public_booking_throttle_5_per_10_min_and_captcha_enforcement(): void

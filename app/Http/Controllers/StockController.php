@@ -373,6 +373,10 @@ class StockController extends Controller
             return response()->json(['success' => false, 'error' => 'Aksi verifikasi tidak valid.'], 422);
         }
 
+        if ($opname->status !== 'pending') {
+            return response()->json(['success' => false, 'error' => 'Stock Opname ini sudah diverifikasi sebelumnya.'], 422);
+        }
+
         if ($action === 'approve') {
             $opname->status = 'approved';
             $opname->verified_by = $user->id;
@@ -629,43 +633,63 @@ class StockController extends Controller
             return response()->json(['success' => false, 'error' => 'Aksi verifikasi tidak valid.'], 422);
         }
 
+        if ($trx->status !== 'pending') {
+            return response()->json(['success' => false, 'error' => 'Transaksi pembelian ini sudah diverifikasi sebelumnya.'], 422);
+        }
+
         if ($action === 'approve') {
-            $bal = ProductionBalance::firstOrCreate(['user_id' => $ownerId], ['balance' => 0]);
-            if ((float) $bal->balance < (float) $trx->total_price) {
-                return response()->json([
-                    'success' => false,
-                    'error' => 'Saldo operasional produksi tidak mencukupi untuk menyetujui pembelian ini (Saldo: Rp ' . number_format($bal->balance, 0, ',', '.') . ').',
-                ], 422);
-            }
-
-            $trx->status = 'approved';
-            $trx->verified_by = $user->id;
-            $trx->verified_at = now();
-            $trx->rejection_reason = null;
-            $trx->save();
-
-            // Increase stock
-            if ($trx->stock_item_id) {
-                $item = StockItem::where('user_id', $ownerId)->find($trx->stock_item_id);
-                if ($item) {
-                    $item->stock_system += $trx->qty;
-                    $item->save();
+            $verifyResult = DB::transaction(function () use ($ownerId, $trx, $user) {
+                $lockedTrx = StockTransaction::where('user_id', $ownerId)->lockForUpdate()->find($trx->id);
+                if (!$lockedTrx || $lockedTrx->status !== 'pending') {
+                    return ['error' => 'Transaksi pembelian ini sudah diverifikasi sebelumnya.'];
                 }
+
+                $lockedBal = ProductionBalance::where('user_id', $ownerId)->lockForUpdate()->first();
+                if (!$lockedBal) {
+                    $lockedBal = ProductionBalance::create(['user_id' => $ownerId, 'balance' => 0]);
+                }
+
+                if ((float) $lockedBal->balance < (float) $lockedTrx->total_price) {
+                    return [
+                        'error' => 'Saldo operasional produksi tidak mencukupi untuk menyetujui pembelian ini (Saldo: Rp ' . number_format($lockedBal->balance, 0, ',', '.') . ').',
+                    ];
+                }
+
+                $lockedTrx->status = 'approved';
+                $lockedTrx->verified_by = $user->id;
+                $lockedTrx->verified_at = now();
+                $lockedTrx->rejection_reason = null;
+                $lockedTrx->save();
+
+                if ($lockedTrx->stock_item_id) {
+                    $item = StockItem::where('user_id', $ownerId)->lockForUpdate()->find($lockedTrx->stock_item_id);
+                    if ($item) {
+                        $item->stock_system += $lockedTrx->qty;
+                        $item->save();
+                    }
+                }
+
+                $lockedBal->balance -= $lockedTrx->total_price;
+                $lockedBal->save();
+
+                ProductionBalanceLog::create([
+                    'user_id' => $ownerId,
+                    'type' => 'purchase',
+                    'amount' => -$lockedTrx->total_price,
+                    'balance_after' => $lockedBal->balance,
+                    'notes' => "Pembelian diverifikasi Owner: {$lockedTrx->item_name} ({$lockedTrx->qty} unit)",
+                    'created_by' => $user->id,
+                    'reference_id' => $lockedTrx->id,
+                ]);
+
+                return ['trx' => $lockedTrx];
+            });
+
+            if (!empty($verifyResult['error'])) {
+                return response()->json(['success' => false, 'error' => $verifyResult['error']], 422);
             }
 
-            // Deduct production balance
-            $bal->balance -= $trx->total_price;
-            $bal->save();
-
-            ProductionBalanceLog::create([
-                'user_id' => $ownerId,
-                'type' => 'purchase',
-                'amount' => -$trx->total_price,
-                'balance_after' => $bal->balance,
-                'notes' => "Pembelian diverifikasi Owner: {$trx->item_name} ({$trx->qty} unit)",
-                'created_by' => $user->id,
-                'reference_id' => $trx->id,
-            ]);
+            $trx = $verifyResult['trx'];
 
             StudioHelper::logActivity(
                 $ownerId,
