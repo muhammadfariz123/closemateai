@@ -21,6 +21,7 @@ class SetupStagingCommand extends Command
     protected $signature = 'staging:setup
         {--fresh : Kosongkan data staging lalu isi ulang dari awal}
         {--if-empty : Hanya jalankan bila akun tim staging belum ada}
+        {--with-2fa : Aktifkan 2FA OTP pada seluruh akun staging}
         {--password=StagingPass123! : Password default untuk seluruh akun tim & kru uji}';
 
     protected $description = 'Siapkan database & akun uji multi-role (Owner, Admin CS, Produksi, Finance, Karyawan HRIS, Vendor B) khusus di environment staging/local';
@@ -60,7 +61,9 @@ class SetupStagingCommand extends Command
             User::whereRaw('LOWER(email) != ?', [User::OWNER_EMAIL])->delete();
         }
 
-        // 1. Owner PENAPICT Staging (2FA aktif, Aturan Bisnis resmi, Prompt terhidrasi)
+        $enable2fa = (bool) $this->option('with-2fa');
+
+        // 1. Owner PENAPICT Staging (Aturan Bisnis resmi, Prompt terhidrasi)
         $owner = User::ensurePenapictOwner();
         $owner->update([
             'name' => 'PENAPICT Staging',
@@ -75,7 +78,7 @@ class SetupStagingCommand extends Command
             'transport_rule' => 'Gratis untuk area Kebumen & Purwokerto; di luar area tersebut dikenakan biaya transport & akomodasi sesuai kesepakatan.',
             'ai_persona_name' => 'Asisten PENAPICT',
             'ai_require_data_before_price' => false,
-            'two_factor_enabled' => true,
+            'two_factor_enabled' => $enable2fa,
             'email_verified_at' => now(),
             'bank_name' => 'BCA',
             'bank_account_number' => '1234567890',
@@ -128,7 +131,7 @@ class SetupStagingCommand extends Command
                     'role' => $r['user_role'],
                     'owner_id' => $owner->id,
                     'business_name' => 'PENAPICT',
-                    'two_factor_enabled' => true,
+                    'two_factor_enabled' => $enable2fa,
                     'email_verified_at' => now(),
                 ]
             );
@@ -159,7 +162,7 @@ class SetupStagingCommand extends Command
                 'role' => 'karyawan',
                 'owner_id' => $owner->id,
                 'business_name' => 'PENAPICT',
-                'two_factor_enabled' => true,
+                'two_factor_enabled' => $enable2fa,
                 'email_verified_at' => now(),
             ]
         );
@@ -272,7 +275,7 @@ class SetupStagingCommand extends Command
                 'password' => Hash::make($testPassword),
                 'role' => 'owner',
                 'owner_id' => null,
-                'two_factor_enabled' => true,
+                'two_factor_enabled' => $enable2fa,
                 'email_verified_at' => now(),
             ]
         );
@@ -294,16 +297,17 @@ class SetupStagingCommand extends Command
             $this->callSilently('db:backup-daily');
         }
 
+        $otpLabel = $enable2fa ? 'Aktif' : 'Nonaktif (sementara)';
         $this->info('Staging PENAPICT berhasil disiapkan!');
         $this->table(
             ['Peran', 'Email Login', 'Password', '2FA OTP'],
             [
-                ['Owner', User::OWNER_EMAIL, User::DEFAULT_OWNER_PASSWORD, 'Aktif'],
-                ['Admin CS', 'cs.staging@penapict.my.id', $testPassword, 'Aktif'],
-                ['Divisi Produksi', 'produksi.staging@penapict.my.id', $testPassword, 'Aktif'],
-                ['Finance & Accounting', 'finance.staging@penapict.my.id', $testPassword, 'Aktif'],
-                ['Karyawan HRIS (CRW-STG-01)', 'crew.staging@penapict.my.id', $testPassword, 'Aktif'],
-                ['Vendor B (Isolasi SEC-04)', 'vendorb.staging@penapict.my.id', $testPassword, 'Aktif'],
+                ['Owner', User::OWNER_EMAIL, User::DEFAULT_OWNER_PASSWORD, $otpLabel],
+                ['Admin CS', 'cs.staging@penapict.my.id', $testPassword, $otpLabel],
+                ['Divisi Produksi', 'produksi.staging@penapict.my.id', $testPassword, $otpLabel],
+                ['Finance & Accounting', 'finance.staging@penapict.my.id', $testPassword, $otpLabel],
+                ['Karyawan HRIS (CRW-STG-01)', 'crew.staging@penapict.my.id', $testPassword, $otpLabel],
+                ['Vendor B (Isolasi SEC-04)', 'vendorb.staging@penapict.my.id', $testPassword, $otpLabel],
             ]
         );
         $this->line('Koordinat HRIS Studio Staging: -7.672585, 109.649065 (Radius 100m, Kebumen)');

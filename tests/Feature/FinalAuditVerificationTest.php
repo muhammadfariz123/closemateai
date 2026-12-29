@@ -3414,9 +3414,19 @@ class FinalAuditVerificationTest extends TestCase
             $this->assertDatabaseHas('users', [
                 'email' => $email,
                 'role' => $role,
-                'two_factor_enabled' => 1,
+                'two_factor_enabled' => 0,
             ]);
         }
+
+        // Passing --with-2fa turns 2FA back ON across all staging test accounts
+        $this->artisan('staging:setup', ['--with-2fa' => true])->assertExitCode(0);
+        $this->assertTrue((bool) User::where('email', 'cs.staging@penapict.my.id')->firstOrFail()->two_factor_enabled);
+
+        // New testing migration cleanly disables 2FA across accounts
+        $disable2fa = require database_path('migrations/2026_12_29_000001_temporarily_disable_2fa_for_testing.php');
+        $disable2fa->up();
+        $this->assertFalse((bool) User::where('email', User::OWNER_EMAIL)->firstOrFail()->two_factor_enabled);
+        $this->assertFalse((bool) User::where('email', 'cs.staging@penapict.my.id')->firstOrFail()->two_factor_enabled);
 
         $owner = User::where('email', User::OWNER_EMAIL)->firstOrFail();
         $this->assertDatabaseHas('studio_packages', [
