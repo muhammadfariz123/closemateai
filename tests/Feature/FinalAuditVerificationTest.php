@@ -905,7 +905,8 @@ class FinalAuditVerificationTest extends TestCase
         ]);
 
         // 1. Missing/wrong captcha returns 422 JSON (even on plain POST without Accept: application/json) and rotates question
-        $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $formRes = $this->get('/book/' . $owner->public_booking_token)->assertOk();
+        $formRes->assertSee('<meta name="csrf-token"', false);
         $firstAnswer = session('public_booking_captcha');
         $this->assertNotNull($firstAnswer);
 
