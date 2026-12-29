@@ -29,6 +29,18 @@ class StagingOtpCommand extends Command
         $filterEmail = strtolower(trim((string) $this->argument('email')));
 
         $entries = [];
+        // 1. Structured Staging Log Mail entry (always logged at INFO level when MAIL_MAILER=log)
+        if (preg_match_all('/Staging Log Mail \[([^\]]+)\]\s+Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/i', $decoded, $mLog, PREG_SET_ORDER)) {
+            foreach ($mLog as $m) {
+                $to = trim($m[1]);
+                $otp = $m[2];
+                if ($filterEmail === '' || str_contains(strtolower($to), $filterEmail)) {
+                    $entries[] = ['email' => $to, 'otp' => $otp];
+                }
+            }
+        }
+
+        // 2. Fallback: raw Symfony MIME headers in log
         $pattern = '/Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6}).*?To:\s*([^\r\n<]+)/is';
         if (preg_match_all($pattern, $decoded, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $m) {
@@ -40,7 +52,6 @@ class StagingOtpCommand extends Command
             }
         }
 
-        // Also match reverse order (To: before Subject:) emitted by some Symfony Mailer transports
         if (empty($entries)) {
             $revPattern = '/To:\s*([^\r\n<]+).*?Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/is';
             if (preg_match_all($revPattern, $decoded, $matches, PREG_SET_ORDER)) {

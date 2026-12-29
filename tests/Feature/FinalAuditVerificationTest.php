@@ -3439,5 +3439,22 @@ class FinalAuditVerificationTest extends TestCase
         // SEC-09 check on seeded Admin CS
         $cs = User::where('email', 'cs.staging@penapict.my.id')->firstOrFail();
         $this->actingAs($cs)->getJson('/api/finance/analytics')->assertStatus(403);
+
+        // Verify staging:otp command parses log mailer entries cleanly
+        $logPath = storage_path('logs/laravel.log');
+        $hadLog = \Illuminate\Support\Facades\File::exists($logPath);
+        $prevLog = $hadLog ? \Illuminate\Support\Facades\File::get($logPath) : null;
+        try {
+            \Illuminate\Support\Facades\File::append($logPath, "\n[2026-12-29 14:20:00] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 847291\n");
+            $this->artisan('staging:otp', ['email' => 'cs.staging@penapict.my.id'])
+                ->expectsOutputToContain('847291')
+                ->assertExitCode(0);
+        } finally {
+            if ($hadLog) {
+                \Illuminate\Support\Facades\File::put($logPath, (string) $prevLog);
+            } elseif (\Illuminate\Support\Facades\File::exists($logPath)) {
+                \Illuminate\Support\Facades\File::delete($logPath);
+            }
+        }
     }
 }

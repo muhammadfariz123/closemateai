@@ -103,7 +103,11 @@ class MailDeliveryService
                       ->subject($subject);
                 });
 
-                Log::info("Email sent via Laravel Mailer ({$defaultMailer}) to {$toEmail}");
+                if (!app()->environment('production') && !str_contains(strtolower((string) config('app.url')), 'penapict.my.id')) {
+                    Log::info("Staging Log Mail [{$toEmail}] Subject: {$subject}");
+                } else {
+                    Log::info("Email sent via Laravel Mailer ({$defaultMailer}) to {$toEmail}");
+                }
                 return [
                     'success' => true,
                     'driver' => 'laravel_mailer',
