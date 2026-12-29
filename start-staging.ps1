@@ -12,7 +12,7 @@ $env:DB_DATABASE = $dbPath
 Write-Host "Menyiapkan database staging terpisah di $dbPath ..." -ForegroundColor Cyan
 php artisan --env=staging config:clear
 php artisan --env=staging migrate --force
-php artisan --env=staging staging:setup --if-empty
+php artisan --env=staging staging:setup --if-empty --with-2fa
 
 Write-Host ""
 Write-Host "Menjalankan server Staging di http://127.0.0.1:8088 (100% terpisah dari penapict.my.id)" -ForegroundColor Green

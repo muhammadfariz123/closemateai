@@ -3428,6 +3428,22 @@ class FinalAuditVerificationTest extends TestCase
         $this->assertFalse((bool) User::where('email', User::OWNER_EMAIL)->firstOrFail()->two_factor_enabled);
         $this->assertFalse((bool) User::where('email', 'cs.staging@penapict.my.id')->firstOrFail()->two_factor_enabled);
 
+        // Latest re-enable migration restores mandatory 2FA across all roles (Owner, CS, Produksi, Finance, Karyawan, Vendor B)
+        $reenable2fa = require database_path('migrations/2026_12_29_000002_reenable_2fa_for_all_roles.php');
+        $reenable2fa->up();
+        foreach ([
+            User::OWNER_EMAIL,
+            'cs.staging@penapict.my.id',
+            'produksi.staging@penapict.my.id',
+            'finance.staging@penapict.my.id',
+            'crew.staging@penapict.my.id',
+            'vendorb.staging@penapict.my.id',
+        ] as $email) {
+            $u = User::where('email', $email)->firstOrFail();
+            $this->assertTrue((bool) $u->two_factor_enabled);
+            $this->assertNull($u->remember_token);
+        }
+
         $owner = User::where('email', User::OWNER_EMAIL)->firstOrFail();
         $this->assertDatabaseHas('studio_packages', [
             'user_id' => $owner->id,
