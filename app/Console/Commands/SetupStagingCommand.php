@@ -341,7 +341,8 @@ class SetupStagingCommand extends Command
                 ]);
             }
 
-            if (!Booking::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
+            $smpBooking = Booking::where('user_id', $owner->id)->where('is_sample', true)->first();
+            if (!$smpBooking) {
                 $smpBooking = Booking::create([
                     'uuid' => (string) Str::uuid(),
                     'user_id' => $owner->id,
@@ -356,6 +357,8 @@ class SetupStagingCommand extends Command
                     'lead_source' => 'Instagram',
                     'is_sample' => true,
                 ]);
+            }
+            if (!\App\Models\FinancialExpense::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
                 \App\Models\FinancialExpense::create([
                     'user_id' => $owner->id,
                     'name' => 'Pengeluaran Sampel AMB-09',
@@ -364,7 +367,9 @@ class SetupStagingCommand extends Command
                     'date' => now('Asia/Jakarta')->toDateString(),
                     'is_sample' => true,
                 ]);
-                \App\Models\HrisEmployee::create([
+            }
+            if (!HrisEmployee::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
+                HrisEmployee::create([
                     'user_id' => $owner->id,
                     'employee_code' => 'SMP-AMB09',
                     'name' => 'Karyawan Sampel AMB-09',
@@ -373,6 +378,8 @@ class SetupStagingCommand extends Command
                     'status' => 'active',
                     'is_sample' => true,
                 ]);
+            }
+            if (!\App\Models\ClientReview::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
                 \App\Models\ClientReview::create([
                     'user_id' => $owner->id,
                     'booking_id' => $smpBooking->id,
@@ -381,6 +388,8 @@ class SetupStagingCommand extends Command
                     'comment' => 'Contoh ulasan sampel',
                     'is_sample' => true,
                 ]);
+            }
+            if (!\App\Models\OfficeWorkEvaluation::where('user_id', $owner->id)->where('is_sample', true)->exists()) {
                 \App\Models\OfficeWorkEvaluation::create([
                     'user_id' => $owner->id,
                     'booking_id' => $smpBooking->id,
