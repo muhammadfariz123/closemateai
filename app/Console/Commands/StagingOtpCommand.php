@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 
@@ -29,38 +30,71 @@ class StagingOtpCommand extends Command
         $filterEmail = strtolower(trim((string) $this->argument('email')));
 
         $entries = [];
-        // 1. Structured Staging Log Mail entry (always logged at INFO level when MAIL_MAILER=log)
-        if (preg_match_all('/Staging Log Mail \[([^\]]+)\]\s+Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/i', $decoded, $mLog, PREG_SET_ORDER)) {
+        $seen = [];
+
+        $addEntry = function (string $email, string $otp, string $rawTime, int $offset) use (&$entries, &$seen, $filterEmail): void {
+            $cleanEmail = trim($email);
+            if (preg_match('/<([^>\s]+@[^>\s]+)>/', $cleanEmail, $em)) {
+                $cleanEmail = trim($em[1]);
+            } else {
+                $cleanEmail = trim($cleanEmail, " \t\n\r\0\x0B\"'<>");
+            }
+            if ($cleanEmail === '') {
+                return;
+            }
+            if ($filterEmail !== '' && !str_contains(strtolower($cleanEmail), $filterEmail)) {
+                return;
+            }
+
+            $dedupKey = strtolower($cleanEmail) . '|' . $otp . '|' . $rawTime;
+            if (isset($seen[$dedupKey])) {
+                return;
+            }
+            $seen[$dedupKey] = true;
+
+            $ts = 0;
+            $timeDisplay = '-';
+            if ($rawTime !== '') {
+                try {
+                    $dt = Carbon::createFromFormat('Y-m-d H:i:s', $rawTime, 'Asia/Jakarta');
+                    $ts = $dt->timestamp;
+                    $timeDisplay = $dt->locale('id')->translatedFormat('d M Y, H:i:s');
+                } catch (\Throwable $e) {
+                    $timeDisplay = $rawTime;
+                }
+            }
+
+            $entries[] = [
+                'ts' => $ts,
+                'offset' => $offset,
+                'time' => $timeDisplay,
+                'email' => $cleanEmail,
+                'otp' => $otp,
+            ];
+        };
+
+        // 1. Primary structured log entries (include exact Laravel [YYYY-MM-DD HH:MM:SS] timestamp)
+        $logPattern = '/(?:\[(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\][^\r\n]*)?Staging Log Mail \[([^\]]+)\]\s+Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/i';
+        if (preg_match_all($logPattern, $decoded, $mLog, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             foreach ($mLog as $m) {
-                $to = trim($m[1]);
-                $otp = $m[2];
-                if ($filterEmail === '' || str_contains(strtolower($to), $filterEmail)) {
-                    $entries[] = ['email' => $to, 'otp' => $otp];
-                }
+                $rawTime = trim((string) ($m[1][0] ?? ''));
+                $to = (string) $m[2][0];
+                $otp = (string) $m[3][0];
+                $offset = (int) $m[0][1];
+                $addEntry($to, $otp, $rawTime, $offset);
             }
         }
 
-        // 2. Fallback: raw Symfony MIME headers in log
-        $pattern = '/Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6}).*?To:\s*([^\r\n<]+)/is';
-        if (preg_match_all($pattern, $decoded, $matches, PREG_SET_ORDER)) {
-            foreach ($matches as $m) {
-                $otp = $m[1];
-                $to = trim($m[2]);
-                if ($filterEmail === '' || str_contains(strtolower($to), $filterEmail)) {
-                    $entries[] = ['email' => $to, 'otp' => $otp];
-                }
-            }
-        }
-
+        // 2. Fallback: raw Symfony MIME headers (only used if primary entries weren't logged)
         if (empty($entries)) {
-            $revPattern = '/To:\s*([^\r\n<]+).*?Subject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/is';
-            if (preg_match_all($revPattern, $decoded, $matches, PREG_SET_ORDER)) {
+            $mimePattern = '/(?:\[(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\][^\r\n]*\r?\n)?(?:From:[^\r\n]*\r?\n)?To:\s*([^\r\n]+)\r?\nSubject:\s*Kode Verifikasi 2FA PENAPICT:\s*(\d{6})/i';
+            if (preg_match_all($mimePattern, $decoded, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
                 foreach ($matches as $m) {
-                    $to = trim($m[1]);
-                    $otp = $m[2];
-                    if ($filterEmail === '' || str_contains(strtolower($to), $filterEmail)) {
-                        $entries[] = ['email' => $to, 'otp' => $otp];
-                    }
+                    $rawTime = trim((string) ($m[1][0] ?? ''));
+                    $to = (string) $m[2][0];
+                    $otp = (string) $m[3][0];
+                    $offset = (int) $m[0][1];
+                    $addEntry($to, $otp, $rawTime, $offset);
                 }
             }
         }
@@ -70,8 +104,26 @@ class StagingOtpCommand extends Command
             return self::SUCCESS;
         }
 
-        $recent = array_slice(array_reverse($entries), 0, 10);
-        $this->table(['Email Tujuan', 'Kode OTP 6 Digit'], $recent);
+        // Sort strictly newest-first (timestamp DESC, then file byte offset DESC)
+        usort($entries, function (array $a, array $b): int {
+            if ($a['ts'] !== $b['ts']) {
+                return $b['ts'] <=> $a['ts'];
+            }
+            return $b['offset'] <=> $a['offset'];
+        });
+
+        $recent = array_slice($entries, 0, 10);
+        $rows = [];
+        foreach ($recent as $idx => $item) {
+            $rows[] = [
+                $idx + 1,
+                $item['time'],
+                $item['email'],
+                $item['otp'],
+            ];
+        }
+
+        $this->table(['No', 'Waktu (WIB)', 'Email Tujuan', 'Kode OTP 6 Digit'], $rows);
 
         return self::SUCCESS;
     }

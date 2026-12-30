@@ -3536,9 +3536,10 @@ class FinalAuditVerificationTest extends TestCase
         $hadLog = \Illuminate\Support\Facades\File::exists($logPath);
         $prevLog = $hadLog ? \Illuminate\Support\Facades\File::get($logPath) : null;
         try {
-            \Illuminate\Support\Facades\File::append($logPath, "\n[2026-12-29 14:20:00] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 847291\n");
+            \Illuminate\Support\Facades\File::append($logPath, "\n[2026-12-29 14:20:00] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 847291\n[2030-01-01 09:15:30] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 993311\n");
             $this->artisan('staging:otp', ['email' => 'cs.staging@penapict.my.id'])
-                ->expectsOutputToContain('847291')
+                ->expectsOutputToContain('Waktu (WIB)')
+                ->expectsOutputToContain('993311')
                 ->assertExitCode(0);
         } finally {
             if ($hadLog) {
