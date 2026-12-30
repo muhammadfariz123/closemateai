@@ -77,5 +77,15 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Illuminate\Session\TokenMismatchException $e, \Illuminate\Http\Request $request) {
+            $msg = 'Sesi halaman telah diperbarui atau kedaluwarsa. Silakan muat ulang halaman (F5) lalu coba lagi.';
+            if ($request->expectsJson() || $request->is('api/*') || $request->is('settings/*') || $request->is('book/*')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $msg,
+                    'error' => $msg,
+                ], 419);
+            }
+            return redirect()->back()->withErrors(['email' => $msg]);
+        });
     })->create();
