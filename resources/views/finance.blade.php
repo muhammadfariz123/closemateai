@@ -399,6 +399,11 @@
             <button class="btn btn-outline" onclick="exportLaporanCsvFile()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-file-csv" style="color: #3b82f6; font-size: 1.1rem;"></i> Export CSV (.csv)</button>
             <button class="btn btn-outline" onclick="openMasterModal()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Master Biaya &amp; Gaji</button>
             <button class="btn btn-primary" onclick="openExpenseModal()"><i class="fa-solid fa-plus"></i> Catat Pengeluaran Baru</button>
+            @if(auth()->user()?->isOwner())
+            <button class="btn btn-outline" id="btnResetSampleData" onclick="resetSampleDataPrompt()" style="display: none; font-weight: 600; align-items: center; gap: 8px; color: #ef4444; border-color: #fca5a5;">
+                <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (<span id="sampleDataCountBadge">0</span>)
+            </button>
+            @endif
         </div>
         
         <div class="date-info">
@@ -634,11 +639,6 @@
                         <button class="btn btn-outline" onclick="printAllCrewRecap()" style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
                             <i class="fa-solid fa-print"></i> Cetak Rekap Gaji Bulanan
                         </button>
-                        @if(auth()->user()?->isOwner())
-                        <button class="btn btn-outline" id="btnResetSampleData" onclick="resetSampleDataPrompt()" style="display: none; font-size: 12px; align-items: center; gap: 6px; color: #ef4444; border-color: #fca5a5;">
-                            <i class="fa-solid fa-broom"></i> Bersihkan Data Sampel (<span id="sampleDataCountBadge">0</span>)
-                        </button>
-                        @endif
                     </div>
                 </div>
                 <div class="table-responsive">
