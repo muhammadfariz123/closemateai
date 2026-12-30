@@ -739,7 +739,6 @@ class FinanceController extends Controller
             $prDate = $pr->payment_date ? \Carbon\Carbon::parse($pr->payment_date)->format('Y-m-d') : ($pr->period_month . '-01');
             $expenses->push((object) [
                 'id' => 'hris-payroll-' . $pr->id,
-                'user_id' => $pr->user_id,
                 'booking_id' => null,
                 'name' => 'Gaji HRIS: ' . $empName . ' (' . $pr->period_month . ')',
                 'category' => 'Gaji',

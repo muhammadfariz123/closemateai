@@ -1979,12 +1979,13 @@ class FinalAuditVerificationTest extends TestCase
             'payment_date' => '2026-12-15',
         ]);
 
-        // 1. /api/finance/expenses includes published HRIS Payroll as category "Gaji"
+        // 1. /api/finance/expenses includes published HRIS Payroll as category "Gaji" without leaking user_id
         $expRes = $this->getJson('/api/finance/expenses?start=2026-12-01&end=2026-12-31')->assertOk();
         $gajiItem = collect($expRes->json('data'))->firstWhere('category', 'Gaji');
         $this->assertNotNull($gajiItem);
         $this->assertEquals(7000000.0, (float) $gajiItem['amount']);
         $this->assertTrue((bool) $gajiItem['is_hris_payroll']);
+        $this->assertArrayNotHasKey('user_id', $gajiItem);
 
         // 2. Analytics & Tim/Gaji panel prioritize HRIS Payroll (Rp 7.000.000, not master Rp 6.000.000)
         $analytics = $this->getJson('/api/finance/analytics?start=2026-12-01&end=2026-12-31')->assertOk();
