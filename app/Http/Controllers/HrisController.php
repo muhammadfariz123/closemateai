@@ -1333,10 +1333,23 @@ class HrisController extends Controller
                 'total_leave' => intval($request->input('total_leave', 0)),
                 'total_overtime_hours' => floatval($request->input('total_overtime_hours', 0)),
                 'status' => 'paid',
-                'published_at' => Carbon::now(),
-                'payment_date' => Carbon::now()->toDateString(),
+                'published_at' => Carbon::now('Asia/Jakarta'),
+                'payment_date' => Carbon::now('Asia/Jakarta')->toDateString(),
                 'notes' => $request->input('notes', ''),
             ]
+        );
+
+        $actor = auth()->user();
+        \App\Services\StudioHelper::logActivity(
+            $ownerId,
+            'payroll_published',
+            "Slip Gaji Diterbitkan: {$targetEmp->name}",
+            "Menerbitkan gaji {$targetEmp->name} periode {$month} sebesar Rp " . number_format($netSalary, 0, ',', '.'),
+            'fa-solid fa-money-check-dollar',
+            'green',
+            'HrisPayroll',
+            (string) $payroll->id,
+            $actor?->name
         );
 
         return response()->json([

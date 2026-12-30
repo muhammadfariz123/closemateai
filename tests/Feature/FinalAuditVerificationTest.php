@@ -2782,6 +2782,10 @@ class FinalAuditVerificationTest extends TestCase
             'period_month' => '2026-12',
             'base_salary' => 4500000,
         ])->assertOk();
+        $this->assertDatabaseHas('system_activities', [
+            'user_id' => $vendorA->id,
+            'type' => 'payroll_published',
+        ]);
     }
 
     public function test_rt24_quotation_dates_never_shift_backward_on_repeated_saves(): void
