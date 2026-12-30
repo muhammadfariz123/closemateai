@@ -3531,16 +3531,25 @@ class FinalAuditVerificationTest extends TestCase
         $cs = User::where('email', 'cs.staging@penapict.my.id')->firstOrFail();
         $this->actingAs($cs)->getJson('/api/finance/analytics')->assertStatus(403);
 
-        // Verify staging:otp command parses log mailer entries cleanly
+        // Verify staging:otp command parses log mailer entries cleanly, newest-first, numbered, with timestamps and no duplicate name-only rows
         $logPath = storage_path('logs/laravel.log');
         $hadLog = \Illuminate\Support\Facades\File::exists($logPath);
         $prevLog = $hadLog ? \Illuminate\Support\Facades\File::get($logPath) : null;
         try {
-            \Illuminate\Support\Facades\File::append($logPath, "\n[2026-12-29 14:20:00] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 847291\n[2030-01-01 09:15:30] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 993311\n");
-            $this->artisan('staging:otp', ['email' => 'cs.staging@penapict.my.id'])
-                ->expectsOutputToContain('Waktu (WIB)')
-                ->expectsOutputToContain('993311')
-                ->assertExitCode(0);
+            \Illuminate\Support\Facades\File::append($logPath, "\n[2026-12-29 14:20:00] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 847291\n");
+            \Illuminate\Support\Facades\File::append($logPath, "[2026-12-30 08:30:28] staging.DEBUG: From: PENAPICT App <notifsistem19@gmail.com>\nTo: \"Sinta CS (Staging)\" <cs.staging@penapict.my.id>\nSubject: Kode Verifikasi 2FA PENAPICT: 462436\n");
+            \Illuminate\Support\Facades\File::append($logPath, "[2026-12-30 08:30:28] staging.INFO: Staging Log Mail [cs.staging@penapict.my.id] Subject: Kode Verifikasi 2FA PENAPICT: 462436\n");
+
+            \Illuminate\Support\Facades\Artisan::call('staging:otp', ['email' => 'cs.staging@penapict.my.id']);
+            $otpOut = \Illuminate\Support\Facades\Artisan::output();
+            $this->assertStringContainsString('Waktu (WIB)', $otpOut);
+            $this->assertStringContainsString('TERBARU', $otpOut);
+            $this->assertStringContainsString('30/12/2026 08:30:28 WIB', $otpOut);
+            $this->assertStringContainsString('462436', $otpOut);
+            $this->assertStringContainsString('847291', $otpOut);
+            $this->assertStringNotContainsString('"Sinta CS (Staging)"', $otpOut);
+            // Newest code (462436) must appear before older code (847291)
+            $this->assertLessThan(strpos($otpOut, '847291'), strpos($otpOut, '462436'));
         } finally {
             if ($hadLog) {
                 \Illuminate\Support\Facades\File::put($logPath, (string) $prevLog);
