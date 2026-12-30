@@ -859,6 +859,13 @@
             .inv-action-btns .btn-full {
                 flex: 1 1 100% !important;
             }
+            #invoiceToast {
+                left: 16px !important;
+                right: 16px !important;
+                top: 76px !important;
+                max-width: calc(100vw - 32px) !important;
+                box-sizing: border-box !important;
+            }
             /* UI-02 Mobile 375px: centered responsive popover & safe toast below topbar */
             #customRangePickerPopover {
                 position: fixed !important;
