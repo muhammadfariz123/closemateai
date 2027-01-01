@@ -395,7 +395,7 @@
         </div>
         
         <div class="filter-row" style="margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
-            <select id="filter_business_unit" class="select-filter" onchange="loadAnalyticsData()" style="height: 38px; border-radius: 8px; padding: 0 12px; font-weight: 600;">
+            <select id="filter_business_unit" class="select-filter" onchange="onBusinessUnitFilterChange()" style="height: 38px; border-radius: 8px; padding: 0 12px; font-weight: 600;">
                 <option value="all">Semua Unit Usaha</option>
                 <option value="PENAPICT">PENAPICT</option>
                 <option value="Teras Studio">Teras Studio</option>
@@ -4215,9 +4215,22 @@
             }
         }
 
+        function onBusinessUnitFilterChange() {
+            calculateFinance();
+            loadAnalyticsData();
+        }
+
         function calculateFinance() {
             let allBookings = Array.isArray(globalBookingsFinance) ? globalBookingsFinance : [];
             let allExpenses = Array.isArray(globalExpensesFinance) ? globalExpensesFinance : [];
+            const selectedUnit = (document.getElementById('filter_business_unit')?.value || 'all').trim();
+            const normUnit = (u) => {
+                const l = String(u || '').trim().toLowerCase();
+                if (l.includes('teras')) return 'teras studio';
+                if (l.includes('studio')) return 'penapict studio';
+                return 'penapict';
+            };
+            const targetUnit = selectedUnit === 'all' ? 'all' : normUnit(selectedUnit);
             
             // Filter by date
             const filterStart = currentFilterStart ? new Date(currentFilterStart) : null;
@@ -4226,6 +4239,7 @@
             if (filterEnd) filterEnd.setHours(23, 59, 59, 999);
             
             const bookings = allBookings.filter(b => {
+                if (targetUnit !== 'all' && normUnit(b.business_unit) !== targetUnit) return false;
                 if(!b.event_date) return true;
                 const d = new Date(b.event_date.substring(0, 10) + 'T00:00:00');
                 if(isNaN(d.getTime())) return true;
@@ -4235,6 +4249,10 @@
             });
             
             const expenses = allExpenses.filter(e => {
+                if (targetUnit !== 'all' && e.acaraId) {
+                    const linkedB = allBookings.find(x => x.id == e.acaraId);
+                    if (linkedB && normUnit(linkedB.business_unit) !== targetUnit) return false;
+                }
                 if(!e.tanggal) return true;
                 const d = new Date(e.tanggal.substring(0, 10) + 'T00:00:00');
                 if(isNaN(d.getTime())) return true;

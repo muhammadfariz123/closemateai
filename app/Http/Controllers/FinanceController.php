@@ -1582,6 +1582,7 @@ class FinanceController extends Controller
 
             $startDate = $request->query('start');
             $endDate = $request->query('end');
+            $businessUnit = trim((string) $request->query('business_unit', 'all'));
 
             // 1. Team & Crew Performance Report (Pure Real Database Records)
             $employees = \App\Models\HrisEmployee::whereIn('user_id', $ownerIds)->get();
@@ -1589,6 +1590,10 @@ class FinanceController extends Controller
             $officeEvals = \App\Models\OfficeWorkEvaluation::whereIn('user_id', $ownerIds)->orderByDesc('id')->get();
 
             $bookingQuery = Booking::whereIn('user_id', $ownerIds);
+            if ($businessUnit !== '' && strtolower($businessUnit) !== 'all') {
+                $normUnit = strtolower(\App\Services\PenaplusReportService::normalizeUnit($businessUnit));
+                $bookingQuery->whereRaw("LOWER(COALESCE(NULLIF(business_unit, ''), 'Penapict')) = ?", [$normUnit]);
+            }
             if ($startDate && $endDate) {
                 try {
                     $sDateStr = \Carbon\Carbon::parse($startDate)->format('Y-m-d');
@@ -2023,8 +2028,7 @@ class FinanceController extends Controller
         ];
         $sampleCounts['total'] = array_sum($sampleCounts);
 
-        $businessUnit = (string) $request->query('business_unit', 'all');
-        $penaplusSummary = \App\Services\PenaplusReportService::buildSummary($ownerId, $businessUnit, $startDate, $endDate);
+        $penaplusSummary = \App\Services\PenaplusReportService::buildSummary($ownerId, $businessUnit ?: 'all', $startDate, $endDate);
 
         return response()->json([
             'success' => true,
