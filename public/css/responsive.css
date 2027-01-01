@@ -1,6 +1,8 @@
 /* Global Responsive CSS for PENAPICT App */
 @media (max-width: 992px) {
-    .top-actions .status-pill { display: none !important; }
+    .top-actions .status-pill {
+        display: none !important;
+    }
 }
 
 @media (max-width: 768px) {
@@ -8,7 +10,7 @@
         overflow-x: hidden;
         flex-direction: column;
     }
-    
+
     /* Topbar becomes fixed at the top */
     .topbar {
         position: fixed;
@@ -20,26 +22,28 @@
         padding: 12px 16px;
         border-bottom: none !important;
     }
-    
+
     /* Sidebar becomes a horizontal scrollable menu below Topbar */
     .sidebar {
         position: fixed;
-        top: 65px; /* Adjust based on topbar height */
+        top: 65px;
+        /* Adjust based on topbar height */
         left: 0;
         width: 100%;
         height: 55px;
         transform: none !important;
         z-index: 99;
-        background: white; /* White background like the reference */
+        background: white;
+        /* White background like the reference */
         border-bottom: 1px solid var(--border-color);
         padding: 0;
         box-shadow: none;
     }
-    
+
     .sidebar-header {
         display: none !important;
     }
-    
+
     .nav-menu {
         display: flex !important;
         flex-direction: row !important;
@@ -52,24 +56,27 @@
         gap: 4px;
         -webkit-overflow-scrolling: touch;
     }
-    
+
     /* Show a thin nice scrollbar for webkit (Chrome/Safari) */
     .nav-menu::-webkit-scrollbar {
         height: 4px;
         display: block;
     }
+
     .nav-menu::-webkit-scrollbar-track {
         background: transparent;
     }
+
     .nav-menu::-webkit-scrollbar-thumb {
         background: #cbd5e1;
         border-radius: 4px;
     }
+
     .nav-menu {
         scrollbar-width: thin;
         scrollbar-color: #cbd5e1 transparent;
     }
-    
+
     .nav-item {
         background: transparent !important;
         color: var(--text-muted) !important;
@@ -81,60 +88,70 @@
         display: flex;
         align-items: center;
         gap: 6px !important;
-        flex-shrink: 0 !important; /* Prevent shrinking so text stays visible */
+        flex-shrink: 0 !important;
+        /* Prevent shrinking so text stays visible */
     }
-    
+
     .nav-item.active {
         background: rgba(107, 92, 216, 0.1) !important;
         color: var(--primary) !important;
         font-weight: 600 !important;
     }
-    
+
     .nav-item:hover {
         background: var(--bg-light) !important;
         color: var(--text-dark) !important;
     }
-    
-    #btn-collapse, .mobile-menu-btn {
+
+    #btn-collapse,
+    .mobile-menu-btn {
         display: none !important;
     }
-    
+
     .main-content {
         margin-left: 0 !important;
         margin-top: 0 !important;
-        padding-top: 130px !important; /* Fix huge white space */
+        padding-top: 130px !important;
+        /* Fix huge white space */
         width: 100%;
         min-height: 100vh;
         height: auto !important;
     }
-    
-    .page-title h1 { font-size: 18px; margin-bottom: 2px; }
-    
+
+    .page-title h1 {
+        font-size: 18px;
+        margin-bottom: 2px;
+    }
+
     /* Layouts with sidebars inside main (like Chat) */
     .chat-container {
         flex-direction: column;
         position: relative;
         overflow: hidden;
     }
+
     .chat-sidebar {
         width: 100% !important;
         height: 100%;
         border-right: none;
     }
+
     .chat-main {
         display: none !important;
         width: 100% !important;
         height: 100%;
-        position: absolute; /* cover the chat-sidebar */
+        position: absolute;
+        /* cover the chat-sidebar */
         top: 0;
         left: 0;
         z-index: 100;
         background: white;
     }
+
     .chat-main.active {
         display: flex !important;
     }
-    
+
     /* Right Panel (Lead Details) off-canvas on mobile */
     .chat-details {
         position: fixed !important;
@@ -145,22 +162,28 @@
         z-index: 2000;
         background: white;
         transition: right 0.3s ease;
-        display: block !important; /* Override the inline display: none */
+        display: block !important;
+        /* Override the inline display: none */
     }
+
     .chat-details.open {
         right: 0 !important;
     }
+
     .mobile-close-details {
         display: block !important;
     }
-    
+
     /* Ensure chat items on mobile have a full width layout */
     .chat-item {
         width: 100%;
     }
 
     /* For other generic responsive fixes */
-    .stats-grid, .projects-grid, .leads-grid, .dashboard-grid {
+    .stats-grid,
+    .projects-grid,
+    .leads-grid,
+    .dashboard-grid {
         grid-template-columns: 1fr !important;
     }
 
@@ -170,77 +193,98 @@
         -webkit-overflow-scrolling: touch;
         width: 100%;
     }
-    
+
     .card {
         width: 100% !important;
         overflow-x: hidden;
     }
-    
+
     /* Modals should be full width with some padding */
     .modal-content {
         width: 95% !important;
         margin: 20px auto !important;
     }
-    
+
     /* Global fix: prevent horizontal cutoffs on cards, buttons, items */
-    .card, .panel, .project-card, .list-item, div[style*="justify-content: space-between"] {
+    .card,
+    .panel,
+    .project-card,
+    .list-item,
+    div[style*="justify-content: space-between"] {
         flex-direction: column !important;
         align-items: flex-start !important;
         gap: 12px !important;
         height: auto !important;
     }
-    
-    .actions-bar, .action-btns, .button-group, .top-actions, div[style*="display: flex; gap: 8px"] {
+
+    .actions-bar,
+    .action-btns,
+    .button-group,
+    .top-actions,
+    div[style*="display: flex; gap: 8px"] {
         flex-wrap: wrap !important;
         justify-content: flex-start !important;
     }
-    
-    .action-btns .btn, .actions-bar .btn {
+
+    .action-btns .btn,
+    .actions-bar .btn {
         flex: 1 1 auto;
         text-align: center;
-        white-space: nowrap; /* Or normal if we want them to wrap text */
+        white-space: nowrap;
+        /* Or normal if we want them to wrap text */
         margin-bottom: 4px;
     }
-    
-    .tab-container, .filter-bar, .actions-bar {
+
+    .tab-container,
+    .filter-bar,
+    .actions-bar {
         white-space: normal !important;
     }
-    
+
     /* Make sure flex rows in items become columns */
-    .item-row, .termin-row, .form-grid {
+    .item-row,
+    .termin-row,
+    .form-grid {
         flex-direction: column !important;
         gap: 12px !important;
     }
-    
+
     /* Preserve flex rows that must keep space-between layout */
-    .topbar, .actions-row, .acc-header, .termin-summary-card > div, .inv-header, .inv-desc-row, .invoice-paper div[style*="justify-content: space-between"] {
+    .topbar,
+    .actions-row,
+    .acc-header,
+    .termin-summary-card>div,
+    .inv-header,
+    .inv-desc-row,
+    .invoice-paper div[style*="justify-content: space-between"] {
         flex-direction: row !important;
         justify-content: space-between !important;
         align-items: center !important;
         height: auto !important;
     }
-    
+
     /* Invoice generator responsive layout */
     .invoice-grid {
         grid-template-columns: 1fr !important;
         gap: 20px !important;
     }
-    
+
     .invoice-grid .form-row:not(.form-row-2col) {
         grid-template-columns: 1fr !important;
         gap: 16px !important;
     }
-    
-    .form-row.form-row-2col, .addon-calc-row {
+
+    .form-row.form-row-2col,
+    .addon-calc-row {
         grid-template-columns: 1fr 1fr !important;
         gap: 12px !important;
     }
-    
+
     .invoice-paper {
         padding: 24px 16px !important;
         border-radius: 12px !important;
     }
-    
+
     .design-options {
         display: flex !important;
         flex-wrap: nowrap !important;
@@ -249,7 +293,7 @@
         padding-bottom: 8px !important;
         -webkit-overflow-scrolling: touch;
     }
-    
+
     .design-card {
         min-width: 140px !important;
         flex-shrink: 0 !important;

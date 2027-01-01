@@ -10,6 +10,20 @@
             
             <div style="padding: 18px 20px; overflow-y: auto; overflow-x: hidden; flex: 1; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box;">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Unit Usaha</label>
+                        <select id="b_business_unit" class="form-control">
+                            <option value="PENAPICT">PENAPICT</option>
+                            <option value="Teras Studio">Teras Studio</option>
+                            <option value="PENAPICT Studio">PENAPICT Studio</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Paket Tambahan / WCC (Opsional)</label>
+                        <input type="text" id="b_addon_package" class="form-control" placeholder="Contoh: Wedding Cinema Elegant / WCC">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div style="position: relative;">
                         <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Nama Klien</label>
                         <input type="hidden" id="b_lead_id" value="">
@@ -123,6 +137,20 @@
                         </div>
                     </div>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Unit Usaha</label>
+                        <select id="b_business_unit" class="form-control">
+                            <option value="PENAPICT">PENAPICT</option>
+                            <option value="Teras Studio">Teras Studio</option>
+                            <option value="PENAPICT Studio">PENAPICT Studio</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px;">Paket Tambahan / WCC (Opsional)</label>
+                        <input type="text" id="b_addon_package" class="form-control" placeholder="Contoh: Wedding Cinema Elegant / WCC">
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div>
                             <label style="display: block; font-size: 11px; font-weight: 600; color: #4338ca;">Biaya Transport</label>
                             <input type="text" id="b_transport_cost" class="form-control" placeholder="Rp 0" oninput="formatRupiahInput(this)" style="font-size: 12px; padding: 8px 10px;">
@@ -342,13 +370,21 @@
                                     <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Sales Fee / Fee Marketing</label>
                                     <input type="text" id="b_sales_fee" class="form-control" style="font-size: 12px; padding: 6px 8px;" placeholder="0" oninput="formatRupiahInput(this)">
                                 </div>
+                                <div>
+                                    <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Item Cetak 4R</label>
+                                    <input type="text" id="b_print_4r_item" class="form-control" style="font-size: 12px; padding: 6px 8px;" placeholder="Wedding Elegant/Premium">
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Item Jumbo &amp; Frame</label>
+                                    <input type="text" id="b_print_jumbo_item" class="form-control" style="font-size: 12px; padding: 6px 8px;" placeholder="Paket 10R + 12R Jumbo Frame">
+                                </div>
                             </div>
                         </div>
 
                         <!-- 3. Extras -->
                         <div>
                             <label style="display: block; font-size: 12px; font-weight: 700; color: #1e3a8a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
-                                3. Extras (Tambahan Biaya di Excel)
+                                3. Extras (Masuk Setoran, Bukan Omzet)
                             </label>
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; background: white; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
                                 <div>
@@ -370,13 +406,19 @@
                             </div>
                         </div>
 
-                        <!-- 4. FG & VG Crew Fee Matrix -->
+                        <!-- 4. Penugasan Kru + Tarif Fee (PENAPLUS) -->
                         <div>
-                            <label style="display: block; font-size: 12px; font-weight: 700; color: #1e3a8a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">
-                                4. Pembagian Honor Crew (Masuk ke Tab BEBAN GAJI FG &amp; VG)
-                            </label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <label style="display: block; font-size: 12px; font-weight: 700; color: #1e3a8a; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">
+                                    4. Penugasan Kru + Tarif Fee Otomatis
+                                </label>
+                                <button type="button" onclick="addBookingCrewAssignment()" class="btn btn-secondary" style="font-size: 11px; padding: 3px 10px;">
+                                    <i class="fa-solid fa-plus"></i> Tugaskan Kru
+                                </button>
+                            </div>
+                            <div id="b_crew_assignments_container" style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px;"></div>
                             <div style="background: white; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
-                                <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">Pilih crew yang bertugas dan masukkan nominal honor masing-masing:</p>
+                                <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">Atau isi matriks honor crew cepat:</p>
                                 <div id="b_crew_fee_matrix_container" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; max-height: 180px; overflow-y: auto; padding-right: 4px;">
                                     <!-- Injected via JavaScript for 24 crew members -->
                                 </div>

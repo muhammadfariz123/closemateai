@@ -662,6 +662,94 @@
             'ITAH', 'RIZKY', 'FAIZAL', 'IRVAN', 'RYAN', 'ARIF', 'CANDRA', 'NAUFAL'
         ];
 
+        let crewTariffsList = [];
+        let crewAssignmentsData = [];
+
+        async function loadCrewTariffsForBooking() {
+            try {
+                const res = await fetch('/api/bookings/crew-tariffs');
+                const json = await res.json();
+                if (json.success && Array.isArray(json.data)) {
+                    crewTariffsList = json.data;
+                }
+            } catch (e) {}
+        }
+
+        function renderCrewAssignments() {
+            const container = document.getElementById('b_crew_assignments_container');
+            if (!container) return;
+            if (!Array.isArray(crewAssignmentsData) || crewAssignmentsData.length === 0) {
+                container.innerHTML = `<div style="font-size: 11px; color: var(--text-muted); padding: 6px 0;">Belum ada penugasan kru. Klik "+ Tugaskan Kru" untuk penugasan dengan tarif standar otomatis.</div>`;
+                return;
+            }
+            const esc = window.escapeHtml || (s => String(s ?? ''));
+            const tariffOptions = crewTariffsList.map(t => `<option value="${esc(t.crew_name)}">${esc(t.crew_name)} (${esc(t.role)} · Rp ${formatRupiah(t.standard_fee)})</option>`).join('');
+            container.innerHTML = crewAssignmentsData.map((asg, idx) => `
+                <div style="display: grid; grid-template-columns: 1.4fr 1.1fr 1fr 1fr auto; gap: 6px; align-items: center; background: white; padding: 6px 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                    <input type="text" list="crew_tariff_datalist" class="form-control" style="font-size: 11px; padding: 5px 6px;" placeholder="Nama Kru" value="${esc(asg.crew_name || '')}" onchange="updateCrewAssignment(${idx}, 'crew_name', this.value)">
+                    <select class="form-control" style="font-size: 11px; padding: 5px 6px;" onchange="updateCrewAssignment(${idx}, 'role', this.value)">
+                        <option value="Fotografer" ${asg.role === 'Fotografer' ? 'selected' : ''}>Fotografer</option>
+                        <option value="Sinematografer" ${asg.role === 'Sinematografer' ? 'selected' : ''}>Sinematografer</option>
+                        <option value="Liputan Video" ${asg.role === 'Liputan Video' ? 'selected' : ''}>Liputan Video</option>
+                        <option value="Wedding Content Creator" ${asg.role === 'Wedding Content Creator' ? 'selected' : ''}>Wedding Content Creator</option>
+                    </select>
+                    <input type="text" class="form-control" style="font-size: 11px; padding: 5px 6px; background: #f8fafc;" placeholder="Standar" value="${asg.standard_fee ? formatRupiah(asg.standard_fee) : '0'}" readonly>
+                    <input type="text" class="form-control" style="font-size: 11px; padding: 5px 6px;" placeholder="Fee Khusus" value="${asg.custom_fee !== null && asg.custom_fee !== undefined && asg.custom_fee !== '' ? formatRupiah(asg.custom_fee) : ''}" oninput="formatRupiahInput(this)" onchange="updateCrewAssignment(${idx}, 'custom_fee', this.value)">
+                    <button type="button" onclick="removeCrewAssignment(${idx})" style="background: none; border: none; color: #ef4444; cursor: pointer; padding: 4px;"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            `).join('') + `<datalist id="crew_tariff_datalist">${tariffOptions}</datalist>`;
+        }
+
+        function addBookingCrewAssignment() {
+            crewAssignmentsData.push({ crew_name: '', role: 'Fotografer', standard_fee: 0, custom_fee: null, effective_fee: 0 });
+            renderCrewAssignments();
+        }
+
+        function removeCrewAssignment(idx) {
+            crewAssignmentsData.splice(idx, 1);
+            renderCrewAssignments();
+            recalcCrewFeesFromAssignments();
+        }
+
+        function updateCrewAssignment(idx, field, value) {
+            const item = crewAssignmentsData[idx];
+            if (!item) return;
+            if (field === 'crew_name') {
+                item.crew_name = value.trim();
+                const match = crewTariffsList.find(t => String(t.crew_name || '').toLowerCase() === item.crew_name.toLowerCase());
+                if (match) {
+                    item.role = match.role || item.role;
+                    item.standard_fee = Number(match.standard_fee) || 0;
+                }
+            } else if (field === 'role') {
+                item.role = value;
+            } else if (field === 'custom_fee') {
+                const parsed = value.trim() === '' ? null : parseRupiah(value);
+                item.custom_fee = parsed;
+            }
+            item.effective_fee = (item.custom_fee !== null && item.custom_fee !== undefined) ? item.custom_fee : (Number(item.standard_fee) || 0);
+            renderCrewAssignments();
+            recalcCrewFeesFromAssignments();
+        }
+
+        function recalcCrewFeesFromAssignments() {
+            if (!Array.isArray(crewAssignmentsData) || crewAssignmentsData.length === 0) return;
+            let foto = 0, cinema = 0, liputan = 0, konten = 0;
+            crewAssignmentsData.forEach(a => {
+                const fee = (a.custom_fee !== null && a.custom_fee !== undefined) ? Number(a.custom_fee) : (Number(a.standard_fee) || 0);
+                const r = String(a.role || '').toLowerCase();
+                if (r.includes('cinema')) cinema += fee;
+                else if (r.includes('liputan')) liputan += fee;
+                else if (r.includes('konten') || r.includes('content') || r.includes('wcc')) konten += fee;
+                else foto += fee;
+            });
+            const setFmtIf = (id, v) => { const el = document.getElementById(id); if (el) el.value = v > 0 ? formatRupiah(v) : ''; };
+            setFmtIf('b_cost_crew_foto', foto);
+            setFmtIf('b_cost_crew_cinema', cinema);
+            setFmtIf('b_cost_crew_liputan', liputan);
+            setFmtIf('b_cost_crew_konten', konten);
+        }
+
         function initCrewFeeMatrix() {
             const container = document.getElementById('b_crew_fee_matrix_container');
             if (!container) return;
@@ -754,6 +842,12 @@
                 const b = bookings.find(x => (x.uuid && x.uuid === id) || x.id == id);
                 editingBookingId = b ? (b.uuid || b.id) : id;
                 if (b) {
+                    if (document.getElementById('b_business_unit')) document.getElementById('b_business_unit').value = (b.business_unit || 'PENAPICT').replace(/^penapict$/i, 'PENAPICT').replace(/^penapict studio$/i, 'PENAPICT Studio');
+                    if (document.getElementById('b_addon_package')) document.getElementById('b_addon_package').value = b.addon_package || '';
+                    if (document.getElementById('b_print_4r_item')) document.getElementById('b_print_4r_item').value = b.print_4r_item || '';
+                    if (document.getElementById('b_print_jumbo_item')) document.getElementById('b_print_jumbo_item').value = b.print_jumbo_item || '';
+                    crewAssignmentsData = Array.isArray(b.crew_assignments) ? JSON.parse(JSON.stringify(b.crew_assignments)) : [];
+                    renderCrewAssignments();
                     if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = b.lead_id || '';
                     document.getElementById('b_client_name').value = b.client_name || '';
                     document.getElementById('b_client_wa').value = b.client_wa_number || '';
@@ -923,6 +1017,12 @@
             } else {
                 document.getElementById('booking_modal_title').innerText = 'Tambah Booking';
                 // Reset form
+                if (document.getElementById('b_business_unit')) document.getElementById('b_business_unit').value = 'PENAPICT';
+                if (document.getElementById('b_addon_package')) document.getElementById('b_addon_package').value = '';
+                if (document.getElementById('b_print_4r_item')) document.getElementById('b_print_4r_item').value = '';
+                if (document.getElementById('b_print_jumbo_item')) document.getElementById('b_print_jumbo_item').value = '';
+                crewAssignmentsData = [];
+                renderCrewAssignments();
                 if (document.getElementById('b_lead_id')) document.getElementById('b_lead_id').value = '';
                 document.getElementById('b_client_name').value = '';
                 document.getElementById('b_client_wa').value = '';
@@ -1265,6 +1365,11 @@
             }
 
             const payload = {
+                business_unit: document.getElementById('b_business_unit')?.value || 'PENAPICT',
+                addon_package: document.getElementById('b_addon_package')?.value || null,
+                print_4r_item: document.getElementById('b_print_4r_item')?.value || null,
+                print_jumbo_item: document.getElementById('b_print_jumbo_item')?.value || null,
+                crew_assignments: crewAssignmentsData,
                 client_name: document.getElementById('b_client_name').value,
                 lead_id: document.getElementById('b_lead_id')?.value || null,
                 client_wa_number: document.getElementById('b_client_wa').value,
@@ -1737,6 +1842,7 @@
             renderCalendar();
             refreshHppTemplateDropdown();
             loadBookings();
+            loadCrewTariffsForBooking();
         });
         
         // --- VIEW TOGGLE LOGIC ---
@@ -2187,6 +2293,7 @@
             if (res.ok && json.success) {
                 showToast('Pembayaran DP berhasil diverifikasi!', 'success');
                 loadBookings();
+            loadCrewTariffsForBooking();
             } else {
                 await window.confirmModal({ title: 'Gagal Verifikasi DP', message: json.error || 'Terjadi kesalahan', confirmText: 'Tutup', cancelText: 'OK' });
             }
@@ -2241,6 +2348,7 @@
                     headers: { 'X-CSRF-TOKEN': csrfToken }
                 }).then(() => {
                     loadBookings();
+            loadCrewTariffsForBooking();
                     showToast('Booking dihapus', 'success');
                 }).catch(e => console.error(e));
             }

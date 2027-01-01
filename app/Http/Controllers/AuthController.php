@@ -275,17 +275,11 @@ class AuthController extends Controller
 
     public function verify2fa(Request $request)
     {
-        $user = auth()->user();
-        if ($user && !\App\Http\Middleware\EnsureTwoFactorVerified::isTwoFactorActiveFor($user)) {
-            $source = session('pending_2fa_source', 'web');
-            session()->forget(['pending_2fa_user_id', 'pending_2fa_source', 'two_factor_pending_user_id']);
-            return redirect(($source === 'hris' || $user->role === 'karyawan') ? '/hris' : ($user->isProduction() ? '/stock' : '/dashboard'));
-        }
-
         $request->validate([
             'code' => 'required|digits:6',
         ]);
 
+        $user = auth()->user();
         if (!$user || (int) session('pending_2fa_user_id') !== (int) $user->id) {
             return redirect('/login');
         }

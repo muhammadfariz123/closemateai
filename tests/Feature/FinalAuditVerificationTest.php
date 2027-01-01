@@ -3563,4 +3563,184 @@ class FinalAuditVerificationTest extends TestCase
             }
         }
     }
+
+    public function test_penaplus_financial_sync_and_november_benchmark_verification(): void
+    {
+        $owner = User::ensurePenapictOwner();
+        $this->actingAs($owner);
+
+        // 1. Setup PrintPriceConfig (4R = 1200, 10R = 8500, 12R Cetak = 24000, 12R Frame = 48000, Wedding Book = 395000)
+        $this->postJson('/api/finance/print-config', [
+            'business_unit' => 'Penapict',
+            'period_month' => '2026-11',
+            'price_4r_sheet' => 1200,
+            'price_10r' => 8500,
+            'price_12r_cetak' => 24000,
+            'price_12r_frame' => 48000,
+            'price_16r_cetak' => 50000,
+            'price_16r_frame' => 65000,
+            'price_wedding_book' => 395000,
+        ])->assertOk();
+
+        // 2. Setup StudioPackage with print_composition (4) -> auto HPP cetak 4R = 120 * 1200 = 144.000, Jumbo = 8500 + 24000 + 48000 = 80.500
+        $this->postJson('/api/finance/packages', [
+            'name' => 'Wedding Photo Elegant',
+            'category' => 'Wedding',
+            'business_unit' => 'Penapict',
+            'price' => 2300000,
+            'print_composition' => [
+                'qty_4r' => 120,
+                'qty_10r' => 1,
+                'qty_12r_jumbo' => 1,
+                'qty_16r' => 0,
+                'qty_20r' => 0,
+                'wedding_book' => 0,
+                'item_4r_label' => 'Wedding Elegant/Premium package',
+                'item_jumbo_label' => 'Paket 10R + 12R Jumbo Frame',
+            ],
+        ])->assertOk();
+
+        // 3. Setup CrewFeeTariff (3) -> Itah 400.000, Dika WCC 150.000
+        $this->postJson('/api/finance/crew-tariffs', [
+            'crew_name' => 'Itah',
+            'role' => 'Fotografer',
+            'business_unit' => 'Penapict',
+            'standard_fee' => 400000,
+        ])->assertOk();
+        $this->postJson('/api/finance/crew-tariffs', [
+            'crew_name' => 'Dika',
+            'role' => 'Wedding Content Creator',
+            'business_unit' => 'Penapict',
+            'standard_fee' => 150000,
+        ])->assertOk();
+
+        // 4. Create Booking #1 using auto print composition & crew assignment
+        $b1Res = $this->postJson('/api/bookings', [
+            'business_unit' => 'Penapict',
+            'client_name' => 'Klien Nov Auto',
+            'client_wa_number' => '081234567890',
+            'event_date' => '2026-11-05',
+            'package_name' => 'Wedding Photo Elegant',
+            'package_price' => 2300000,
+            'cost_packaging' => 200000,
+            'cost_album' => 120000,
+            'sales_fee' => 230000,
+            'extras_detail' => ['cetak' => 0, 'drive' => 100000, 'transport' => 0, 'jumlah' => 100000, 'keterangan' => 'Google Drive'],
+            'crew_assignments' => [
+                ['crew_name' => 'Itah', 'role' => 'Fotografer'], // uses standard_fee 400.000
+                ['crew_name' => 'Dika', 'role' => 'Wedding Content Creator', 'custom_fee' => 75000], // overrides to 75.000
+            ],
+        ])->assertOk();
+
+        $b1 = $b1Res->json('booking');
+        $this->assertEquals('Penapict', $b1['business_unit']);
+        $this->assertEquals(144000.0, (float) $b1['cost_cetak_4r']);
+        $this->assertEquals(80500.0, (float) $b1['cost_cetak_jumbo']);
+        $this->assertEquals(400000.0, (float) $b1['cost_crew_foto']);
+        $this->assertEquals(75000.0, (float) $b1['cost_crew_konten']);
+        $this->assertEquals(100000.0, (float) $b1['extras_amount']);
+
+        // 5. Create Booking #2 matching remaining November Penapict totals from PENAPLUS_2026.xlsb:
+        // Total Nov Omzet = 183.566.000, HPP = 117.001.000, Extras = 2.710.000
+        // B1 already has Omzet = 2.300.000, HPP = 1.249.500 (400k+144k+200k+120k+80.5k+75k+230k), Extras = 100.000
+        $this->postJson('/api/bookings', [
+            'business_unit' => 'Penapict',
+            'client_name' => 'Rekap Klien Nov 2..61',
+            'client_wa_number' => '081234567891',
+            'event_date' => '2026-11-20',
+            'package_name' => 'Paket Nov Gabungan',
+            'package_price' => 183566000 - 2300000,
+            'cost_crew_foto' => 36750000 - 400000,
+            'cost_cetak_4r' => 8544000 - 144000,
+            'cost_packaging' => 10900000 - 200000,
+            'cost_album' => 13940000 - 120000,
+            'cost_cetak_jumbo' => 5138000 - 80500,
+            'cost_crew_cinema' => 16400000,
+            'cost_crew_liputan' => 650000,
+            'cost_crew_konten' => 6450000 - 75000,
+            'sales_fee' => 18229000 - 230000,
+            'extras_detail' => ['cetak' => 0, 'drive' => 0, 'transport' => 2610000, 'jumlah' => 2610000, 'keterangan' => 'Extras Nov'],
+        ])->assertOk();
+
+        // Also create a Teras Studio booking in Nov to verify business unit isolation (1)
+        $this->postJson('/api/bookings', [
+            'business_unit' => 'Teras Studio',
+            'client_name' => 'Klien Teras Studio Nov',
+            'client_wa_number' => '081234567892',
+            'event_date' => '2026-11-15',
+            'package_name' => 'Self Happy',
+            'package_price' => 500000,
+        ])->assertOk();
+
+        // Fixed costs for November: Gaji 7.255.000, Ops Bulanan 8.183.535, Ops Lainnya 1.304.000 => Total Biaya Tetap 16.742.535
+        \App\Models\FinancialMasterSalary::create([
+            'user_id' => $owner->id,
+            'division' => 'studio',
+            'name' => 'Gaji Studio & Sosmed Nov',
+            'position' => 'Studio',
+            'qty' => 1,
+            'price' => 7255000,
+            'total' => 7255000,
+        ]);
+        \App\Models\FinancialMonthlyOperation::create([
+            'user_id' => $owner->id,
+            'name' => 'Operasional Bulanan Nov',
+            'qty' => 1,
+            'price' => 8183535,
+            'total' => 8183535,
+        ]);
+        \App\Models\FinancialExpense::create([
+            'user_id' => $owner->id,
+            'name' => 'Operasional Lainnya Nov',
+            'category' => 'Operasional',
+            'amount' => 1304000,
+            'date' => '2026-11-25',
+        ]);
+
+        // Settlement Nov: Saldo Awal 0, Saldo Cetak & Frame 20.000.000, Kasbon 500.000,
+        // Album Magnetik Setoran 6.830.000, Tagihan Cetak 17.894.000, Tagihan Frame 2.898.000
+        $this->postJson('/api/finance/settlements', [
+            'business_unit' => 'Penapict',
+            'period_month' => '2026-11',
+            'saldo_awal' => 0,
+            'saldo_cetak_frame' => 20000000,
+            'kasbon_owner' => 500000,
+            'album_magnetik_setoran' => 6830000,
+            'koreksi_cetak' => 17894000,
+            'koreksi_frame' => 2898000,
+        ])->assertOk();
+
+        $analytics = $this->getJson('/api/finance/analytics?business_unit=Penapict&start=2026-11-01&end=2026-11-30')->assertOk();
+        $pp = $analytics->json('data.penaplus');
+
+        // Exact November benchmark assertions matching PENAPLUS_2026.xlsb!
+        $this->assertEquals(183566000.0, (float) $pp['omzet']);
+        $this->assertEquals(117001000.0, (float) $pp['hpp']['total']);
+        $this->assertEquals(49822465.0, (float) $pp['laba_bersih']);
+        $this->assertEquals(2710000.0, (float) $pp['extras']); // Extras masuk setoran, bukan omzet
+        $this->assertEquals(77946000.0, (float) $pp['setoran']['jumlah_setoran_fix']);
+        $this->assertEquals(-792000.0, (float) $pp['setoran']['sisa_saldo_cetak_frame']);
+        $this->assertEquals(77154000.0, (float) $pp['setoran']['setoran_plus_sisa_saldo']);
+
+        // Profit sharing assertions
+        $shares = collect($pp['profit_sharing']['rules']);
+        $this->assertEquals(498225.0, (float) $shares->firstWhere('name', 'Insentif Edit Cetak')['amount']);
+        $this->assertEquals(4982247.0, (float) $shares->firstWhere('name', 'Saham Umi')['amount']);
+
+        // Teras Studio unit isolation check
+        $tsAnalytics = $this->getJson('/api/finance/analytics?business_unit=Teras%20Studio&start=2026-11-01&end=2026-11-30')->assertOk();
+        $this->assertEquals(500000.0, (float) $tsAnalytics->json('data.penaplus.omzet'));
+
+        // Monthly PENAPLUS CSV & Excel export checks
+        $csvRes = $this->get('/api/finance/export/penaplus-csv?business_unit=Penapict&start=2026-11-01&end=2026-11-30')->assertOk();
+        $csvText = $csvRes->streamedContent();
+        $this->assertStringContainsString('Paket utama', $csvText);
+        $this->assertStringContainsString('PENGELUARAN (HPP)', $csvText);
+        $this->assertStringContainsString('183566000', $csvText);
+        $this->assertStringContainsString('117001000', $csvText);
+        $this->assertStringContainsString('49822465', $csvText);
+
+        $xlsxRes = $this->get('/api/finance/export/penaplus-excel?business_unit=Penapict&start=2026-11-01&end=2026-11-30')->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $xlsxRes->headers->get('content-type'));
+    }
 }

@@ -23,6 +23,7 @@ class Booking extends Model
         'package_qty' => 'integer',
         'paid_amount' => 'float',
         'discount' => 'float',
+        'extras_amount' => 'float',
         'total_income' => 'float',
         'total_operational_cost' => 'float',
         'net_profit' => 'float',
@@ -142,5 +143,10 @@ class Booking extends Model
                 $model->package_qty = 1;
             }
         });
+    }
+
+    public function crewAssignments()
+    {
+        return $this->hasMany(BookingCrewAssignment::class, 'booking_id');
     }
 }

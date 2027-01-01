@@ -43,6 +43,7 @@ class BookingController extends Controller
 
             $hideFinancialMargins = $actor->isAdminCs() || $actor->isProduction();
             $bookings = Booking::where('user_id', $user->id)
+                ->with('crewAssignments')
                 ->orderBy('created_at', 'desc')
                 ->get();
 
@@ -87,10 +88,19 @@ class BookingController extends Controller
                         'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
                         'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
                         'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
-                        'sales_fee', 'crew_fee_details',
+                        'sales_fee', 'crew_fee_details', 'crew_assignments',
                     ] as $sensitive) {
                         unset($arr[$sensitive]);
                     }
+                } elseif (\Illuminate\Support\Facades\Schema::hasTable('booking_crew_assignments')) {
+                    $arr['crew_assignments'] = $b->crewAssignments->map(fn ($a) => [
+                        'uuid' => $a->uuid,
+                        'crew_name' => $a->crew_name,
+                        'role' => $a->role,
+                        'standard_fee' => (float) $a->standard_fee,
+                        'custom_fee' => $a->custom_fee !== null ? (float) $a->custom_fee : null,
+                        'effective_fee' => (float) $a->effective_fee,
+                    ])->values();
                 }
 
                 return $arr;
@@ -151,8 +161,8 @@ class BookingController extends Controller
                 $fields = ['production_status', 'result_link', 'team_members', 'notes', 'production_deadline', 'production_tracks'];
             } else {
                 $fields = [
-                    'quotation_id', 'lead_id', 'client_name', 'client_wa_number', 'client_address', 'event_date',
-                    'start_time', 'end_time', 'package_name', 'package_price', 'package_qty',
+                    'business_unit', 'quotation_id', 'lead_id', 'client_name', 'client_wa_number', 'client_address', 'event_date',
+                    'start_time', 'end_time', 'package_name', 'addon_package', 'package_price', 'package_qty',
                     'paid_amount', 'discount', 'addons', 'operational_costs', 'total_income',
                     'total_operational_cost', 'net_profit', 'payment_date', 'payment_status',
                     'production_status', 'result_link', 'team_members', 'notes', 'production_deadline',
@@ -166,10 +176,10 @@ class BookingController extends Controller
                     'sort_foto', 'dp_amount', 'dp_required', 'transport_cost', 'total_dp',
                     'source', 'lead_source', 'chat_id',
                     'marketing_name',
-                    'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
-                    'cost_cetak_jumbo', 'cost_crew_cinema', 'laba_cinema',
+                    'cost_crew_foto', 'cost_cetak_4r', 'print_4r_item', 'cost_packaging', 'cost_album',
+                    'cost_cetak_jumbo', 'print_jumbo_item', 'cost_crew_cinema', 'laba_cinema',
                     'cost_crew_liputan', 'laba_liputan', 'cost_crew_konten', 'laba_konten',
-                    'sales_fee', 'crew_fee_details', 'package_features', 'extras_detail',
+                    'sales_fee', 'crew_fee_details', 'package_features', 'extras_detail', 'extras_amount',
                 ];
             }
 
@@ -202,7 +212,7 @@ class BookingController extends Controller
             }
 
             $numericFields = [
-                'package_price', 'package_qty', 'paid_amount', 'discount',
+                'package_price', 'package_qty', 'paid_amount', 'discount', 'extras_amount',
                 'total_income', 'total_operational_cost', 'net_profit',
                 'dp_amount', 'dp_required', 'transport_cost', 'total_dp',
                 'cost_crew_foto', 'cost_cetak_4r', 'cost_packaging', 'cost_album',
@@ -328,6 +338,44 @@ class BookingController extends Controller
                 $booking->production_status = 'Pre-Event';
             }
 
+            if (empty($booking->business_unit)) {
+                $booking->business_unit = 'Penapict';
+            } else {
+                $booking->business_unit = \App\Services\PenaplusReportService::normalizeUnit($booking->business_unit);
+                if ($booking->business_unit === 'all') {
+                    $booking->business_unit = 'Penapict';
+                }
+            }
+
+            // Sync extras_amount from extras_detail if not explicitly set
+            if (!$request->has('extras_amount') && is_array($booking->extras_detail)) {
+                $booking->extras_amount = \App\Services\PenaplusReportService::extractExtrasAmount($booking);
+            }
+
+            // Auto-calculate print HPP from StudioPackage print_composition when package matches and manual cost is 0
+            if (!$actor->isAdminCs() && !$actor->isProduction()) {
+                $matchedPkgComp = StudioPackage::where('user_id', $user->id)
+                    ->whereRaw('LOWER(name) = ?', [strtolower(trim((string) $booking->package_name))])
+                    ->first();
+                if ($matchedPkgComp && is_array($matchedPkgComp->print_composition)) {
+                    $periodM = $booking->event_date ? Carbon::parse($booking->event_date)->format('Y-m') : Carbon::now('Asia/Jakarta')->format('Y-m');
+                    $prices = \App\Services\PenaplusReportService::getPrintPricesForPeriod($user->id, $booking->business_unit, $periodM);
+                    $compCalc = \App\Services\PenaplusReportService::computePrintCostsFromComposition($matchedPkgComp->print_composition, $prices);
+                    if ((float) ($booking->cost_cetak_4r ?? 0) <= 0 && $compCalc['cetak_4r'] > 0) {
+                        $booking->cost_cetak_4r = $compCalc['cetak_4r'];
+                    }
+                    if ((float) ($booking->cost_cetak_jumbo ?? 0) <= 0 && $compCalc['cetak_jumbo'] > 0) {
+                        $booking->cost_cetak_jumbo = $compCalc['cetak_jumbo'];
+                    }
+                    if (empty($booking->print_4r_item) && !empty($matchedPkgComp->print_composition['item_4r_label'])) {
+                        $booking->print_4r_item = $matchedPkgComp->print_composition['item_4r_label'];
+                    }
+                    if (empty($booking->print_jumbo_item) && !empty($matchedPkgComp->print_composition['item_jumbo_label'])) {
+                        $booking->print_jumbo_item = $matchedPkgComp->print_composition['item_jumbo_label'];
+                    }
+                }
+            }
+
             // BUG-07: Store ONLY booking's own ops_cost in bookings.total_operational_cost (never bake linked_expenses into DB column)
             $profitCalc = \App\Services\BookingProfit::calculate($booking);
             $booking->total_income = $profitCalc['gross'];
@@ -355,6 +403,62 @@ class BookingController extends Controller
             }
 
             $booking->save();
+
+            // PENAPLUS (3): Save crew assignments & auto-sum role fees into booking HPP
+            if (!$actor->isAdminCs() && !$actor->isProduction() && $request->has('crew_assignments') && is_array($request->input('crew_assignments')) && Schema::hasTable('booking_crew_assignments')) {
+                \App\Models\BookingCrewAssignment::where('user_id', $user->id)->where('booking_id', $booking->id)->delete();
+                $roleTotals = ['foto' => 0.0, 'cinema' => 0.0, 'liputan' => 0.0, 'konten' => 0.0];
+                foreach ($request->input('crew_assignments') as $asg) {
+                    $cName = strip_tags(trim((string) ($asg['crew_name'] ?? '')));
+                    $cRole = strip_tags(trim((string) ($asg['role'] ?? 'Fotografer'))) ?: 'Fotografer';
+                    if ($cName === '') {
+                        continue;
+                    }
+                    $stdFee = isset($asg['standard_fee']) && is_numeric($asg['standard_fee']) ? (float) $asg['standard_fee'] : null;
+                    if ($stdFee === null && Schema::hasTable('crew_fee_tariffs')) {
+                        $tariff = \App\Models\CrewFeeTariff::where('user_id', $user->id)
+                            ->whereRaw('LOWER(crew_name) = ?', [strtolower($cName)])
+                            ->first();
+                        $stdFee = $tariff ? (float) $tariff->standard_fee : 0.0;
+                    }
+                    $stdFee = $stdFee ?? 0.0;
+                    $custFee = (isset($asg['custom_fee']) && $asg['custom_fee'] !== '' && $asg['custom_fee'] !== null)
+                        ? (float) $asg['custom_fee']
+                        : null;
+                    $effFee = $custFee !== null ? $custFee : $stdFee;
+
+                    \App\Models\BookingCrewAssignment::create([
+                        'user_id' => $user->id,
+                        'booking_id' => $booking->id,
+                        'business_unit' => $booking->business_unit ?: 'Penapict',
+                        'crew_name' => $cName,
+                        'role' => $cRole,
+                        'standard_fee' => $stdFee,
+                        'custom_fee' => $custFee,
+                        'effective_fee' => $effFee,
+                    ]);
+
+                    $rLow = strtolower($cRole);
+                    if (str_contains($rLow, 'cinema')) {
+                        $roleTotals['cinema'] += $effFee;
+                    } elseif (str_contains($rLow, 'liputan')) {
+                        $roleTotals['liputan'] += $effFee;
+                    } elseif (str_contains($rLow, 'konten') || str_contains($rLow, 'content') || str_contains($rLow, 'wcc')) {
+                        $roleTotals['konten'] += $effFee;
+                    } else {
+                        $roleTotals['foto'] += $effFee;
+                    }
+                }
+
+                $booking->cost_crew_foto = $roleTotals['foto'];
+                $booking->cost_crew_cinema = $roleTotals['cinema'];
+                $booking->cost_crew_liputan = $roleTotals['liputan'];
+                $booking->cost_crew_konten = $roleTotals['konten'];
+                $profitRecalc = \App\Services\BookingProfit::calculate($booking);
+                $booking->total_operational_cost = $profitRecalc['ops_cost'];
+                $booking->net_profit = $profitRecalc['net_profit'];
+                $booking->save();
+            }
 
             if ($isExisting && $hasPaymentRows) {
                 $booking = StudioHelper::syncPaymentsForBooking($user->id, $booking->id) ?: $booking;
@@ -442,7 +546,7 @@ class BookingController extends Controller
 
         $method = strip_tags((string) $request->input('method', 'Transfer Bank'));
 
-        DB::transaction(function () use ($user, $actor, $booking, $amount, $method) {
+        DB::transaction(function () use ($request, $user, $actor, $booking, $amount, $method) {
             $paymentPayload = [
                 'user_id' => $user->id,
                 'booking_id' => $booking->id,
@@ -463,6 +567,62 @@ class BookingController extends Controller
                 $booking->verified_at = Carbon::now('Asia/Jakarta');
             }
             $booking->save();
+
+            // PENAPLUS (3): Save crew assignments & auto-sum role fees into booking HPP
+            if (!$actor->isAdminCs() && !$actor->isProduction() && $request->has('crew_assignments') && is_array($request->input('crew_assignments')) && Schema::hasTable('booking_crew_assignments')) {
+                \App\Models\BookingCrewAssignment::where('user_id', $user->id)->where('booking_id', $booking->id)->delete();
+                $roleTotals = ['foto' => 0.0, 'cinema' => 0.0, 'liputan' => 0.0, 'konten' => 0.0];
+                foreach ($request->input('crew_assignments') as $asg) {
+                    $cName = strip_tags(trim((string) ($asg['crew_name'] ?? '')));
+                    $cRole = strip_tags(trim((string) ($asg['role'] ?? 'Fotografer'))) ?: 'Fotografer';
+                    if ($cName === '') {
+                        continue;
+                    }
+                    $stdFee = isset($asg['standard_fee']) && is_numeric($asg['standard_fee']) ? (float) $asg['standard_fee'] : null;
+                    if ($stdFee === null && Schema::hasTable('crew_fee_tariffs')) {
+                        $tariff = \App\Models\CrewFeeTariff::where('user_id', $user->id)
+                            ->whereRaw('LOWER(crew_name) = ?', [strtolower($cName)])
+                            ->first();
+                        $stdFee = $tariff ? (float) $tariff->standard_fee : 0.0;
+                    }
+                    $stdFee = $stdFee ?? 0.0;
+                    $custFee = (isset($asg['custom_fee']) && $asg['custom_fee'] !== '' && $asg['custom_fee'] !== null)
+                        ? (float) $asg['custom_fee']
+                        : null;
+                    $effFee = $custFee !== null ? $custFee : $stdFee;
+
+                    \App\Models\BookingCrewAssignment::create([
+                        'user_id' => $user->id,
+                        'booking_id' => $booking->id,
+                        'business_unit' => $booking->business_unit ?: 'Penapict',
+                        'crew_name' => $cName,
+                        'role' => $cRole,
+                        'standard_fee' => $stdFee,
+                        'custom_fee' => $custFee,
+                        'effective_fee' => $effFee,
+                    ]);
+
+                    $rLow = strtolower($cRole);
+                    if (str_contains($rLow, 'cinema')) {
+                        $roleTotals['cinema'] += $effFee;
+                    } elseif (str_contains($rLow, 'liputan')) {
+                        $roleTotals['liputan'] += $effFee;
+                    } elseif (str_contains($rLow, 'konten') || str_contains($rLow, 'content') || str_contains($rLow, 'wcc')) {
+                        $roleTotals['konten'] += $effFee;
+                    } else {
+                        $roleTotals['foto'] += $effFee;
+                    }
+                }
+
+                $booking->cost_crew_foto = $roleTotals['foto'];
+                $booking->cost_crew_cinema = $roleTotals['cinema'];
+                $booking->cost_crew_liputan = $roleTotals['liputan'];
+                $booking->cost_crew_konten = $roleTotals['konten'];
+                $profitRecalc = \App\Services\BookingProfit::calculate($booking);
+                $booking->total_operational_cost = $profitRecalc['ops_cost'];
+                $booking->net_profit = $profitRecalc['net_profit'];
+                $booking->save();
+            }
             StudioHelper::syncPaymentsForBooking($user->id, $booking->id);
         });
 

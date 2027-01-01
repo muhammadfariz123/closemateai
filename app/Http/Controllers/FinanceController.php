@@ -1040,6 +1040,7 @@ class FinanceController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'category' => 'required|string|max:100',
+            'business_unit' => 'nullable|string|max:60',
             'price' => 'required|numeric|min:0',
             'status' => 'nullable|string|in:aktif,active,draft,nonaktif,inactive',
             'cost_cetak' => 'nullable|numeric|min:0',
@@ -1047,11 +1048,27 @@ class FinanceController extends Controller
             'cost_album' => 'nullable|numeric|min:0',
             'cost_kru' => 'nullable|numeric|min:0',
             'cost_lainnya' => 'nullable|numeric|min:0',
+            'print_composition' => 'nullable|array',
             'description' => 'nullable|string',
         ]);
 
+        $businessUnit = \App\Services\PenaplusReportService::normalizeUnit($validated['business_unit'] ?? 'Penapict');
+        if ($businessUnit === 'all') {
+            $businessUnit = 'Penapict';
+        }
+        $printComposition = $request->input('print_composition');
         $costCetak = (float) ($validated['cost_cetak'] ?? 0);
         $costBingkai = (float) ($validated['cost_bingkai'] ?? 0);
+        if (is_array($printComposition) && !empty(array_filter($printComposition, fn ($v) => is_numeric($v) && (float) $v > 0))) {
+            $prices = \App\Services\PenaplusReportService::getPrintPricesForPeriod($ownerId, $businessUnit, now('Asia/Jakarta')->format('Y-m'));
+            $compCalc = \App\Services\PenaplusReportService::computePrintCostsFromComposition($printComposition, $prices);
+            if ($costCetak <= 0) {
+                $costCetak = $compCalc['cetak_4r'];
+            }
+            if ($costBingkai <= 0) {
+                $costBingkai = $compCalc['cetak_jumbo'];
+            }
+        }
         $costAlbum = (float) ($validated['cost_album'] ?? 0);
         $costKru = (float) ($validated['cost_kru'] ?? 0);
         $costLainnya = (float) ($validated['cost_lainnya'] ?? 0);
@@ -1063,11 +1080,13 @@ class FinanceController extends Controller
 
         $data = array_merge($validated, [
             'user_id' => $ownerId,
+            'business_unit' => $businessUnit,
             'cost_cetak' => $costCetak,
             'cost_bingkai' => $costBingkai,
             'cost_album' => $costAlbum,
             'cost_kru' => $costKru,
             'cost_lainnya' => $costLainnya,
+            'print_composition' => is_array($printComposition) ? $printComposition : null,
             'hpp_total' => $hppTotal,
             'status' => $statusVal,
         ]);
@@ -2004,10 +2023,14 @@ class FinanceController extends Controller
         ];
         $sampleCounts['total'] = array_sum($sampleCounts);
 
+        $businessUnit = (string) $request->query('business_unit', 'all');
+        $penaplusSummary = \App\Services\PenaplusReportService::buildSummary($ownerId, $businessUnit, $startDate, $endDate);
+
         return response()->json([
             'success' => true,
             'data' => [
                 'sample_counts' => $sampleCounts,
+                'penaplus' => $penaplusSummary,
                 'team' => [
                     'total_crew' => $employees->count(),
                     'total_salary' => $totalCrewSalary,
@@ -2182,6 +2205,287 @@ class FinanceController extends Controller
         }
 
         return [$definedPackages, $definedAddons];
+    }
+
+    // ==================== PENAPLUS SYNC ENDPOINTS ====================
+
+    public function exportPenaplusExcel(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+        $unit = (string) $request->query('business_unit', 'all');
+        $startDate = $request->query('start');
+        $endDate = $request->query('end');
+
+        $summary = \App\Services\PenaplusReportService::buildSummary($ownerId, $unit, $startDate, $endDate);
+        $unitSlug = $summary['business_unit'] === 'all' ? 'semua-unit' : \Illuminate\Support\Str::slug($summary['business_unit']);
+        $filename = "laporan-penaplus-{$unitSlug}-{$summary['period_month']}.xlsx";
+
+        return \App\Services\PenaplusExcelService::toXlsxResponse($summary, $filename);
+    }
+
+    public function exportPenaplusCsv(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        $ownerId = $owner ? $owner->id : 1;
+        $unit = (string) $request->query('business_unit', 'all');
+        $startDate = $request->query('start');
+        $endDate = $request->query('end');
+
+        $summary = \App\Services\PenaplusReportService::buildSummary($ownerId, $unit, $startDate, $endDate);
+        $unitSlug = $summary['business_unit'] === 'all' ? 'semua-unit' : \Illuminate\Support\Str::slug($summary['business_unit']);
+        $filename = "laporan-penaplus-{$unitSlug}-{$summary['period_month']}.csv";
+
+        return response()->streamDownload(function () use ($summary) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            fputcsv($out, ['LAPORAN BULANAN PENAPLUS', strtoupper($summary['business_unit']), $summary['period_month']]);
+            fputcsv($out, ['Omzet', $summary['omzet'], 'Total HPP', $summary['hpp']['total'], 'Laba Bersih', $summary['laba_bersih'], 'Extras (Setoran)', $summary['extras'], 'Setoran Fix', $summary['setoran']['jumlah_setoran_fix']]);
+            fputcsv($out, []);
+
+            // Sheet Laporan columns
+            fputcsv($out, ['BAGIAN 1: LAPORAN']);
+            fputcsv($out, ['No', 'Tanggal', 'Klien', 'Unit Usaha', 'Paket utama', 'Paket tambahan', 'Alamat', 'No. HP', 'Marketing', 'Harga paket', 'Extras', 'Bulan', 'PENGELUARAN (HPP)', 'PENDAPATAN', 'VALIDASI JUMLAH']);
+            foreach ($summary['bookings'] as $b) {
+                fputcsv($out, [
+                    $b['no'], $b['tanggal'], $b['client_name'], $b['business_unit'], $b['package_name'],
+                    $b['addon_package'], $b['address'], $b['phone'], $b['marketing'], $b['package_price'],
+                    $b['extras'], $b['bulan'], $b['total_hpp'], $b['pendapatan'], $b['validasi_jumlah'],
+                ]);
+            }
+            fputcsv($out, []);
+
+            // Sheet HPP columns
+            fputcsv($out, ['BAGIAN 2: HPP PER KLIEN']);
+            fputcsv($out, ['No', 'Tanggal', 'Klien', 'Harga paket', 'Crew foto', 'Cetak 4R', 'Packaging', 'Album', 'Cetak jumbo & frame', 'Crew cinema', 'Laba cinema', 'Crew liputan', 'Laba liputan', 'Crew konten', 'Laba konten', 'Sales fee', 'Diskon', 'Total HPP', 'Bulan', 'Item cetak 4R', 'Item jumbo & frame']);
+            foreach ($summary['bookings'] as $b) {
+                fputcsv($out, [
+                    $b['no'], $b['tanggal'], $b['client_name'], $b['package_price'], $b['crew_foto'], $b['cetak_4r'],
+                    $b['packaging'], $b['album'], $b['cetak_jumbo'], $b['crew_cinema'], $b['laba_cinema'],
+                    $b['crew_liputan'], $b['laba_liputan'], $b['crew_konten'], $b['laba_konten'],
+                    $b['sales_fee'], $b['discount'], $b['total_hpp'], $b['bulan'], $b['print_4r_item'], $b['print_jumbo_item'],
+                ]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'max-age=0, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function getCrewTariffs(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+        $rows = \App\Models\CrewFeeTariff::where('user_id', $owner->id)
+            ->orderBy('role')
+            ->orderBy('crew_name')
+            ->get();
+
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    public function storeCrewTariff(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+
+        $validated = $request->validate([
+            'crew_name' => 'required|string|max:120',
+            'role' => 'required|string|max:80',
+            'business_unit' => 'nullable|string|max:60',
+            'standard_fee' => 'required|numeric|min:0',
+            'notes' => 'nullable|string|max:255',
+        ]);
+
+        $unit = \App\Services\PenaplusReportService::normalizeUnit($validated['business_unit'] ?? 'Penapict');
+        if ($unit === 'all') {
+            $unit = 'Penapict';
+        }
+
+        if ($request->filled('id')) {
+            $row = \App\Models\CrewFeeTariff::findForOwner($owner->id, $request->input('id'));
+            if (!$row) {
+                return response()->json(['success' => false, 'message' => 'Tarif kru tidak ditemukan'], 404);
+            }
+            $this->authorize('update', $row);
+            $row->update(array_merge($validated, ['business_unit' => $unit]));
+            return response()->json(['success' => true, 'data' => $row]);
+        }
+
+        $row = \App\Models\CrewFeeTariff::create(array_merge($validated, [
+            'user_id' => $owner->id,
+            'business_unit' => $unit,
+        ]));
+
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
+    public function deleteCrewTariff($id)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+        $row = \App\Models\CrewFeeTariff::findForOwner($owner->id, $id);
+        if (!$row) {
+            return response()->json(['success' => false, 'message' => 'Tarif kru tidak ditemukan'], 404);
+        }
+        $this->authorize('delete', $row);
+        $row->delete();
+
+        return response()->json(['success' => true]);
+    }
+
+    public function getPrintConfig(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+        $unit = \App\Services\PenaplusReportService::normalizeUnit($request->query('business_unit', 'Penapict'));
+        if ($unit === 'all') {
+            $unit = 'Penapict';
+        }
+        $period = (string) $request->query('period_month', now('Asia/Jakarta')->format('Y-m'));
+
+        return response()->json([
+            'success' => true,
+            'data' => \App\Services\PenaplusReportService::getPrintPricesForPeriod($owner->id, $unit, $period),
+            'business_unit' => $unit,
+            'period_month' => $period,
+        ]);
+    }
+
+    public function savePrintConfig(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+
+        $validated = $request->validate([
+            'business_unit' => 'nullable|string|max:60',
+            'period_month' => 'nullable|string|max:10',
+            'price_4r_sheet' => 'required|numeric|min:0',
+            'price_10r' => 'nullable|numeric|min:0',
+            'price_12r_cetak' => 'nullable|numeric|min:0',
+            'price_12r_frame' => 'nullable|numeric|min:0',
+            'price_16r_cetak' => 'nullable|numeric|min:0',
+            'price_16r_frame' => 'nullable|numeric|min:0',
+            'price_20r_cetak' => 'nullable|numeric|min:0',
+            'price_20r_frame' => 'nullable|numeric|min:0',
+            'price_wedding_book' => 'nullable|numeric|min:0',
+        ]);
+
+        $unit = \App\Services\PenaplusReportService::normalizeUnit($validated['business_unit'] ?? 'Penapict');
+        if ($unit === 'all') {
+            $unit = 'Penapict';
+        }
+        $period = trim((string) ($validated['period_month'] ?? '')) ?: now('Asia/Jakarta')->format('Y-m');
+
+        $cfg = \App\Models\PrintPriceConfig::updateOrCreate(
+            ['user_id' => $owner->id, 'business_unit' => $unit, 'period_month' => $period],
+            [
+                'price_4r_sheet' => (float) $validated['price_4r_sheet'],
+                'price_10r' => (float) ($validated['price_10r'] ?? 8500),
+                'price_12r_cetak' => (float) ($validated['price_12r_cetak'] ?? 24000),
+                'price_12r_frame' => (float) ($validated['price_12r_frame'] ?? 48000),
+                'price_16r_cetak' => (float) ($validated['price_16r_cetak'] ?? 50000),
+                'price_16r_frame' => (float) ($validated['price_16r_frame'] ?? 65000),
+                'price_20r_cetak' => (float) ($validated['price_20r_cetak'] ?? 0),
+                'price_20r_frame' => (float) ($validated['price_20r_frame'] ?? 0),
+                'price_wedding_book' => (float) ($validated['price_wedding_book'] ?? 395000),
+            ]
+        );
+
+        return response()->json(['success' => true, 'data' => $cfg]);
+    }
+
+    public function getSettlement(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+        $unit = \App\Services\PenaplusReportService::normalizeUnit($request->query('business_unit', 'Penapict'));
+        if ($unit === 'all') {
+            $unit = 'Penapict';
+        }
+        $period = trim((string) $request->query('period_month', '')) ?: now('Asia/Jakarta')->format('Y-m');
+
+        $settlement = \App\Models\MonthlySettlement::where('user_id', $owner->id)
+            ->where('business_unit', $unit)
+            ->where('period_month', $period)
+            ->first();
+
+        return response()->json([
+            'success' => true,
+            'data' => $settlement ?: [
+                'business_unit' => $unit,
+                'period_month' => $period,
+                'saldo_awal' => 0,
+                'saldo_cetak_frame' => 0,
+                'kasbon_owner' => 0,
+                'koreksi_cetak' => null,
+                'koreksi_frame' => null,
+                'album_magnetik_setoran' => null,
+                'profit_share_rules' => \App\Services\PenaplusReportService::defaultProfitShareRules($unit),
+                'notes' => '',
+            ],
+        ]);
+    }
+
+    public function saveSettlement(Request $request)
+    {
+        $owner = $this->getEffectiveOwnerUser();
+        if (!$owner) {
+            return response()->json(['success' => false], 401);
+        }
+
+        $validated = $request->validate([
+            'business_unit' => 'nullable|string|max:60',
+            'period_month' => 'required|string|max:10',
+            'saldo_awal' => 'nullable|numeric',
+            'saldo_cetak_frame' => 'nullable|numeric',
+            'kasbon_owner' => 'nullable|numeric|min:0',
+            'koreksi_cetak' => 'nullable|numeric|min:0',
+            'koreksi_frame' => 'nullable|numeric|min:0',
+            'album_magnetik_setoran' => 'nullable|numeric|min:0',
+            'profit_share_rules' => 'nullable|array',
+            'notes' => 'nullable|string',
+        ]);
+
+        $unit = \App\Services\PenaplusReportService::normalizeUnit($validated['business_unit'] ?? 'Penapict');
+        if ($unit === 'all') {
+            $unit = 'Penapict';
+        }
+
+        $settlement = \App\Models\MonthlySettlement::updateOrCreate(
+            [
+                'user_id' => $owner->id,
+                'business_unit' => $unit,
+                'period_month' => $validated['period_month'],
+            ],
+            [
+                'saldo_awal' => (float) ($validated['saldo_awal'] ?? 0),
+                'saldo_cetak_frame' => (float) ($validated['saldo_cetak_frame'] ?? 0),
+                'kasbon_owner' => (float) ($validated['kasbon_owner'] ?? 0),
+                'koreksi_cetak' => $request->filled('koreksi_cetak') ? (float) $validated['koreksi_cetak'] : null,
+                'koreksi_frame' => $request->filled('koreksi_frame') ? (float) $validated['koreksi_frame'] : null,
+                'album_magnetik_setoran' => $request->filled('album_magnetik_setoran') ? (float) $validated['album_magnetik_setoran'] : null,
+                'profit_share_rules' => $request->has('profit_share_rules') ? $validated['profit_share_rules'] : null,
+                'notes' => $validated['notes'] ?? null,
+            ]
+        );
+
+        return response()->json(['success' => true, 'message' => 'Data setoran, kasbon, saldo cetak & pembagian laba berhasil disimpan!', 'data' => $settlement]);
     }
 }
 

@@ -394,8 +394,16 @@
             <button class="btn btn-date" id="btn_custom_range_wrapper"><i class="fa-regular fa-calendar"></i> <span id="btn_custom_range">Custom Range</span></button>
         </div>
         
-        <div class="filter-row" style="margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 10px;">
+        <div class="filter-row" style="margin-bottom: 24px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <select id="filter_business_unit" class="select-filter" onchange="loadAnalyticsData()" style="height: 38px; border-radius: 8px; padding: 0 12px; font-weight: 600;">
+                <option value="all">Semua Unit Usaha</option>
+                <option value="PENAPICT">PENAPICT</option>
+                <option value="Teras Studio">Teras Studio</option>
+                <option value="PENAPICT Studio">PENAPICT Studio</option>
+            </select>
             <button class="btn btn-outline" onclick="exportLaporanExcel()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-file-excel" style="color: #10b981; font-size: 1.1rem;"></i> Export Excel (.xlsx)</button>
+            <button class="btn btn-outline" onclick="exportPenaplusExcel()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px; border-color: #10b981; color: #047857;"><i class="fa-solid fa-table" style="color: #10b981;"></i> Export PENAPLUS (.xlsx)</button>
+            <button class="btn btn-outline" onclick="exportPenaplusCsv()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px; border-color: #3b82f6; color: #1d4ed8;"><i class="fa-solid fa-file-csv" style="color: #3b82f6;"></i> Export PENAPLUS (.csv)</button>
             <button class="btn btn-outline" onclick="exportLaporanCsvFile()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-file-csv" style="color: #3b82f6; font-size: 1.1rem;"></i> Export CSV (.csv)</button>
             <button class="btn btn-outline" onclick="openMasterModal()" style="font-weight: 600; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-sliders" style="color: #6366f1;"></i> Master Biaya &amp; Gaji</button>
             <button class="btn btn-primary" onclick="openExpenseModal()"><i class="fa-solid fa-plus"></i> Catat Pengeluaran Baru</button>
@@ -423,6 +431,9 @@
             </button>
             <button class="report-view-tab" id="tab_btn_operations" onclick="switchReportTab('operations')" style="padding: 10px 18px; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; background: white; color: var(--text-dark); white-space: nowrap;">
                 <i class="fa-solid fa-store"></i> 3. Keuangan &amp; Operasional Studio
+            </button>
+            <button class="report-view-tab" id="tab_btn_penaplus" onclick="switchReportTab('penaplus')" style="padding: 10px 18px; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; background: white; color: var(--text-dark); white-space: nowrap;">
+                <i class="fa-solid fa-calculator"></i> 4. PENAPLUS (Setoran, Cetak &amp; Bagi Laba)
             </button>
         </div>
 
@@ -1030,6 +1041,152 @@
                 </div>
             </div>
         </div>
+
+        <!-- TAB 4: PENAPLUS (Setoran, Cetak, Tarif Kru & Pembagian Laba) -->
+        <div id="panel_report_penaplus" style="display: none; width: 100%; min-width: 0; box-sizing: border-box;">
+            <div class="stats-grid" style="margin-bottom: 20px;">
+                <div class="stat-card">
+                    <div class="stat-title">OMZET (HARGA PAKET)</div>
+                    <div class="stat-value" id="pp_omzet">Rp 0</div>
+                    <div class="stat-desc" id="pp_client_count">0 Klien · Extras tidak masuk omzet</div>
+                </div>
+                <div class="stat-card red">
+                    <div class="stat-title">TOTAL HPP KLIEN</div>
+                    <div class="stat-value" id="pp_hpp">Rp 0</div>
+                    <div class="stat-desc">Biaya langsung per klien</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-title">LABA BERSIH</div>
+                    <div class="stat-value" id="pp_laba">Rp 0</div>
+                    <div class="stat-desc" id="pp_margin">Margin 0%</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-title">EXTRAS (MASUK SETORAN)</div>
+                    <div class="stat-value" id="pp_extras">Rp 0</div>
+                    <div class="stat-desc">Uang tambahan dari klien</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-title">JUMLAH SETORAN FIX</div>
+                    <div class="stat-value" id="pp_setoran_fix">Rp 0</div>
+                    <div class="stat-desc" id="pp_setoran_plus_saldo">Termasuk sisa saldo cetak: Rp 0</div>
+                </div>
+            </div>
+
+            <div class="grid-two-equal" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; margin-bottom: 20px;">
+                <!-- Form Setoran, Kasbon & Saldo Cetak -->
+                <div class="content-section" style="margin-bottom: 0;">
+                    <div class="section-title" style="margin-bottom: 14px;">
+                        <h3>Setoran Owner, Kasbon &amp; Saldo Cetak/Frame</h3>
+                        <p>Atur saldo awal, saldo cetak &amp; frame, kasbon owner, serta koreksi tagihan manual</p>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Saldo Awal (Rp)</label>
+                            <input type="number" id="pp_inp_saldo_awal" class="form-control" value="0">
+                        </div>
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Saldo Cetak &amp; Frame dari Owner (Rp)</label>
+                            <input type="number" id="pp_inp_saldo_cetak" class="form-control" value="0">
+                        </div>
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Potongan Kasbon Owner (Rp)</label>
+                            <input type="number" id="pp_inp_kasbon" class="form-control" value="0" min="0">
+                        </div>
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Album Magnetik Setoran (Opsional)</label>
+                            <input type="number" id="pp_inp_album_mag" class="form-control" placeholder="Otomatis dari HPP Album">
+                        </div>
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Koreksi Tagihan Cetak (Opsional)</label>
+                            <input type="number" id="pp_inp_kor_cetak" class="form-control" placeholder="Otomatis dari HPP Cetak">
+                        </div>
+                        <div>
+                            <label class="form-label" style="font-size: 12px;">Koreksi Tagihan Frame (Opsional)</label>
+                            <input type="number" id="pp_inp_kor_frame" class="form-control" placeholder="Otomatis dari HPP Frame">
+                        </div>
+                    </div>
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; font-size: 12px; margin-bottom: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+                        <div>Tagihan Cetak: <strong id="pp_tagihan_cetak">Rp 0</strong></div>
+                        <div>Tagihan Frame: <strong id="pp_tagihan_frame">Rp 0</strong></div>
+                        <div>Sisa Saldo Cetak: <strong id="pp_sisa_saldo">Rp 0</strong></div>
+                        <div>Setoran + Sisa Saldo: <strong id="pp_setoran_final">Rp 0</strong></div>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="savePenaplusSettlement()" style="width: 100%;"><i class="fa-regular fa-floppy-disk"></i> Simpan Setoran, Kasbon &amp; Saldo Cetak</button>
+                </div>
+
+                <!-- Pembagian Laba -->
+                <div class="content-section" style="margin-bottom: 0;">
+                    <div class="section-title" style="margin-bottom: 14px;">
+                        <h3>Pembagian Laba</h3>
+                        <p>Perhitungan otomatis insentif &amp; bagi hasil dari Laba Bersih</p>
+                    </div>
+                    <div class="table-responsive" style="margin-bottom: 12px;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Nama Pembagian</th>
+                                    <th>Penerima</th>
+                                    <th style="text-align: center;">Persen (%)</th>
+                                    <th style="text-align: right;">Nominal (Rp)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody_pp_profit_sharing"></tbody>
+                        </table>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; padding: 10px 12px; background: #f0fdf4; border-radius: 8px; color: #166534;">
+                        <span>Laba Bersih Akhir (Setelah Bagi Hasil)</span>
+                        <span id="pp_laba_akhir">Rp 0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid-two-equal" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; margin-bottom: 20px;">
+                <!-- DB Tarif Fee Kru -->
+                <div class="content-section" style="margin-bottom: 0;">
+                    <div class="section-title" style="margin-bottom: 12px;">
+                        <h3>Tarif Fee Standar Kru (Penugasan Kru)</h3>
+                        <p>Otomatis mengisi tarif saat menugaskan kru di modal Booking</p>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1.2fr 1.2fr 1fr auto; gap: 8px; margin-bottom: 12px;">
+                        <input type="text" id="pp_tariff_name" class="form-control" placeholder="Nama Kru (mis. Itah)">
+                        <select id="pp_tariff_role" class="form-control">
+                            <option value="Fotografer">Fotografer</option>
+                            <option value="Sinematografer">Sinematografer</option>
+                            <option value="Liputan Video">Liputan Video</option>
+                            <option value="Wedding Content Creator">Wedding Content Creator</option>
+                        </select>
+                        <input type="number" id="pp_tariff_fee" class="form-control" placeholder="Tarif (Rp)" min="0">
+                        <button type="button" class="btn btn-primary" onclick="saveCrewTariff()">Tambah</button>
+                    </div>
+                    <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
+                        <table class="data-table">
+                            <thead><tr><th>Kru</th><th>Peran</th><th style="text-align: right;">Tarif Standar</th><th></th></tr></thead>
+                            <tbody id="tbody_pp_tariffs"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Harga Cetak per Bulan -->
+                <div class="content-section" style="margin-bottom: 0;">
+                    <div class="section-title" style="margin-bottom: 12px;">
+                        <h3>Master Harga Cetak &amp; Frame per Bulan</h3>
+                        <p>Menghitung otomatis HPP cetak 4R, Jumbo &amp; Tagihan Cetak dari komposisi paket</p>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px;">
+                        <div><label class="form-label" style="font-size: 11px;">4R / lembar</label><input type="number" id="pc_4r" class="form-control" value="1200"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Cetak 10R</label><input type="number" id="pc_10r" class="form-control" value="8500"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Wedding Book</label><input type="number" id="pc_wb" class="form-control" value="395000"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Cetak 12R Jumbo</label><input type="number" id="pc_12c" class="form-control" value="24000"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Frame 12R Jumbo</label><input type="number" id="pc_12f" class="form-control" value="48000"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Cetak 16R</label><input type="number" id="pc_16c" class="form-control" value="50000"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Frame 16R</label><input type="number" id="pc_16f" class="form-control" value="65000"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Cetak 20R</label><input type="number" id="pc_20c" class="form-control" value="0"></div>
+                        <div><label class="form-label" style="font-size: 11px;">Frame 20R</label><input type="number" id="pc_20f" class="form-control" value="0"></div>
+                    </div>
+                    <button type="button" class="btn btn-outline" onclick="savePrintConfig()" style="width: 100%; border-color: #2563eb; color: #2563eb;"><i class="fa-regular fa-floppy-disk"></i> Simpan Harga Cetak Bulan Ini</button>
+                </div>
+            </div>
+        </div>
     </div> <!-- End main-content -->
 
     <!-- Catat Pengeluaran Baru Modal -->
@@ -1556,10 +1713,18 @@
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 16px;">
                     <div class="form-group">
                         <label class="form-label" style="font-weight: 600; font-size: 13px;">Harga Jual Paket (Rp) <span style="color:#ef4444;">*</span></label>
                         <input type="number" id="pkg_price" class="form-control" placeholder="0" min="0" oninput="calcPackageHppPreview()" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" style="font-weight: 600; font-size: 13px;">Unit Usaha</label>
+                        <select id="pkg_business_unit" class="form-control">
+                            <option value="PENAPICT">PENAPICT</option>
+                            <option value="Teras Studio">Teras Studio</option>
+                            <option value="PENAPICT Studio">PENAPICT Studio</option>
+                        </select>
                     </div>
                     <div class="form-group">
                         <label class="form-label" style="font-weight: 600; font-size: 13px;">Status Penawaran</label>
@@ -1567,6 +1732,21 @@
                             <option value="aktif">Aktif Ditawarkan</option>
                             <option value="nonaktif">Nonaktif / Diarsipkan</option>
                         </select>
+                    </div>
+                </div>
+
+                <!-- Komposisi Cetak per Paket (Otomatis HPP Cetak & Tagihan Vendor) -->
+                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 14px; margin-bottom: 14px;">
+                    <div style="font-size: 12px; font-weight: 700; color: #1e40af; margin-bottom: 8px;">
+                        <i class="fa-solid fa-print"></i> Komposisi Cetak Paket (HPP Cetak &amp; Tagihan Otomatis)
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;">
+                        <div><label style="font-size: 11px;">4R (lbr)</label><input type="number" id="pkg_comp_4r" class="form-control" value="0" min="0"></div>
+                        <div><label style="font-size: 11px;">10R (pcs)</label><input type="number" id="pkg_comp_10r" class="form-control" value="0" min="0"></div>
+                        <div><label style="font-size: 11px;">12R Jumbo</label><input type="number" id="pkg_comp_12r" class="form-control" value="0" min="0"></div>
+                        <div><label style="font-size: 11px;">16R (pcs)</label><input type="number" id="pkg_comp_16r" class="form-control" value="0" min="0"></div>
+                        <div><label style="font-size: 11px;">20R (pcs)</label><input type="number" id="pkg_comp_20r" class="form-control" value="0" min="0"></div>
+                        <div><label style="font-size: 11px;">Wedd.Book</label><input type="number" id="pkg_comp_wb" class="form-control" value="0" min="0"></div>
                     </div>
                 </div>
 
@@ -2466,7 +2646,7 @@
         }
 
         function switchReportTab(tab) {
-            const tabs = ['overview', 'team', 'packages', 'operations'];
+            const tabs = ['overview', 'team', 'packages', 'operations', 'penaplus'];
             tabs.forEach(t => {
                 const btn = document.getElementById('tab_btn_' + t);
                 const panel = document.getElementById('panel_report_' + t);
@@ -2745,6 +2925,9 @@
         async function loadAnalyticsData() {
             try {
                 let url = '/api/finance/analytics';
+                const params = [];
+                const unitSel = document.getElementById('filter_business_unit')?.value || 'all';
+                params.push(`business_unit=${encodeURIComponent(unitSel)}`);
                 if (currentFilterStart && currentFilterEnd) {
                     const formatDateParam = (d) => {
                         if (d instanceof Date) {
@@ -2755,8 +2938,10 @@
                         }
                         return d;
                     };
-                    url += `?start=${formatDateParam(currentFilterStart)}&end=${formatDateParam(currentFilterEnd)}`;
+                    params.push(`start=${formatDateParam(currentFilterStart)}`);
+                    params.push(`end=${formatDateParam(currentFilterEnd)}`);
                 }
+                if (params.length > 0) url += '?' + params.join('&');
                 const res = await fetch(url);
                 if (!res.ok) {
                     console.error("HTTP error fetching analytics:", res.status);
@@ -2766,6 +2951,10 @@
                 if (!json.success || !json.data) return;
 
                 const d = json.data;
+
+                if (d.penaplus && typeof renderPenaplusPanel === 'function') {
+                    renderPenaplusPanel(d.penaplus);
+                }
 
                 // 1. Team Tab
                 try {
@@ -3762,6 +3951,10 @@
             document.getElementById('pkg_name').value = '';
             document.getElementById('pkg_category').value = 'Wedding';
             document.getElementById('pkg_price').value = '';
+            if (document.getElementById('pkg_business_unit')) document.getElementById('pkg_business_unit').value = 'PENAPICT';
+            ['pkg_comp_4r', 'pkg_comp_10r', 'pkg_comp_12r', 'pkg_comp_16r', 'pkg_comp_20r', 'pkg_comp_wb'].forEach(id => {
+                const el = document.getElementById(id); if (el) el.value = '0';
+            });
             document.getElementById('pkg_status').value = 'aktif';
             document.getElementById('pkg_cost_cetak').value = '0';
             document.getElementById('pkg_cost_bingkai').value = '0';
@@ -3823,6 +4016,14 @@
             }
             catSelect.value = targetCat;
             document.getElementById('pkg_price').value = pkg.price || '';
+            if (document.getElementById('pkg_business_unit')) document.getElementById('pkg_business_unit').value = pkg.business_unit || 'PENAPICT';
+            const pc = pkg.print_composition || {};
+            if (document.getElementById('pkg_comp_4r')) document.getElementById('pkg_comp_4r').value = pc.qty_4r || 0;
+            if (document.getElementById('pkg_comp_10r')) document.getElementById('pkg_comp_10r').value = pc.qty_10r || 0;
+            if (document.getElementById('pkg_comp_12r')) document.getElementById('pkg_comp_12r').value = pc.qty_12r_jumbo || 0;
+            if (document.getElementById('pkg_comp_16r')) document.getElementById('pkg_comp_16r').value = pc.qty_16r || 0;
+            if (document.getElementById('pkg_comp_20r')) document.getElementById('pkg_comp_20r').value = pc.qty_20r || 0;
+            if (document.getElementById('pkg_comp_wb')) document.getElementById('pkg_comp_wb').value = pc.wedding_book || 0;
             document.getElementById('pkg_status').value = pkg.status || 'aktif';
             document.getElementById('pkg_cost_cetak').value = pkg.cost_cetak || 0;
             document.getElementById('pkg_cost_bingkai').value = pkg.cost_bingkai || 0;
@@ -3846,6 +4047,7 @@
                     id: document.getElementById('pkg_id').value || null,
                     name: document.getElementById('pkg_name').value,
                     category: document.getElementById('pkg_category').value,
+                    business_unit: document.getElementById('pkg_business_unit')?.value || 'PENAPICT',
                     price: parseFloat(document.getElementById('pkg_price').value) || 0,
                     status: document.getElementById('pkg_status').value,
                     cost_cetak: parseFloat(document.getElementById('pkg_cost_cetak').value) || 0,
@@ -3853,6 +4055,14 @@
                     cost_album: parseFloat(document.getElementById('pkg_cost_album').value) || 0,
                     cost_kru: parseFloat(document.getElementById('pkg_cost_kru').value) || 0,
                     cost_lainnya: parseFloat(document.getElementById('pkg_cost_lainnya').value) || 0,
+                    print_composition: {
+                        qty_4r: parseInt(document.getElementById('pkg_comp_4r')?.value || 0, 10) || 0,
+                        qty_10r: parseInt(document.getElementById('pkg_comp_10r')?.value || 0, 10) || 0,
+                        qty_12r_jumbo: parseInt(document.getElementById('pkg_comp_12r')?.value || 0, 10) || 0,
+                        qty_16r: parseInt(document.getElementById('pkg_comp_16r')?.value || 0, 10) || 0,
+                        qty_20r: parseInt(document.getElementById('pkg_comp_20r')?.value || 0, 10) || 0,
+                        wedding_book: parseInt(document.getElementById('pkg_comp_wb')?.value || 0, 10) || 0,
+                    },
                     description: document.getElementById('pkg_description').value,
                 };
 
@@ -4371,6 +4581,191 @@
             }
             showToast('Mengunduh Laporan Keuangan CSV (.csv)...');
             window.location.href = url;
+        }
+
+        function exportPenaplusExcel() {
+            const unit = document.getElementById('filter_business_unit')?.value || 'all';
+            const params = [`business_unit=${encodeURIComponent(unit)}`];
+            if (currentFilterStart && currentFilterEnd) {
+                params.push(`start=${window.formatLocalDateYmd(currentFilterStart)}`);
+                params.push(`end=${window.formatLocalDateYmd(currentFilterEnd)}`);
+            }
+            showToast('Mengunduh Ekspor Bulanan PENAPLUS (.xlsx)...');
+            window.location.href = '/api/finance/export/penaplus-excel?' + params.join('&');
+        }
+
+        function exportPenaplusCsv() {
+            const unit = document.getElementById('filter_business_unit')?.value || 'all';
+            const params = [`business_unit=${encodeURIComponent(unit)}`];
+            if (currentFilterStart && currentFilterEnd) {
+                params.push(`start=${window.formatLocalDateYmd(currentFilterStart)}`);
+                params.push(`end=${window.formatLocalDateYmd(currentFilterEnd)}`);
+            }
+            showToast('Mengunduh Ekspor Bulanan PENAPLUS (.csv)...');
+            window.location.href = '/api/finance/export/penaplus-csv?' + params.join('&');
+        }
+
+        function renderPenaplusPanel(pp) {
+            if (!pp) return;
+            window._lastPenaplus = pp;
+            const nf = new Intl.NumberFormat('id-ID');
+            const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+            setTxt('pp_omzet', 'Rp ' + nf.format(pp.omzet || 0));
+            setTxt('pp_client_count', `${pp.client_count || 0} Klien · Extras tidak masuk omzet`);
+            setTxt('pp_hpp', 'Rp ' + nf.format(pp.hpp?.total || 0));
+            setTxt('pp_laba', 'Rp ' + nf.format(pp.laba_bersih || 0));
+            setTxt('pp_margin', `Margin ${pp.margin_percent || 0}%`);
+            setTxt('pp_extras', 'Rp ' + nf.format(pp.extras || 0));
+            setTxt('pp_setoran_fix', 'Rp ' + nf.format(pp.setoran?.jumlah_setoran_fix || 0));
+            setTxt('pp_setoran_plus_saldo', `Termasuk sisa saldo cetak: Rp ${nf.format(pp.setoran?.setoran_plus_sisa_saldo || 0)}`);
+            setTxt('pp_tagihan_cetak', 'Rp ' + nf.format(pp.setoran?.tagihan_cetak || 0));
+            setTxt('pp_tagihan_frame', 'Rp ' + nf.format(pp.setoran?.tagihan_frame || 0));
+            setTxt('pp_sisa_saldo', 'Rp ' + nf.format(pp.setoran?.sisa_saldo_cetak_frame || 0));
+            setTxt('pp_setoran_final', 'Rp ' + nf.format(pp.setoran?.setoran_plus_sisa_saldo || 0));
+            setTxt('pp_laba_akhir', 'Rp ' + nf.format(pp.profit_sharing?.laba_bersih_akhir || 0));
+
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = (v !== null && v !== undefined) ? v : ''; };
+            setVal('pp_inp_saldo_awal', pp.setoran?.saldo_awal ?? 0);
+            setVal('pp_inp_saldo_cetak', pp.setoran?.saldo_cetak_frame ?? 0);
+            setVal('pp_inp_kasbon', pp.setoran?.kasbon_owner ?? 0);
+            setVal('pp_inp_kor_cetak', pp.setoran?.koreksi_cetak ?? '');
+            setVal('pp_inp_kor_frame', pp.setoran?.koreksi_frame ?? '');
+
+            const tbodyPs = document.getElementById('tbody_pp_profit_sharing');
+            if (tbodyPs && Array.isArray(pp.profit_sharing?.rules)) {
+                tbodyPs.innerHTML = pp.profit_sharing.rules.map((r, i) => `
+                    <tr>
+                        <td><strong>${escapeHtml(r.name)}</strong></td>
+                        <td>${escapeHtml(r.recipient)}</td>
+                        <td style="text-align: center;"><input type="number" step="0.1" class="form-control pp-share-pct" data-idx="${i}" data-name="${escapeHtml(r.name)}" data-recipient="${escapeHtml(r.recipient)}" value="${r.percent}" style="width: 75px; margin: auto; text-align: center; padding: 4px;"></td>
+                        <td style="text-align: right; font-weight: 700;">Rp ${nf.format(r.amount || 0)}</td>
+                    </tr>
+                `).join('');
+            }
+            loadCrewTariffsTable();
+            loadPrintConfigForm();
+        }
+
+        async function savePenaplusSettlement() {
+            const unit = document.getElementById('filter_business_unit')?.value || 'PENAPICT';
+            const period = window._lastPenaplus?.period_month || window.formatLocalDateYmd(new Date()).slice(0, 7);
+            const rules = [];
+            document.querySelectorAll('.pp-share-pct').forEach(el => {
+                rules.push({
+                    name: el.dataset.name,
+                    recipient: el.dataset.recipient,
+                    percent: parseFloat(el.value) || 0,
+                });
+            });
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const res = await fetch('/api/finance/settlements', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({
+                    business_unit: unit === 'all' ? 'PENAPICT' : unit,
+                    period_month: period,
+                    saldo_awal: parseFloat(document.getElementById('pp_inp_saldo_awal')?.value || 0) || 0,
+                    saldo_cetak_frame: parseFloat(document.getElementById('pp_inp_saldo_cetak')?.value || 0) || 0,
+                    kasbon_owner: parseFloat(document.getElementById('pp_inp_kasbon')?.value || 0) || 0,
+                    album_magnetik_setoran: document.getElementById('pp_inp_album_mag')?.value || null,
+                    koreksi_cetak: document.getElementById('pp_inp_kor_cetak')?.value || null,
+                    koreksi_frame: document.getElementById('pp_inp_kor_frame')?.value || null,
+                    profit_share_rules: rules,
+                })
+            });
+            const json = await res.json();
+            if (json.success) {
+                showToast(json.message || 'Setoran & pembagian laba tersimpan!', 'success');
+                loadAnalyticsData();
+            } else {
+                showToast(json.message || 'Gagal menyimpan setoran', 'error');
+            }
+        }
+
+        async function loadCrewTariffsTable() {
+            const tbody = document.getElementById('tbody_pp_tariffs');
+            if (!tbody) return;
+            try {
+                const res = await fetch('/api/finance/crew-tariffs');
+                const json = await res.json();
+                const nf = new Intl.NumberFormat('id-ID');
+                const rows = Array.isArray(json.data) ? json.data : [];
+                tbody.innerHTML = rows.length ? rows.map(t => `
+                    <tr>
+                        <td><strong>${escapeHtml(t.crew_name)}</strong></td>
+                        <td>${escapeHtml(t.role)}</td>
+                        <td style="text-align: right; font-weight: 600;">Rp ${nf.format(t.standard_fee || 0)}</td>
+                        <td style="text-align: right;"><button class="btn btn-outline" style="padding: 2px 6px; font-size: 11px; color: #ef4444;" onclick="deleteCrewTariff('${t.uuid || t.id}')"><i class="fa-solid fa-trash"></i></button></td>
+                    </tr>
+                `).join('') : `<tr><td colspan="4" class="empty-row" style="text-align:center; padding: 12px;">Belum ada tarif kru terdaftar.</td></tr>`;
+            } catch (e) {}
+        }
+
+        async function saveCrewTariff() {
+            const crew_name = (document.getElementById('pp_tariff_name')?.value || '').trim();
+            const role = document.getElementById('pp_tariff_role')?.value || 'Fotografer';
+            const standard_fee = parseFloat(document.getElementById('pp_tariff_fee')?.value || 0) || 0;
+            if (!crew_name) { showToast('Isi nama kru terlebih dahulu', 'error'); return; }
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const res = await fetch('/api/finance/crew-tariffs', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ crew_name, role, standard_fee, business_unit: document.getElementById('filter_business_unit')?.value || 'PENAPICT' })
+            });
+            const json = await res.json();
+            if (json.success) {
+                document.getElementById('pp_tariff_name').value = '';
+                document.getElementById('pp_tariff_fee').value = '';
+                showToast('Tarif fee kru tersimpan!', 'success');
+                loadCrewTariffsTable();
+            }
+        }
+
+        async function deleteCrewTariff(id) {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            await fetch('/api/finance/crew-tariffs/' + id, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrfToken } });
+            loadCrewTariffsTable();
+        }
+
+        async function loadPrintConfigForm() {
+            const unit = document.getElementById('filter_business_unit')?.value || 'PENAPICT';
+            const period = window._lastPenaplus?.period_month || window.formatLocalDateYmd(new Date()).slice(0, 7);
+            try {
+                const res = await fetch(`/api/finance/print-config?business_unit=${encodeURIComponent(unit)}&period_month=${encodeURIComponent(period)}`);
+                const json = await res.json();
+                if (json.success && json.data) {
+                    const p = json.data;
+                    const sv = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? 0; };
+                    sv('pc_4r', p.price_4r_sheet); sv('pc_10r', p.price_10r); sv('pc_wb', p.price_wedding_book);
+                    sv('pc_12c', p.price_12r_cetak); sv('pc_12f', p.price_12r_frame);
+                    sv('pc_16c', p.price_16r_cetak); sv('pc_16f', p.price_16r_frame);
+                    sv('pc_20c', p.price_20r_cetak); sv('pc_20f', p.price_20r_frame);
+                }
+            } catch (e) {}
+        }
+
+        async function savePrintConfig() {
+            const unit = document.getElementById('filter_business_unit')?.value || 'PENAPICT';
+            const period = window._lastPenaplus?.period_month || window.formatLocalDateYmd(new Date()).slice(0, 7);
+            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const g = id => parseFloat(document.getElementById(id)?.value || 0) || 0;
+            const res = await fetch('/api/finance/print-config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({
+                    business_unit: unit === 'all' ? 'PENAPICT' : unit,
+                    period_month: period,
+                    price_4r_sheet: g('pc_4r'), price_10r: g('pc_10r'), price_wedding_book: g('pc_wb'),
+                    price_12r_cetak: g('pc_12c'), price_12r_frame: g('pc_12f'),
+                    price_16r_cetak: g('pc_16c'), price_16r_frame: g('pc_16f'),
+                    price_20r_cetak: g('pc_20c'), price_20r_frame: g('pc_20f'),
+                })
+            });
+            const json = await res.json();
+            if (json.success) {
+                showToast('Harga cetak bulan ini tersimpan!', 'success');
+                loadAnalyticsData();
+            }
         }
 
         function exportLaporanCSV() {

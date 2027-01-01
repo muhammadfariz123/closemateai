@@ -99,6 +99,7 @@ Route::middleware(['auth', 'web_console'])->group(function () {
     Route::delete('/api/bookings/packages/{id}', [BookingController::class, 'deletePackage'])->middleware('role:owner,admin_cs,finance');
     Route::get('/api/bookings/hpp-templates', [BookingController::class, 'getHppTemplates'])->middleware('role:owner,admin_cs,production,finance');
     Route::post('/api/bookings/hpp-templates', [BookingController::class, 'saveHppTemplates'])->middleware('role:owner,admin_cs,finance');
+    Route::get('/api/bookings/crew-tariffs', [\App\Http\Controllers\FinanceController::class, 'getCrewTariffs'])->middleware('role:owner,admin_cs,production,finance');
     Route::post('/api/bookings', [BookingController::class, 'addBooking'])->middleware('role:owner,admin_cs,production');
     Route::delete('/api/bookings/{id}', [BookingController::class, 'deleteBooking'])->middleware('role:owner,admin_cs');
     Route::post('/api/bookings/{id}/verify-dp', [BookingController::class, 'verifyDp'])->middleware('role:owner,finance');
@@ -188,7 +189,16 @@ Route::middleware(['auth', 'web_console'])->group(function () {
         Route::get('/finance', [\App\Http\Controllers\FinanceController::class, 'index']);
         Route::get('/api/finance/analytics', [\App\Http\Controllers\FinanceController::class, 'getAnalytics']);
         Route::get('/api/finance/export/excel', [\App\Http\Controllers\FinanceController::class, 'exportExcel']);
+        Route::get('/api/finance/export/penaplus-excel', [\App\Http\Controllers\FinanceController::class, 'exportPenaplusExcel']);
+        Route::get('/api/finance/export/penaplus-csv', [\App\Http\Controllers\FinanceController::class, 'exportPenaplusCsv']);
         Route::get('/api/finance/export/csv', [\App\Http\Controllers\FinanceController::class, 'exportCsv']);
+        Route::get('/api/finance/crew-tariffs', [\App\Http\Controllers\FinanceController::class, 'getCrewTariffs']);
+        Route::post('/api/finance/crew-tariffs', [\App\Http\Controllers\FinanceController::class, 'storeCrewTariff']);
+        Route::delete('/api/finance/crew-tariffs/{id}', [\App\Http\Controllers\FinanceController::class, 'deleteCrewTariff']);
+        Route::get('/api/finance/print-config', [\App\Http\Controllers\FinanceController::class, 'getPrintConfig']);
+        Route::post('/api/finance/print-config', [\App\Http\Controllers\FinanceController::class, 'savePrintConfig']);
+        Route::get('/api/finance/settlements', [\App\Http\Controllers\FinanceController::class, 'getSettlement']);
+        Route::post('/api/finance/settlements', [\App\Http\Controllers\FinanceController::class, 'saveSettlement']);
         Route::get('/api/finance/export/payroll', [\App\Http\Controllers\FinanceController::class, 'exportPayroll']);
         Route::get('/api/finance/expenses', [\App\Http\Controllers\FinanceController::class, 'getExpenses']);
         Route::post('/api/finance/expenses', [\App\Http\Controllers\FinanceController::class, 'storeExpense']);

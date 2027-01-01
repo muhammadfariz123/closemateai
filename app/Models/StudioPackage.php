@@ -16,6 +16,7 @@ class StudioPackage extends Model
 
     protected $fillable = [
         'user_id',
+        'business_unit',
         'name',
         'category',
         'price',
@@ -24,6 +25,7 @@ class StudioPackage extends Model
         'cost_album',
         'cost_kru',
         'cost_lainnya',
+        'print_composition',
         'hpp_total',
         'description',
         'status',
@@ -36,6 +38,7 @@ class StudioPackage extends Model
         'cost_album' => 'float',
         'cost_kru' => 'float',
         'cost_lainnya' => 'float',
+        'print_composition' => 'array',
         'hpp_total' => 'float',
     ];
 

@@ -54,6 +54,10 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\StudioAddon::class,
             \App\Models\InvoicePackage::class,
             \App\Models\Payment::class,
+            \App\Models\CrewFeeTariff::class,
+            \App\Models\BookingCrewAssignment::class,
+            \App\Models\PrintPriceConfig::class,
+            \App\Models\MonthlySettlement::class,
         ] as $tenantModel) {
             \Illuminate\Support\Facades\Gate::policy($tenantModel, \App\Policies\TenantOwnedPolicy::class);
         }
