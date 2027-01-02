@@ -259,8 +259,8 @@
                 </div>
                 
                 <!-- RINCIAN LAPORAN KEUANGAN & KATEGORI PENAPICT (SINKRON KE EXCEL) -->
-                <div style="border: 1px solid #bfdbfe; border-radius: 10px; background: #f0f7ff; overflow: hidden;">
-                    <div onclick="toggleFinancialSection()" style="padding: 12px 16px; background: #dbeafe; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none;">
+                <div style="border: 1px solid #bfdbfe; border-radius: 10px; background: #f0f7ff; flex-shrink: 0;">
+                    <div onclick="toggleFinancialSection()" style="padding: 12px 16px; background: #dbeafe; border-radius: 9px 9px 0 0; display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none;">
                         <span style="font-weight: 700; font-size: 13px; color: #1e40af; display: flex; align-items: center; gap: 8px;">
                             <i class="fa-solid fa-file-invoice-dollar" style="color: #2563eb; font-size: 15px;"></i>
                             Rincian Kolom Laporan Keuangan &amp; Kategori Paket (Sinkron Excel)
